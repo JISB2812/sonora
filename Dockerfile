@@ -1,5 +1,14 @@
 # Sonora Web: compila la app Flutter para web y el servidor intermedio.
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM debian:bookworm-slim AS build
+ARG FLUTTER_VERSION=3.50.3
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl git xz-utils unzip \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz \
+      | tar -xJ -C /opt \
+    && git config --global --add safe.directory /opt/flutter
+ENV PATH="/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:${PATH}"
+RUN flutter config --no-analytics && flutter precache --web
 WORKDIR /app
 COPY pubspec.* ./
 RUN flutter pub get
