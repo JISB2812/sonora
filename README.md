@@ -12,6 +12,13 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
 
+## Funciones de la v1.2
+- Calidad de audio (alta / normal / ahorro) para streaming y descargas.
+- **Descargas** para escuchar sin conexión.
+- **Letras sincronizadas** (LRCLIB) que siguen la canción; toca una línea para saltar.
+- Temporizador para dormir, ecualizador con presets y nivelación de volumen (filtros de mpv).
+- Tema oscuro / claro / sistema.
+
 ## Conexión entre dispositivos
 Con Sonora abierta en varios equipos de la misma red Wi-Fi, toca el icono de transmitir (🔊) y elige otro dispositivo: la cola y la posición pasan a ese equipo y este queda como control remoto (play/pausa, saltar, volumen, cola). Descubrimiento por UDP broadcast (puerto 47812) y control por WebSocket. En Windows, permite el acceso en el aviso del firewall.
 

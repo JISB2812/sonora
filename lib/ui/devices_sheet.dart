@@ -106,11 +106,13 @@ class _DevicesSheet extends StatelessWidget {
                 },
               ),
             if (c.visibleDevices.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
+              Padding(
+                padding: const EdgeInsets.all(16),
                 child: Text(
                   'Buscando otros equipos con Sonora abierta en la misma red Wi-Fi…',
-                  style: TextStyle(color: Colors.white54),
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
           ],

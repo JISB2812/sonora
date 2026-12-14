@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'settings.dart';
+
 /// Windows: usa yt-dlp (muy mantenido) + deno para resolver el audio.
 /// Ambos se descargan una vez en %LOCALAPPDATA%\Sonora y yt-dlp se
 /// actualiza solo cada 3 días.
@@ -12,13 +14,15 @@ class YtDlp {
       'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip';
 
   static Directory get _dir => Directory(
-      '${Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path}\\Sonora\\bin');
+    '${Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path}\\Sonora\\bin',
+  );
 
   static Future<void>? _setup;
 
   static Future<File> _download(String url, String name) async {
     final res = await http.get(Uri.parse(url));
-    if (res.statusCode != 200) throw Exception('Descarga $name: HTTP ${res.statusCode}');
+    if (res.statusCode != 200)
+      throw Exception('Descarga $name: HTTP ${res.statusCode}');
     final f = File('${_dir.path}\\$name');
     await f.writeAsBytes(res.bodyBytes);
     return f;
@@ -32,10 +36,12 @@ class YtDlp {
     if (!deno.existsSync()) {
       final zip = await _download(_denoUrl, 'deno.zip');
       final r = await Process.run('powershell', [
-        '-NoProfile', '-Command',
+        '-NoProfile',
+        '-Command',
         'Expand-Archive -Force -Path "${zip.path}" -DestinationPath "${_dir.path}"',
       ]);
-      if (r.exitCode != 0) throw Exception('No se pudo descomprimir deno: ${r.stderr}');
+      if (r.exitCode != 0)
+        throw Exception('No se pudo descomprimir deno: ${r.stderr}');
       await zip.delete();
     }
     // Autoactualización de yt-dlp.
@@ -47,7 +53,7 @@ class YtDlp {
     }
   }
 
-  static Future<String> audioUrl(String id) async {
+  static Future<String> audioUrl(String id, AudioQuality quality) async {
     _setup ??= _ensure();
     try {
       await _setup;
@@ -56,9 +62,18 @@ class YtDlp {
       rethrow;
     }
     final r = await Process.run('${_dir.path}\\yt-dlp.exe', [
-      '--js-runtimes', 'deno:${_dir.path}\\deno.exe',
-      '-f', 'bestaudio[ext=m4a]/bestaudio',
-      '-g', '--no-playlist', '--no-warnings',
+      '--js-runtimes',
+      'deno:${_dir.path}\\deno.exe',
+      '-f',
+      switch (quality) {
+        AudioQuality.high => 'bestaudio[ext=m4a]/bestaudio',
+        AudioQuality.normal =>
+          'bestaudio[abr<=140][ext=m4a]/bestaudio[abr<=140]/worstaudio',
+        AudioQuality.low => 'worstaudio[ext=m4a]/worstaudio',
+      },
+      '-g',
+      '--no-playlist',
+      '--no-warnings',
       'https://www.youtube.com/watch?v=$id',
     ]);
     final url = (r.stdout as String).trim().split('\n').first.trim();

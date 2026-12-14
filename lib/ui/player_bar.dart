@@ -54,7 +54,7 @@ class PlayerBar extends StatelessWidget {
                     style: TextStyle(
                       color: p.error != null
                           ? Colors.redAccent
-                          : Colors.white60,
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -66,7 +66,7 @@ class PlayerBar extends StatelessWidget {
     );
 
     return Material(
-      color: const Color(0xFF18181B),
+      color: Theme.of(context).colorScheme.surfaceContainer,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

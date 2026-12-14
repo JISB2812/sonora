@@ -4,18 +4,36 @@ import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/platform.dart';
+import '../core/downloads.dart';
 import '../core/player_controller.dart';
+import '../core/settings.dart';
 import 'controls.dart';
 import 'devices_sheet.dart';
+import 'lyrics_view.dart';
+import 'sleep_timer.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// Vista de reproducción a pantalla completa (ideal para TV).
-class NowPlayingPage extends StatelessWidget {
+class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  State<NowPlayingPage> createState() => _NowPlayingPageState();
+}
+
+class _NowPlayingPageState extends State<NowPlayingPage> {
+  late bool _lyrics = context.read<Settings>().showLyrics;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: buildTheme(Brightness.dark),
+    child: Builder(builder: _build),
+  );
+
+  Widget _build(BuildContext context) {
     final p = context.watch<PlayerController>();
+    final dl = context.watch<Downloads>();
     final t = p.current;
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
@@ -48,7 +66,7 @@ class NowPlayingPage extends StatelessWidget {
         Text(
           t.artist,
           style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(color: Colors.white70),
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         if (p.error != null) ...[
           const SizedBox(height: 8),
@@ -63,6 +81,39 @@ class NowPlayingPage extends StatelessWidget {
             const TransportControls(big: true, autofocusPlay: true),
             const SizedBox(width: 8),
             FavoriteButton(t),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: _lyrics ? 'Ocultar letra' : 'Ver letra',
+              isSelected: _lyrics,
+              onPressed: () => setState(() => _lyrics = !_lyrics),
+              icon: const Icon(Icons.lyrics_outlined),
+            ),
+            if (!kIsWeb) const SleepTimerButton(),
+            if (dl.supported)
+              dl.isDownloading(t)
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: dl.isDownloaded(t) ? 'Descargada' : 'Descargar',
+                      onPressed: dl.isDownloaded(t)
+                          ? null
+                          : () => dl.download(t),
+                      icon: Icon(
+                        dl.isDownloaded(t)
+                            ? Icons.download_done
+                            : Icons.download,
+                      ),
+                    ),
             if (!kIsWeb) const DevicesButton(),
           ],
         ),
@@ -116,7 +167,14 @@ class NowPlayingPage extends StatelessWidget {
                           ? Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Artwork(t, size: art, high: true),
+                                if (_lyrics)
+                                  SizedBox(
+                                    width: art * 1.2,
+                                    height: size.height * 0.75,
+                                    child: LyricsView(t),
+                                  )
+                                else
+                                  Artwork(t, size: art, high: true),
                                 const SizedBox(width: 48),
                                 Flexible(
                                   child: ConstrainedBox(
@@ -132,7 +190,10 @@ class NowPlayingPage extends StatelessWidget {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Artwork(t, size: art, high: true),
+                                  if (_lyrics)
+                                    SizedBox(height: art, child: LyricsView(t))
+                                  else
+                                    Artwork(t, size: art, high: true),
                                   const SizedBox(height: 32),
                                   details,
                                 ],

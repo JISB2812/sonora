@@ -3,11 +3,13 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart'
-    show Media, Player, PlayerConfiguration;
+    show Media, NativePlayer, Player, PlayerConfiguration;
 
+import 'downloads.dart';
 import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
+import 'settings.dart';
 
 enum LoopMode { off, all, one }
 
@@ -19,7 +21,8 @@ abstract class RemoteLink {
 }
 
 class PlayerController extends ChangeNotifier {
-  PlayerController(this.source, this.library) {
+  PlayerController(this.source, this.library, this.settings, this.downloads) {
+    settings.addListener(_applyFilters);
     _subs.addAll([
       _player.stream.playing.listen((v) {
         if (isRemote) return;
@@ -54,6 +57,12 @@ class PlayerController extends ChangeNotifier {
 
   final MusicSource source;
   final Library library;
+  final Settings settings;
+  final Downloads downloads;
+  String? _appliedFilters;
+  Timer? _sleepTimer;
+  DateTime? sleepAt;
+  bool sleepAfterTrack = false;
   final Player _player = Player(
     configuration: const PlayerConfiguration(title: 'Sonora'),
   );
@@ -258,10 +267,20 @@ class PlayerController extends ChangeNotifier {
     final token = ++_loadToken;
     notifyListeners();
     try {
-      final src = await source.audioUrl(queue[i].id);
+      final local = downloads.localPath(queue[i].id);
+      final Media media;
+      if (local != null) {
+        media = Media(Uri.file(local).toString());
+      } else {
+        final src = await source.audioUrl(
+          queue[i].id,
+          quality: settings.quality,
+        );
+        media = Media(src.url.toString(), httpHeaders: src.headers);
+      }
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
-      await _player.open(Media(src.url.toString(), httpHeaders: src.headers),
-          play: autoplay);
+      await _applyFilters();
+      await _player.open(media, play: autoplay);
       if (startAt > Duration.zero) {
         await _player.stream.duration
             .firstWhere((d) => d > Duration.zero)
@@ -282,7 +301,45 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Ecualizador y normalización vía filtros de mpv.
+  Future<void> _applyFilters() async {
+    if (kIsWeb) return;
+    final af = settings.audioFilters;
+    if (af == _appliedFilters) return;
+    final p = _player.platform;
+    if (p is NativePlayer) {
+      try {
+        await p.setProperty('af', af);
+        _appliedFilters = af;
+      } catch (_) {}
+    }
+  }
+
+  /// Temporizador para dormir: [minutes] o, con 0, al terminar la canción.
+  void setSleepTimer(int? minutes) {
+    _sleepTimer?.cancel();
+    sleepAt = null;
+    sleepAfterTrack = false;
+    if (minutes == null) {
+    } else if (minutes == 0) {
+      sleepAfterTrack = true;
+    } else {
+      sleepAt = DateTime.now().add(Duration(minutes: minutes));
+      _sleepTimer = Timer(Duration(minutes: minutes), () {
+        pause();
+        sleepAt = null;
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
+
   Future<void> _onCompleted() async {
+    if (sleepAfterTrack) {
+      sleepAfterTrack = false;
+      notifyListeners();
+      return;
+    }
     if (repeat == LoopMode.one) {
       await _player.seek(Duration.zero);
       await _player.play();
@@ -394,6 +451,8 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _sleepTimer?.cancel();
+    settings.removeListener(_applyFilters);
     for (final s in _subs) {
       s.cancel();
     }

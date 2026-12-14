@@ -57,7 +57,7 @@ object Extractor {
     }
 
     /** Devuelve la URL del mejor audio progresivo (m4a preferido). */
-    fun audioUrl(id: String): String {
+    fun audioUrl(id: String, quality: String = "high"): String {
         init()
         val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
         val audio = info.audioStreams
@@ -65,7 +65,13 @@ object Extractor {
             .sortedWith(compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> {
                 it.format?.suffix == "m4a"
             }.thenByDescending { it.averageBitrate })
-        return audio.firstOrNull()?.content
+        val byBitrate = audio.sortedByDescending { it.averageBitrate }
+        val pick = when (quality) {
+            "low" -> byBitrate.lastOrNull()
+            "normal" -> byBitrate.firstOrNull { it.averageBitrate in 1..140 } ?: byBitrate.lastOrNull()
+            else -> audio.firstOrNull()
+        }
+        return pick?.content
             ?: throw IllegalStateException("Sin audio para $id")
     }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
@@ -16,8 +17,8 @@ class Artwork extends StatelessWidget {
     final fallback = Container(
       width: size,
       height: size,
-      color: Colors.white10,
-      child: Icon(Icons.music_note, size: size * 0.5, color: Colors.white38),
+      color: Colors.grey.withValues(alpha: 0.15),
+      child: Icon(Icons.music_note, size: size * 0.5, color: Colors.grey),
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(size > 100 ? 16 : 6),
@@ -56,6 +57,7 @@ class TrackTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<PlayerController>();
     final lib = context.watch<Library>();
+    final dl = context.watch<Downloads>();
     final isCurrent = player.current == track;
     return ListTile(
       autofocus: autofocus,
@@ -70,6 +72,23 @@ class TrackTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (dl.isDownloading(track))
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  value: dl.progress[track.id],
+                ),
+              ),
+            )
+          else if (dl.isDownloaded(track))
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: Icon(Icons.download_done, size: 18),
+            ),
           if (track.durationSec > 0)
             Text(
               fmtDuration(track.duration),
@@ -86,6 +105,10 @@ class TrackTile extends StatelessWidget {
                   p.addToQueue(track);
                 case 'fav':
                   lib.toggleFavorite(track);
+                case 'dl':
+                  dl.download(track);
+                case 'undl':
+                  dl.remove(track);
               }
             },
             itemBuilder: (_) => [
@@ -105,6 +128,15 @@ class TrackTile extends StatelessWidget {
                       : 'Añadir a favoritos',
                 ),
               ),
+              if (dl.supported && !dl.isDownloading(track))
+                PopupMenuItem(
+                  value: dl.isDownloaded(track) ? 'undl' : 'dl',
+                  child: Text(
+                    dl.isDownloaded(track)
+                        ? 'Borrar descarga'
+                        : 'Descargar para escuchar sin conexión',
+                  ),
+                ),
             ],
           ),
         ],
@@ -124,9 +156,14 @@ class EmptyState extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 56, color: Colors.white24),
+        Icon(icon, size: 56, color: Colors.grey.withValues(alpha: 0.5)),
         const SizedBox(height: 12),
-        Text(text, style: const TextStyle(color: Colors.white54)),
+        Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     ),
   );

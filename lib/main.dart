@@ -6,6 +6,9 @@ import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
 import 'core/connect_service.dart';
+import 'core/downloads.dart';
+import 'core/lyrics.dart';
+import 'core/settings.dart';
 import 'core/library.dart';
 import 'core/music_source.dart';
 import 'core/platform.dart';
@@ -22,8 +25,12 @@ Future<void> main() async {
 
   final library = Library();
   await library.load();
+  final settings = Settings();
+  await settings.load();
   final source = MusicSource();
-  final player = PlayerController(source, library);
+  final downloads = Downloads(source, settings);
+  await downloads.load();
+  final player = PlayerController(source, library, settings, downloads);
 
   final connect = ConnectService(player);
   if (!kIsWeb) await connect.start();
@@ -44,6 +51,9 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider.value(value: source),
+        Provider(create: (_) => LyricsService()),
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),
@@ -63,7 +73,9 @@ class SonoraApp extends StatelessWidget {
     return MaterialApp(
       title: 'Sonora',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: context.watch<Settings>().themeMode,
       home: Selector<Library, bool>(
         selector: (_, l) => l.needsPick,
         builder: (_, pick, _) => pick ? const ProfilesPage() : const AppShell(),

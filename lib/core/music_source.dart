@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'models.dart';
 import 'platform.dart';
+import 'settings.dart';
 import 'ytdlp.dart';
 
 class AudioSource {
@@ -100,19 +101,25 @@ class MusicSource {
   /// URL del mejor audio. Orden: extractor nativo de la plataforma
   /// (NewPipe en Android, yt-dlp en Windows) y luego youtube_explode
   /// probando cada cliente por separado.
-  Future<AudioSource> audioUrl(String id) async {
+  Future<AudioSource> audioUrl(
+    String id, {
+    AudioQuality quality = AudioQuality.high,
+  }) async {
     if (kIsWeb) return AudioSource(_api.resolve('stream/$id'));
     final errors = <String>[];
     if (isAndroid) {
       try {
-        final r = await _ch.invokeMapMethod<String, String>('audioUrl', {'id': id});
+        final r = await _ch.invokeMapMethod<String, String>('audioUrl', {
+          'id': id,
+          'quality': quality.name,
+        });
         return AudioSource(Uri.parse(r!['url']!), {'User-Agent': r['ua']!});
       } catch (e) {
         errors.add('NewPipe: $e');
       }
     } else if (isWindows) {
       try {
-        return AudioSource(Uri.parse(await YtDlp.audioUrl(id)));
+        return AudioSource(Uri.parse(await YtDlp.audioUrl(id, quality)));
       } catch (e) {
         errors.add('$e');
       }
@@ -125,7 +132,22 @@ class MusicSource {
           requireWatchPage: false,
         );
         final audio = manifest.audioOnly;
-        if (audio.isNotEmpty) return AudioSource(audio.withHighestBitrate().url);
+        if (audio.isNotEmpty) {
+          final sorted = audio.toList()
+            ..sort(
+              (a, b) =>
+                  b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond),
+            );
+          final pick = switch (quality) {
+            AudioQuality.high => sorted.first,
+            AudioQuality.low => sorted.last,
+            AudioQuality.normal => sorted.firstWhere(
+              (s) => s.bitrate.bitsPerSecond <= 140000,
+              orElse: () => sorted.last,
+            ),
+          };
+          return AudioSource(pick.url);
+        }
       } catch (e) {
         errors.add('$e');
       }

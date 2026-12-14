@@ -36,9 +36,10 @@ class MainActivity : AudioServiceActivity() {
                     // URL de audio vía NewPipeExtractor (en segundo plano).
                     "audioUrl" -> {
                         val id = call.argument<String>("id")!!
+                        val quality = call.argument<String>("quality") ?: "high"
                         io.execute {
                             try {
-                                val url = Extractor.audioUrl(id)
+                                val url = Extractor.audioUrl(id, quality)
                                 main.post { result.success(mapOf("url" to url, "ua" to USER_AGENT)) }
                             } catch (e: Throwable) {
                                 main.post { result.error("extract", e.message ?: e.toString(), null) }

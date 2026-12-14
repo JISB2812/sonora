@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/downloads.dart';
+import '../core/settings.dart';
+import 'downloads_page.dart' show fmtBytes;
 import '../core/library.dart';
 import '../core/platform.dart';
 import '../core/updater.dart';
@@ -86,6 +90,7 @@ class SettingsPage extends StatelessWidget {
             );
           },
         ),
+        const _PlaybackSection(),
         const _Header('Conexión entre dispositivos'),
         ListTile(
           leading: const Icon(Icons.badge_outlined),
@@ -198,6 +203,165 @@ class _WebShareTile extends StatelessWidget {
         ),
         if (w.publicUrl != null) link('Link público', w.publicUrl!),
         if (w.lanUrl != null) link('En tu red Wi-Fi', w.lanUrl!),
+      ],
+    );
+  }
+}
+
+class _PlaybackSection extends StatelessWidget {
+  const _PlaybackSection();
+
+  Future<T?> _pick<T>(
+    BuildContext context,
+    String title,
+    List<(T, String)> options,
+    T current,
+  ) {
+    return showDialog<T>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final (v, label) in options)
+            ListTile(
+              autofocus: v == current,
+              leading: Icon(
+                v == current
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+              ),
+              title: Text(label),
+              onTap: () => Navigator.pop(ctx, v),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final dl = context.watch<Downloads>();
+    final qualities = [for (final q in AudioQuality.values) (q, q.label)];
+    const themes = [
+      (ThemeMode.dark, 'Oscuro'),
+      (ThemeMode.light, 'Claro'),
+      (ThemeMode.system, 'Según el sistema'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Calidad de audio'),
+        ListTile(
+          leading: const Icon(Icons.graphic_eq),
+          title: const Text('Al reproducir por internet'),
+          subtitle: Text(s.quality.label),
+          onTap: () async {
+            final q = await _pick(
+              context,
+              'Calidad al reproducir',
+              qualities,
+              s.quality,
+            );
+            if (q != null) s.setQuality(q);
+          },
+        ),
+        if (dl.supported)
+          ListTile(
+            leading: const Icon(Icons.download),
+            title: const Text('Al descargar'),
+            subtitle: Text(s.downloadQuality.label),
+            onTap: () async {
+              final q = await _pick(
+                context,
+                'Calidad de descarga',
+                qualities,
+                s.downloadQuality,
+              );
+              if (q != null) s.setDownloadQuality(q);
+            },
+          ),
+        if (!kIsWeb) ...[
+          const _Header('Sonido'),
+          ListTile(
+            leading: const Icon(Icons.equalizer),
+            title: const Text('Ecualizador'),
+            subtitle: Text(s.eqPreset),
+            onTap: () async {
+              final e = await _pick(context, 'Ecualizador', [
+                for (final k in eqPresets.keys) (k, k),
+              ], s.eqPreset);
+              if (e != null) s.setEq(e);
+            },
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.volume_up_outlined),
+            title: const Text('Nivelar volumen'),
+            subtitle: const Text(
+              'Todas las canciones suenan a un volumen parecido',
+            ),
+            value: s.normalize,
+            onChanged: s.setNormalize,
+          ),
+        ],
+        const _Header('Apariencia'),
+        ListTile(
+          leading: const Icon(Icons.dark_mode_outlined),
+          title: const Text('Tema'),
+          subtitle: Text(themes.firstWhere((t) => t.$1 == s.themeMode).$2),
+          onTap: () async {
+            final m = await _pick(context, 'Tema', themes, s.themeMode);
+            if (m != null) s.setTheme(m);
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.lyrics_outlined),
+          title: const Text('Mostrar letra al abrir el reproductor'),
+          subtitle: const Text('Letras sincronizadas de LRCLIB'),
+          value: s.showLyrics,
+          onChanged: s.setShowLyrics,
+        ),
+        if (dl.supported) ...[
+          const _Header('Almacenamiento'),
+          ListTile(
+            leading: const Icon(Icons.sd_storage_outlined),
+            title: const Text('Descargas'),
+            subtitle: Text(
+              '${dl.tracks.length} canciones · ${fmtBytes(dl.totalBytes)}',
+            ),
+            trailing: dl.tracks.isEmpty
+                ? null
+                : TextButton(
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('¿Borrar todas las descargas?'),
+                          content: const Text(
+                            'Las canciones seguirán disponibles por internet.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancelar'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Borrar'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true) {
+                        for (final t in List.of(dl.tracks)) {
+                          await dl.remove(t);
+                        }
+                      }
+                    },
+                    child: const Text('Borrar todo'),
+                  ),
+          ),
+        ],
       ],
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/player_controller.dart';
+import 'downloads_page.dart';
 import 'library_pages.dart';
 import 'player_bar.dart';
 import 'queue_page.dart';
@@ -23,6 +24,7 @@ class _AppShellState extends State<AppShell> {
     (Icons.search, 'Buscar'),
     (Icons.favorite_outline, 'Favoritos'),
     (Icons.history, 'Historial'),
+    (Icons.download_for_offline_outlined, 'Descargas'),
     (Icons.queue_music, 'Cola'),
     (Icons.settings_outlined, 'Ajustes'),
   ];
@@ -31,7 +33,8 @@ class _AppShellState extends State<AppShell> {
     0 => const SearchPage(),
     1 => const FavoritesPage(),
     2 => const HistoryPage(),
-    3 => const QueuePage(),
+    3 => const DownloadsPage(),
+    4 => const QueuePage(),
     _ => const SettingsPage(),
   };
 
