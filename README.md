@@ -12,6 +12,14 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
 
+## Conexión entre dispositivos
+Con Sonora abierta en varios equipos de la misma red Wi-Fi, toca el icono de transmitir (🔊) y elige otro dispositivo: la cola y la posición pasan a ese equipo y este queda como control remoto (play/pausa, saltar, volumen, cola). Descubrimiento por UDP broadcast (puerto 47812) y control por WebSocket. En Windows, permite el acceso en el aviso del firewall.
+
+## Autoactualización (Android y Android TV)
+Cada push a `main` publica una Release `bN` con los APK. La app revisa la última Release al abrir y cada 6 h, descarga el APK de su arquitectura y abre el instalador (Android exige confirmar la instalación y permitir "instalar apps desconocidas" la primera vez).
+
+Requiere firma fija: añade en *Settings → Secrets and variables → Actions* los secretos `KEYSTORE_BASE64` (keystore en base64, alias `sonora`) y `KEYSTORE_PASSWORD`. Sin ellos la CI compila pero no publica Releases.
+
 ## Compilar
 Requiere Flutter estable.
 ```bash
@@ -19,7 +27,7 @@ flutter pub get
 flutter build apk --release --split-per-abi   # Android y Android TV
 flutter build windows --release                # Windows (desde Windows)
 ```
-GitHub Actions (`.github/workflows/build.yml`) genera los APK y el ZIP de Windows en cada push; con un tag `v*` crea una Release.
+GitHub Actions (`.github/workflows/build.yml`) genera los APK y el ZIP de Windows en cada push y publica la Release.
 
 ## Instalar en Android TV
 Copia `app-armeabi-v7a-release.apk` (la mayoría de TV) o `app-arm64-v8a-release.apk` y ábrelo con un gestor de archivos, o: `adb connect <IP_TV> && adb install app-arm64-v8a-release.apk`.

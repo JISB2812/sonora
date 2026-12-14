@@ -6,9 +6,11 @@ import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
+import 'core/connect_service.dart';
 import 'core/library.dart';
 import 'core/music_source.dart';
 import 'core/player_controller.dart';
+import 'core/updater.dart';
 import 'ui/app_shell.dart';
 import 'ui/theme.dart';
 
@@ -20,6 +22,10 @@ Future<void> main() async {
   await library.load();
   final source = MusicSource();
   final player = PlayerController(source, library);
+
+  final connect = ConnectService(player);
+  await connect.start();
+  final updater = Updater()..start();
 
   if (Platform.isAndroid) {
     await AudioService.init(
@@ -37,6 +43,8 @@ Future<void> main() async {
       Provider.value(value: source),
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: player),
+      ChangeNotifierProvider.value(value: connect),
+      ChangeNotifierProvider.value(value: updater),
     ],
     child: const SonoraApp(),
   ));

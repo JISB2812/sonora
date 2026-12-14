@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/player_controller.dart';
 import 'controls.dart';
+import 'devices_sheet.dart';
 import 'now_playing.dart';
 import 'widgets.dart';
 
@@ -37,7 +38,7 @@ class PlayerBar extends StatelessWidget {
               children: [
                 Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(p.error ?? t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text(p.error ?? (p.isRemote ? 'En ${p.remoteName} · ${t.artist}' : t.artist), maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: p.error != null ? Colors.redAccent : Colors.white60)),
               ],
             ),
@@ -72,7 +73,8 @@ class PlayerBar extends StatelessWidget {
                     flex: 3,
                     child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       FavoriteButton(t),
-                      if (Platform.isWindows) const VolumeControl(),
+                      const DevicesButton(),
+                      if (Platform.isWindows || p.isRemote) const VolumeControl(),
                       IconButton(
                         tooltip: 'Pantalla completa',
                         onPressed: openFull,
@@ -83,6 +85,7 @@ class PlayerBar extends StatelessWidget {
                 ])
               : Row(children: [
                   Expanded(child: info),
+                  const DevicesButton(),
                   IconButton(
                     iconSize: 32,
                     onPressed: p.togglePlay,

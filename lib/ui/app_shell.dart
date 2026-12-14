@@ -7,6 +7,7 @@ import 'library_pages.dart';
 import 'player_bar.dart';
 import 'queue_page.dart';
 import 'search_page.dart';
+import 'settings_page.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -23,13 +24,15 @@ class _AppShellState extends State<AppShell> {
     (Icons.favorite_outline, 'Favoritos'),
     (Icons.history, 'Historial'),
     (Icons.queue_music, 'Cola'),
+    (Icons.settings_outlined, 'Ajustes'),
   ];
 
   Widget _page() => switch (_tab) {
         0 => const SearchPage(),
         1 => const FavoritesPage(),
         2 => const HistoryPage(),
-        _ => const QueuePage(),
+        3 => const QueuePage(),
+        _ => const SettingsPage(),
       };
 
   @override

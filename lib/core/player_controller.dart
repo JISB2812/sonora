@@ -10,29 +10,41 @@ import 'music_source.dart';
 
 enum LoopMode { off, all, one }
 
+/// Conexión con otro dispositivo que reproduce en nuestro lugar.
+abstract class RemoteLink {
+  String get name;
+  void send(Map<String, dynamic> msg);
+  Future<void> close();
+}
+
 class PlayerController extends ChangeNotifier {
   PlayerController(this.source, this.library) {
     _subs.addAll([
       _player.stream.playing.listen((v) {
+        if (isRemote) return;
         playing = v;
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
+        if (isRemote) return;
         position = v;
         notifyListeners();
       }),
       _player.stream.duration.listen((v) {
+        if (isRemote) return;
         if (v > Duration.zero) duration = v;
         notifyListeners();
       }),
       _player.stream.buffering.listen((v) {
+        if (isRemote) return;
         buffering = v;
         notifyListeners();
       }),
       _player.stream.completed.listen((done) {
-        if (done) _onCompleted();
+        if (done && !isRemote) _onCompleted();
       }),
       _player.stream.error.listen((e) {
+        if (isRemote) return;
         error = e;
         notifyListeners();
       }),
@@ -59,6 +71,10 @@ class PlayerController extends ChangeNotifier {
   double volume = 100;
   String? error;
   int _loadToken = 0;
+  RemoteLink? remote;
+
+  bool get isRemote => remote != null;
+  String? get remoteName => remote?.name;
 
   Track? get current =>
       index >= 0 && index < queue.length ? queue[index] : null;
@@ -66,18 +82,120 @@ class PlayerController extends ChangeNotifier {
   bool get hasPrevious => index > 0;
 
   /// Reemplaza la cola y reproduce desde [start].
-  Future<void> playList(List<Track> tracks, {int start = 0}) async {
+  Future<void> playList(List<Track> tracks,
+      {int start = 0, Duration startAt = Duration.zero, bool autoplay = true}) async {
     queue
       ..clear()
       ..addAll(tracks);
     if (shuffle) _shuffleKeeping(start);
-    await _playAt(shuffle ? 0 : start);
+    final i = shuffle ? 0 : start;
+    if (isRemote) {
+      index = i;
+      _sendLoad(Duration.zero, true);
+      notifyListeners();
+      return;
+    }
+    await _playAt(i, startAt: startAt, autoplay: autoplay);
   }
+
+  /// Sustituye la cola sin interrumpir la pista actual.
+  void replaceQueue(List<Track> tracks, int newIndex) {
+    final cur = current;
+    queue
+      ..clear()
+      ..addAll(tracks);
+    index = newIndex;
+    if (cur != null && current != cur) _playAt(index);
+    notifyListeners();
+  }
+
+  void _sendLoad(Duration pos, bool play) => remote?.send({
+        't': 'load',
+        'queue': queue.map((t) => t.toJson()).toList(),
+        'index': index,
+        'pos': pos.inMilliseconds,
+        'play': play,
+      });
+
+  void _sendQueue() => remote?.send({
+        't': 'queue',
+        'queue': queue.map((t) => t.toJson()).toList(),
+        'index': index,
+      });
+
+  bool _cmd(String c, [Object? v]) {
+    if (!isRemote) return false;
+    remote!.send({'t': 'cmd', 'c': c, 'v': v});
+    return true;
+  }
+
+  /// Pasa la reproducción a otro dispositivo (como Spotify Connect).
+  Future<void> attachRemote(RemoteLink link) async {
+    await remote?.close();
+    final pos = position;
+    final wasPlaying = playing || current == null;
+    if (!isRemote) await _player.pause();
+    remote = link;
+    if (queue.isNotEmpty) _sendLoad(pos, wasPlaying);
+    notifyListeners();
+  }
+
+  /// Vuelve a reproducir en este dispositivo.
+  Future<void> detachRemote({bool resumeHere = true}) async {
+    final link = remote;
+    if (link == null) return;
+    remote = null;
+    final pos = position;
+    final wasPlaying = playing;
+    link.send({'t': 'cmd', 'c': 'pause'});
+    await link.close();
+    notifyListeners();
+    if (resumeHere && current != null) {
+      await _playAt(index, startAt: pos, autoplay: wasPlaying);
+    }
+  }
+
+  /// Estado recibido del dispositivo remoto.
+  void applyRemoteState(Map<String, dynamic> m) {
+    queue
+      ..clear()
+      ..addAll((m['queue'] as List).map((e) => Track.fromJson(e as Map<String, dynamic>)));
+    index = (m['index'] as num).toInt();
+    playing = m['playing'] as bool;
+    loading = m['loading'] as bool? ?? false;
+    buffering = false;
+    position = Duration(milliseconds: (m['pos'] as num).toInt());
+    duration = Duration(milliseconds: (m['dur'] as num).toInt());
+    volume = (m['vol'] as num).toDouble();
+    shuffle = m['shuffle'] as bool;
+    repeat = LoopMode.values[(m['repeat'] as num).toInt()];
+    error = m['error'] as String?;
+    notifyListeners();
+  }
+
+  Map<String, dynamic> snapshot() => {
+        't': 'state',
+        'queue': queue.map((t) => t.toJson()).toList(),
+        'index': index,
+        'playing': playing,
+        'loading': loading || buffering,
+        'pos': position.inMilliseconds,
+        'dur': duration.inMilliseconds,
+        'vol': volume,
+        'shuffle': shuffle,
+        'repeat': repeat.index,
+        'error': error,
+      };
 
   Future<void> playTrack(Track t) => playList([t]);
 
   void addToQueue(Track t) {
     queue.add(t);
+    if (isRemote) {
+      if (index < 0) index = 0;
+      _sendQueue();
+      return;
+    }
     if (index < 0) {
       _playAt(0);
     }
@@ -86,6 +204,11 @@ class PlayerController extends ChangeNotifier {
 
   void playNext(Track t) {
     queue.insert(index + 1, t);
+    if (isRemote) {
+      if (index < 0) index = 0;
+      _sendQueue();
+      return;
+    }
     if (index < 0) _playAt(0);
     notifyListeners();
   }
@@ -94,6 +217,7 @@ class PlayerController extends ChangeNotifier {
     if (i == index) return;
     queue.removeAt(i);
     if (i < index) index--;
+    _sendQueue();
     notifyListeners();
   }
 
@@ -102,12 +226,17 @@ class PlayerController extends ChangeNotifier {
     final t = queue.removeAt(oldIndex);
     queue.insert(newIndex, t);
     index = cur == null ? -1 : queue.indexOf(cur);
+    _sendQueue();
     notifyListeners();
   }
 
-  Future<void> jumpTo(int i) => _playAt(i);
+  Future<void> jumpTo(int i) async {
+    if (_cmd('jump', i)) return;
+    await _playAt(i);
+  }
 
-  Future<void> _playAt(int i) async {
+  Future<void> _playAt(int i,
+      {Duration startAt = Duration.zero, bool autoplay = true}) async {
     if (i < 0 || i >= queue.length) return;
     index = i;
     error = null;
@@ -119,7 +248,13 @@ class PlayerController extends ChangeNotifier {
     try {
       final url = await source.audioUrl(queue[i].id);
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
-      await _player.open(Media(url.toString()), play: true);
+      await _player.open(Media(url.toString()), play: autoplay);
+      if (startAt > Duration.zero) {
+        await _player.stream.duration
+            .firstWhere((d) => d > Duration.zero)
+            .timeout(const Duration(seconds: 10), onTimeout: () => Duration.zero);
+        await _player.seek(startAt);
+      }
       library.addToHistory(queue[i]);
     } catch (e) {
       if (token == _loadToken) error = 'No se pudo reproducir: $e';
@@ -151,13 +286,22 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> togglePlay() async {
     if (current == null) return;
+    if (_cmd('toggle')) return;
     await _player.playOrPause();
   }
 
-  Future<void> play() => _player.play();
-  Future<void> pause() => _player.pause();
+  Future<void> play() async {
+    if (_cmd('play')) return;
+    await _player.play();
+  }
+
+  Future<void> pause() async {
+    if (_cmd('pause')) return;
+    await _player.pause();
+  }
 
   Future<void> next() async {
+    if (_cmd('next')) return;
     if (hasNext) {
       await _playAt(index + 1);
     } else {
@@ -166,6 +310,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> previous() async {
+    if (_cmd('prev')) return;
     if (position > const Duration(seconds: 3) || !hasPrevious) {
       await _player.seek(Duration.zero);
     } else {
@@ -173,22 +318,30 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  Future<void> seek(Duration d) => _player.seek(d);
+  Future<void> seek(Duration d) async {
+    if (_cmd('seek', d.inMilliseconds)) return;
+    await _player.seek(d);
+  }
 
   Future<void> seekRelative(int seconds) {
     var p = position + Duration(seconds: seconds);
     if (p < Duration.zero) p = Duration.zero;
     if (duration > Duration.zero && p > duration) p = duration;
-    return _player.seek(p);
+    return seek(p);
   }
 
   Future<void> setVolume(double v) async {
     volume = v.clamp(0, 100);
+    if (_cmd('volume', volume)) {
+      notifyListeners();
+      return;
+    }
     await _player.setVolume(volume);
     notifyListeners();
   }
 
   void toggleShuffle() {
+    if (_cmd('shuffle')) return;
     shuffle = !shuffle;
     if (shuffle && queue.length > 1) {
       _shuffleKeeping(index < 0 ? 0 : index);
@@ -198,6 +351,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void cycleRepeat() {
+    if (_cmd('repeat')) return;
     repeat = LoopMode.values[(repeat.index + 1) % LoopMode.values.length];
     notifyListeners();
   }
@@ -215,6 +369,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    if (isRemote) await detachRemote(resumeHere: false);
     await _player.stop();
     index = -1;
     queue.clear();

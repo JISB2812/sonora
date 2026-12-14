@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../core/player_controller.dart';
 import 'controls.dart';
+import 'devices_sheet.dart';
 import 'widgets.dart';
 
 /// Vista de reproducción a pantalla completa (ideal para TV).
@@ -45,8 +46,14 @@ class NowPlayingPage extends StatelessWidget {
           const TransportControls(big: true, autofocusPlay: true),
           const SizedBox(width: 8),
           FavoriteButton(t),
+          const DevicesButton(),
         ]),
-        if (Platform.isWindows) ...[
+        if (p.isRemote) ...[
+          const SizedBox(height: 8),
+          Text('Reproduciendo en ${p.remoteName}',
+              style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+        ],
+        if (Platform.isWindows || p.isRemote) ...[
           const SizedBox(height: 8),
           const VolumeControl(),
         ],

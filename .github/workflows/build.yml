@@ -3,16 +3,20 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  BUILD: ${{ github.run_number }}
+
 jobs:
   android:
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,17 +27,36 @@ jobs:
         with:
           channel: stable
           cache: true
+      # Firma fija desde secretos: sin ella las actualizaciones no se instalan encima.
+      - name: Configurar firma
+        id: sign
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/sonora.jks
+            printf "storeFile=app/sonora.jks\nstorePassword=%s\nkeyAlias=sonora\nkeyPassword=%s\n" \
+              "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > android/key.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Sin secretos KEYSTORE_*: APK con firma debug, no apta para autoactualización."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release --split-per-abi --build-number=$BUILD --dart-define=BUILD=$BUILD
+      - name: Renombrar APKs
+        run: |
+          mkdir out
+          for f in build/app/outputs/flutter-apk/app-*-release.apk; do
+            abi=$(basename "$f" | sed -E 's/app-(.*)-release.apk/\1/')
+            cp "$f" "out/sonora-$abi.apk"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-android
-          path: build/app/outputs/flutter-apk/*-release.apk
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: build/app/outputs/flutter-apk/*-release.apk
+          path: out/*.apk
 
   windows:
     runs-on: windows-latest
@@ -44,7 +67,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release
+      - run: flutter build windows --release --build-number=${{ env.BUILD }} --dart-define=BUILD=${{ env.BUILD }}
       - name: Empaquetar
         shell: pwsh
         run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sonora-windows-x64.zip
@@ -52,7 +75,21 @@ jobs:
         with:
           name: sonora-windows
           path: sonora-windows-x64.zip
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+
+  # Cada push a main publica la Release "bN"; las apps instaladas la detectan y se actualizan.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.android.outputs.signed == 'true'
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          files: sonora-windows-x64.zip
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: b${{ github.run_number }}
+          name: Sonora build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: dist/*
