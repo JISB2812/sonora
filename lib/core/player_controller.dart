@@ -49,6 +49,13 @@ class PlayerController extends ChangeNotifier {
       }),
       _player.stream.error.listen((e) {
         if (isRemote) return;
+        // Si un filtro de audio no es compatible, se desactivan los efectos
+        // y se reintenta la canción en vez de quedarse sin sonido.
+        if (e.toLowerCase().contains('filter') && !_fxFailed) {
+          _fxFailed = true;
+          _recoverFromFilterError();
+          return;
+        }
         error = e;
         notifyListeners();
       }),
@@ -307,7 +314,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> _applyFilters() async {
     if (kIsWeb) return;
     final speed = settings.pureMode ? 1.0 : settings.speed;
-    final pitch = settings.pureMode ? 0.0 : settings.pitch;
+    final pitch = settings.pureMode || _fxFailed ? 0.0 : settings.pitch;
     if (speed != _appliedSpeed) {
       _appliedSpeed = speed;
       try {
@@ -327,7 +334,8 @@ class PlayerController extends ChangeNotifier {
         } catch (_) {}
       }
     }
-    final af = settings.audioFilters;
+    await _applyVolume();
+    final af = _fxFailed ? '' : settings.audioFilters;
     if (af == _appliedFilters) return;
     final p = _player.platform;
     if (p is NativePlayer) {
@@ -433,7 +441,42 @@ class PlayerController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _player.setVolume(volume);
+    await _applyVolume();
+    notifyListeners();
+  }
+
+  /// Volumen real = volumen del usuario × preamplificador (hasta +6 dB).
+  Future<void> _applyVolume() async {
+    if (kIsWeb) return _player.setVolume(volume);
+    final p = _player.platform;
+    if (!_volumeMaxSet && p is NativePlayer) {
+      _volumeMaxSet = true;
+      try {
+        await (p as dynamic).setProperty('volume-max', '200');
+      } catch (_) {}
+    }
+    final gain = _fxFailed ? 100.0 : settings.mpvVolume;
+    await _player.setVolume((volume * gain / 100).clamp(0, 200).toDouble());
+  }
+
+  bool _volumeMaxSet = false;
+  bool _fxFailed = false;
+
+  Future<void> _recoverFromFilterError() async {
+    final p = _player.platform;
+    if (p is NativePlayer) {
+      try {
+        await (p as dynamic).setProperty('af', '');
+        await (p as dynamic).setProperty('pitch', '1');
+      } catch (_) {}
+    }
+    _appliedFilters = '';
+    _appliedPitch = 0;
+    final at = position;
+    error = 'Efectos de audio desactivados (no compatibles con este equipo)';
+    notifyListeners();
+    if (index >= 0) await _playAt(index, startAt: at);
+    error = 'Efectos de audio desactivados (no compatibles con este equipo)';
     notifyListeners();
   }
 

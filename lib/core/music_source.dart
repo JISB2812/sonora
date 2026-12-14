@@ -62,6 +62,9 @@ class MusicSource {
   }
 
   final YtMusic _ytm = YtMusic();
+
+  /// Diagnóstico de la última búsqueda (se muestra en Ajustes › Acerca de).
+  String lastSearchInfo = 'Sin búsquedas todavía';
   String? _query;
   _Backend _backend = _Backend.none;
   int _ytdlpNext = 1;
@@ -105,6 +108,7 @@ class MusicSource {
         final r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query})));
         if (r.isNotEmpty) {
           _backend = _Backend.newpipe;
+          lastSearchInfo = 'NewPipe (YouTube Music) · ${r.length} resultados';
           return r;
         }
       } catch (e) {
@@ -115,6 +119,8 @@ class MusicSource {
       final r = _clean(await _ytm.search(query));
       if (r.isNotEmpty) {
         _backend = _Backend.ytmusic;
+        lastSearchInfo = 'YouTube Music · ${r.length} resultados'
+            '${errors.isEmpty ? '' : '\nFallos previos: ${errors.join(' | ')}'}';
         return r;
       }
     } catch (e) {
@@ -126,6 +132,7 @@ class MusicSource {
         if (r.isNotEmpty) {
           _backend = _Backend.ytdlp;
           _ytdlpNext = 31;
+          lastSearchInfo = 'yt-dlp · ${r.length} resultados\nFallos previos: ${errors.join(' | ')}';
           return r;
         }
       } catch (e) {
@@ -135,11 +142,13 @@ class MusicSource {
     try {
       _lastPage = await _yt.search.search(query);
       _backend = _Backend.explode;
+      lastSearchInfo = 'youtube_explode (respaldo)\nFallos previos: ${errors.join(' | ')}';
       return _clean(_lastPage!.where(_isMusicLike).map(_toTrack).toList());
     } catch (e) {
       errors.add('$e');
     }
     _backend = _Backend.none;
+    lastSearchInfo = 'Todo falló: ${errors.join(' | ')}';
     throw Exception('No se pudo buscar. ${errors.first}');
   }
 

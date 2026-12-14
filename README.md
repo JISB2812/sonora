@@ -15,7 +15,7 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 ## Funciones de la v1.4
 - Búsqueda de canciones de YouTube Music (NewPipe en Android/TV, innertube en Windows) con respaldos: corrige errores de los moods y estantes con un solo resultado.
 - Radio real de YouTube Music para "Porque escuchaste" y la cola automática.
-- Sonido: modo puro, velocidad (0.5x–2x, sin cambiar tono), tono (±6 semitonos), escenario estéreo y crossfeed para auriculares.
+- Sonido: modo puro, velocidad (0.5x–2x, sin cambiar tono), tono (±6 semitonos), modo noche y preamplificador (+6 dB). Todo con el filtro equalizer, el único incluido en libmpv de media_kit; si un efecto falla, se desactiva y la canción sigue sonando.
 - Estilos: Oscuro clásico, Neón morado y Minimal claro.
 - Asistente IA (Gemini, clave gratuita propia de Google AI Studio): pide música con tus palabras y arma la lista según tus gustos.
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -108,7 +110,7 @@ class Settings extends ChangeNotifier {
     accent = _p.getInt('accent') ?? accent;
     pureBlack = _p.getBool('pureBlack') ?? false;
     dynamicColor = _p.getBool('dynamicColor') ?? true;
-    boostDb = _p.getDouble('boostDb') ?? 0;
+    boostDb = (_p.getDouble('boostDb') ?? 0).clamp(0, 6).toDouble();
     nightMode = _p.getBool('nightMode') ?? false;
     genres = _p.getStringList('genres') ?? [];
     geminiKey = _p.getString('geminiKey') ?? '';
@@ -230,39 +232,28 @@ class Settings extends ChangeNotifier {
   }
 
   /// Cadena de filtros de audio para mpv (propiedad `af`).
+  /// Las builds de libmpv de media_kit (Android y Windows) solo incluyen el
+  /// filtro `equalizer` de FFmpeg; cualquier otro rompe la reproducción.
+  /// Por eso todo el procesamiento se arma con ecualizadores paramétricos.
   String get audioFilters {
-    // Modo puro: señal original, sin ningún procesamiento.
     if (pureMode) return '';
-    final parts = <String>[];
-    final gains = eqPresets[eqPreset]!;
+    final gains = List<double>.of(eqPresets[eqPreset]!);
+    final bands = <(int, double, double)>[]; // (Hz, ancho en octavas, dB)
     for (var i = 0; i < eqBands.length; i++) {
-      if (gains[i] != 0) {
-        parts.add(
-          'lavfi=[equalizer=f=${eqBands[i]}:width_type=o:w=1.5:g=${gains[i]}]',
-        );
-      }
+      bands.add((eqBands[i], 1.5, gains[i]));
     }
-    // Escenario estéreo más amplio y crossfeed para auriculares.
-    if (width > 0) {
-      parts.add('lavfi=[extrastereo=m=${(1 + width * 1.5).toStringAsFixed(2)}]');
-    }
-    if (crossfeed) parts.add('lavfi=[crossfeed=strength=0.3:range=0.5]');
-    if (normalize) parts.add('lavfi=[dynaudnorm=f=250:g=15:p=0.9]');
-    // Modo noche: comprime la dinámica (voces claras, golpes suaves).
+    // Modo noche: menos graves profundos y agudos punzantes, voces al frente.
     if (nightMode) {
-      parts.add(
-        'lavfi=[acompressor=threshold=-24dB:ratio=4:attack=20:release=250:makeup=8dB]',
-      );
+      bands.addAll([(50, 1.0, -5), (2500, 1.5, 3), (9000, 1.5, -3)]);
     }
-    // Preamplificador + limitador: más volumen sin recortes (clipping).
-    if (boostDb > 0)
-      parts.add('lavfi=[volume=${boostDb.toStringAsFixed(1)}dB]');
-    final eqBoost = gains.any((g) => g > 0);
-    if (boostDb > 0 || nightMode || eqBoost || width > 0) {
-      parts.add(
-        'lavfi=[alimiter=limit=0.97:attack=5:release=50:level=disabled]',
-      );
-    }
-    return parts.join(',');
+    return [
+      for (final (f, w, g) in bands)
+        if (g != 0)
+          'lavfi=[equalizer=f=$f:width_type=o:w=$w:g=${g.toStringAsFixed(1)}]',
+    ].join(',');
   }
+
+  /// Volumen de mpv (100 = normal). El preamplificador sube hasta +6 dB.
+  double get mpvVolume =>
+      pureMode ? 100 : 100 * math.pow(10, boostDb.clamp(0, 6) / 20).toDouble();
 }

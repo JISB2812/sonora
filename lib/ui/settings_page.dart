@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/connect_service.dart';
 import '../core/downloads.dart';
 import '../core/library.dart';
+import '../core/music_source.dart';
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../core/updater.dart';
@@ -31,7 +32,7 @@ class SettingsPage extends StatelessWidget {
       (
         Icons.tune,
         'Reproducción y sonido',
-        'Ecualizador, volumen extra, nivelación, modo noche',
+        'Ecualizador, volumen extra, velocidad, tono, modo noche',
         const _SoundSection(),
       ),
       (
@@ -297,30 +298,21 @@ class _SoundSection extends StatelessWidget {
           leading: const Icon(Icons.volume_up),
           title: Text('Preamplificador: +${s.boostDb.toStringAsFixed(0)} dB'),
           subtitle: const Text(
-            'Sube el volumen por encima del máximo. Un limitador evita la distorsión (sin "clipping").',
+            'Sube el volumen por encima del máximo (hasta +6 dB). Si notas distorsión, bájalo un punto.',
           ),
         ),
         Slider(
           value: s.boostDb,
-          max: 12,
-          divisions: 12,
+          max: 6,
+          divisions: 6,
           label: '+${s.boostDb.toStringAsFixed(0)} dB',
           onChanged: s.setBoost,
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.graphic_eq),
-          title: const Text('Nivelar volumen'),
-          subtitle: const Text(
-            'Todas las canciones suenan a un volumen parecido',
-          ),
-          value: s.normalize,
-          onChanged: s.setNormalize,
         ),
         SwitchListTile(
           secondary: const Icon(Icons.nightlight_outlined),
           title: const Text('Modo noche'),
           subtitle: const Text(
-            'Comprime la dinámica: voces claras sin golpes fuertes',
+            'Menos graves retumbantes y agudos punzantes, voces al frente',
           ),
           value: s.nightMode,
           onChanged: s.setNightMode,
@@ -365,27 +357,6 @@ class _SoundSection extends StatelessWidget {
           divisions: 12,
           label: s.pitch.toStringAsFixed(0),
           onChanged: s.setPitch,
-        ),
-        const _Header('Espacialidad'),
-        ListTile(
-          leading: const Icon(Icons.surround_sound_outlined),
-          title: Text('Escenario estéreo: ${(s.width * 100).round()}%'),
-          subtitle: const Text('Ensancha la imagen estéreo (más "sala")'),
-        ),
-        Slider(
-          value: s.width,
-          divisions: 10,
-          label: '${(s.width * 100).round()}%',
-          onChanged: s.setWidth,
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.headphones),
-          title: const Text('Crossfeed para auriculares'),
-          subtitle: const Text(
-            'Mezcla suave entre canales: menos fatiga, sonido más natural',
-          ),
-          value: s.crossfeed,
-          onChanged: s.setCrossfeed,
         ),
         const _Header('Ecualizador'),
         Padding(
@@ -701,6 +672,15 @@ class _AboutSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: LinearProgressIndicator(value: u.progress / 100),
           ),
+        const _Header('Diagnóstico'),
+        ListTile(
+          leading: const Icon(Icons.bug_report_outlined),
+          title: const Text('Última búsqueda'),
+          subtitle: Text(context.read<MusicSource>().lastSearchInfo),
+          onLongPress: () => Clipboard.setData(
+            ClipboardData(text: context.read<MusicSource>().lastSearchInfo),
+          ),
+        ),
         const _Header('Privacidad'),
         const ListTile(
           leading: Icon(Icons.shield_outlined),
