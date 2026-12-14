@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/library.dart';
 import '../core/platform.dart';
 import '../core/updater.dart';
 import '../core/web_share.dart';
@@ -60,6 +61,30 @@ class SettingsPage extends StatelessWidget {
             'Ajustes',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
+        ),
+        const _Header('Perfil'),
+        Builder(
+          builder: (context) {
+            final lib = context.watch<Library>();
+            final p = lib.current;
+            return ListTile(
+              leading: CircleAvatar(
+                backgroundColor: Color(p?.color ?? 0xFF888888),
+                child: Text(
+                  p?.name.characters.first.toUpperCase() ?? '?',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              title: Text(p?.name ?? ''),
+              subtitle: const Text(
+                'Historial y favoritos propios, guardados solo en este dispositivo',
+              ),
+              trailing: FilledButton.tonal(
+                onPressed: lib.signOut,
+                child: const Text('Cambiar perfil'),
+              ),
+            );
+          },
         ),
         const _Header('Conexión entre dispositivos'),
         ListTile(

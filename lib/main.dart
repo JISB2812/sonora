@@ -13,6 +13,7 @@ import 'core/player_controller.dart';
 import 'core/updater.dart';
 import 'core/web_share.dart';
 import 'ui/app_shell.dart';
+import 'ui/profiles_page.dart';
 import 'ui/theme.dart';
 
 Future<void> main() async {
@@ -39,17 +40,19 @@ Future<void> main() async {
     );
   }
 
-  runApp(MultiProvider(
-    providers: [
-      Provider.value(value: source),
-      ChangeNotifierProvider.value(value: library),
-      ChangeNotifierProvider.value(value: player),
-      ChangeNotifierProvider.value(value: connect),
-      ChangeNotifierProvider.value(value: updater),
-      ChangeNotifierProvider(create: (_) => WebShare()),
-    ],
-    child: const SonoraApp(),
-  ));
+  runApp(
+    MultiProvider(
+      providers: [
+        Provider.value(value: source),
+        ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: player),
+        ChangeNotifierProvider.value(value: connect),
+        ChangeNotifierProvider.value(value: updater),
+        ChangeNotifierProvider(create: (_) => WebShare()),
+      ],
+      child: const SonoraApp(),
+    ),
+  );
 }
 
 class SonoraApp extends StatelessWidget {
@@ -61,7 +64,10 @@ class SonoraApp extends StatelessWidget {
       title: 'Sonora',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: const AppShell(),
+      home: Selector<Library, bool>(
+        selector: (_, l) => l.needsPick,
+        builder: (_, pick, _) => pick ? const ProfilesPage() : const AppShell(),
+      ),
     );
   }
 }

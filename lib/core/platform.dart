@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 bool get isAndroid => !kIsWeb && Platform.isAndroid;
 bool get isWindows => !kIsWeb && Platform.isWindows;
+
 /// Escritorio o web: hay ratón y control de volumen propio.
 bool get hasVolumeControl => kIsWeb || isWindows;
 

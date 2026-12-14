@@ -6,10 +6,10 @@ import '../core/platform.dart';
 import '../core/player_controller.dart';
 
 Future<void> showDevicesSheet(BuildContext context) => showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => const _DevicesSheet(),
-    );
+  context: context,
+  showDragHandle: true,
+  builder: (_) => const _DevicesSheet(),
+);
 
 class DevicesButton extends StatelessWidget {
   const DevicesButton({super.key});
@@ -20,8 +20,10 @@ class DevicesButton extends StatelessWidget {
     return IconButton(
       tooltip: p.isRemote ? 'Reproduciendo en ${p.remoteName}' : 'Dispositivos',
       onPressed: () => showDevicesSheet(context),
-      icon: Icon(p.isRemote ? Icons.cast_connected : Icons.cast,
-          color: p.isRemote ? Theme.of(context).colorScheme.primary : null),
+      icon: Icon(
+        p.isRemote ? Icons.cast_connected : Icons.cast,
+        color: p.isRemote ? Theme.of(context).colorScheme.primary : null,
+      ),
     );
   }
 }
@@ -30,10 +32,10 @@ class _DevicesSheet extends StatelessWidget {
   const _DevicesSheet();
 
   IconData _icon(String kind) => switch (kind) {
-        'windows' => Icons.computer,
-        'android' => Icons.devices_other,
-        _ => Icons.speaker,
-      };
+    'windows' => Icons.computer,
+    'android' => Icons.devices_other,
+    _ => Icons.speaker,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -43,53 +45,76 @@ class _DevicesSheet extends StatelessWidget {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('Conectar a un dispositivo',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          ),
-          ListTile(
-            autofocus: true,
-            leading: Icon(isWindows ? Icons.computer : Icons.smartphone,
-                color: p.isRemote ? null : accent),
-            title: Text('Este dispositivo (${c.deviceName})'),
-            subtitle: Text(p.isRemote ? 'Toca para traer la música aquí' : 'Reproduciendo aquí'),
-            selected: !p.isRemote,
-            onTap: () {
-              if (p.isRemote) c.disconnect();
-              Navigator.pop(context);
-            },
-          ),
-          for (final d in c.visibleDevices)
-            ListTile(
-              leading: Icon(_icon(d.kind), color: p.remoteName == d.name ? accent : null),
-              title: Text(d.name),
-              subtitle: Text(p.remoteName == d.name ? 'Conectado' : d.address.address),
-              selected: p.remoteName == d.name,
-              trailing: c.connectingTo == d.id
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : null,
-              onTap: () async {
-                final nav = Navigator.of(context);
-                final msg = ScaffoldMessenger.of(context);
-                try {
-                  await c.connectTo(d);
-                  nav.pop();
-                } catch (e) {
-                  msg.showSnackBar(SnackBar(content: Text('No se pudo conectar: $e')));
-                }
-              },
-            ),
-          if (c.visibleDevices.isEmpty)
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             const Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
-                'Buscando otros equipos con Sonora abierta en la misma red Wi-Fi…',
-                style: TextStyle(color: Colors.white54),
+                'Conectar a un dispositivo',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
             ),
-        ]),
+            ListTile(
+              autofocus: true,
+              leading: Icon(
+                isWindows ? Icons.computer : Icons.smartphone,
+                color: p.isRemote ? null : accent,
+              ),
+              title: Text('Este dispositivo (${c.deviceName})'),
+              subtitle: Text(
+                p.isRemote
+                    ? 'Toca para traer la música aquí'
+                    : 'Reproduciendo aquí',
+              ),
+              selected: !p.isRemote,
+              onTap: () {
+                if (p.isRemote) c.disconnect();
+                Navigator.pop(context);
+              },
+            ),
+            for (final d in c.visibleDevices)
+              ListTile(
+                leading: Icon(
+                  _icon(d.kind),
+                  color: p.remoteName == d.name ? accent : null,
+                ),
+                title: Text(d.name),
+                subtitle: Text(
+                  p.remoteName == d.name ? 'Conectado' : d.address.address,
+                ),
+                selected: p.remoteName == d.name,
+                trailing: c.connectingTo == d.id
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: () async {
+                  final nav = Navigator.of(context);
+                  final msg = ScaffoldMessenger.of(context);
+                  try {
+                    await c.connectTo(d);
+                    nav.pop();
+                  } catch (e) {
+                    msg.showSnackBar(
+                      SnackBar(content: Text('No se pudo conectar: $e')),
+                    );
+                  }
+                },
+              ),
+            if (c.visibleDevices.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Buscando otros equipos con Sonora abierta en la misma red Wi-Fi…',
+                  style: TextStyle(color: Colors.white54),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:ota_update/ota_update.dart';
@@ -69,23 +70,26 @@ class Updater extends ChangeNotifier {
     notifyListeners();
     OtaUpdate()
         .execute(url, destinationFilename: 'sonora-update.apk')
-        .listen((e) {
-      switch (e.status) {
-        case OtaStatus.DOWNLOADING:
-          progress = int.tryParse(e.value ?? '') ?? progress;
-        case OtaStatus.INSTALLING:
-        case OtaStatus.INSTALLATION_DONE:
-          status = UpdateStatus.installing;
-        default:
-          status = UpdateStatus.error;
-          message = '${e.status.name}: ${e.value}';
-      }
-      notifyListeners();
-    }, onError: (Object e) {
-      status = UpdateStatus.error;
-      message = '$e';
-      notifyListeners();
-    });
+        .listen(
+          (e) {
+            switch (e.status) {
+              case OtaStatus.DOWNLOADING:
+                progress = int.tryParse(e.value ?? '') ?? progress;
+              case OtaStatus.INSTALLING:
+              case OtaStatus.INSTALLATION_DONE:
+                status = UpdateStatus.installing;
+              default:
+                status = UpdateStatus.error;
+                message = '${e.status.name}: ${e.value}';
+            }
+            notifyListeners();
+          },
+          onError: (Object e) {
+            status = UpdateStatus.error;
+            message = '$e';
+            notifyListeners();
+          },
+        );
   }
 
   @override

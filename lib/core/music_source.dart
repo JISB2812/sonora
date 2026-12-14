@@ -12,7 +12,8 @@ import 'models.dart';
 class MusicSource {
   /// Base del servidor en web. Por defecto, el mismo origen que la página.
   static final Uri _api = Uri.base.resolve(
-      const String.fromEnvironment('API_BASE', defaultValue: '/api/'));
+    const String.fromEnvironment('API_BASE', defaultValue: '/api/'),
+  );
   String? _webQuery;
   int _webPage = 0;
 
@@ -34,11 +35,11 @@ class MusicSource {
   ];
 
   Track _toTrack(Video v) => Track(
-        id: v.id.value,
-        title: v.title,
-        artist: v.author.replaceAll(RegExp(r'\s*-\s*Topic$'), ''),
-        durationSec: v.duration?.inSeconds ?? 0,
-      );
+    id: v.id.value,
+    title: v.title,
+    artist: v.author.replaceAll(RegExp(r'\s*-\s*Topic$'), ''),
+    durationSec: v.duration?.inSeconds ?? 0,
+  );
 
   bool _isMusicLike(Video v) {
     final d = v.duration?.inSeconds ?? 0;
@@ -69,8 +70,9 @@ class MusicSource {
   /// Canciones relacionadas, para la "radio" automática al final de la cola.
   Future<List<Track>> related(Track t) async {
     if (kIsWeb) {
-      return _getTracks('related/${t.id}', {'artist': t.artist})
-          .catchError((_) => <Track>[]);
+      return _getTracks('related/${t.id}', {
+        'artist': t.artist,
+      }).catchError((_) => <Track>[]);
     }
     try {
       final video = await _yt.videos.get(t.id);

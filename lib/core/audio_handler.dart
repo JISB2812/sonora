@@ -17,15 +17,18 @@ class SonoraAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _sync() {
     final t = c.current;
-    if (t != null && (t.id != _lastId || mediaItem.value?.duration != c.duration)) {
+    if (t != null &&
+        (t.id != _lastId || mediaItem.value?.duration != c.duration)) {
       _lastId = t.id;
-      mediaItem.add(MediaItem(
-        id: t.id,
-        title: t.title,
-        artist: t.artist,
-        duration: c.duration,
-        artUri: Uri.parse(t.thumb),
-      ));
+      mediaItem.add(
+        MediaItem(
+          id: t.id,
+          title: t.title,
+          artist: t.artist,
+          duration: c.duration,
+          artUri: Uri.parse(t.thumb),
+        ),
+      );
     }
     final sec = c.position.inSeconds;
     final busy = c.loading || c.buffering;
@@ -35,22 +38,24 @@ class SonoraAudioHandler extends BaseAudioHandler with SeekHandler {
     _lastPlaying = c.playing;
     _lastLoading = busy;
     _lastSec = sec;
-    playbackState.add(PlaybackState(
-      controls: [
-        MediaControl.skipToPrevious,
-        c.playing ? MediaControl.pause : MediaControl.play,
-        MediaControl.skipToNext,
-      ],
-      systemActions: const {MediaAction.seek},
-      androidCompactActionIndices: const [0, 1, 2],
-      processingState: t == null
-          ? AudioProcessingState.idle
-          : busy
-              ? AudioProcessingState.loading
-              : AudioProcessingState.ready,
-      playing: c.playing,
-      updatePosition: c.position,
-    ));
+    playbackState.add(
+      PlaybackState(
+        controls: [
+          MediaControl.skipToPrevious,
+          c.playing ? MediaControl.pause : MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: t == null
+            ? AudioProcessingState.idle
+            : busy
+            ? AudioProcessingState.loading
+            : AudioProcessingState.ready,
+        playing: c.playing,
+        updatePosition: c.position,
+      ),
+    );
   }
 
   @override

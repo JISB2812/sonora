@@ -37,22 +37,38 @@ class WebShare extends ChangeNotifier {
         throw Exception('Falta la carpeta web junto a la app');
       }
       _server = await io.serve(
-          createSonoraHandler(webDir: _webDir, log: false), InternetAddress.anyIPv4, port);
-      lanUrl = await _lanAddress().then((ip) => ip == null ? null : 'http://$ip:$port');
+        createSonoraHandler(webDir: _webDir, log: false),
+        InternetAddress.anyIPv4,
+        port,
+      );
+      lanUrl = await _lanAddress().then(
+        (ip) => ip == null ? null : 'http://$ip:$port',
+      );
 
       status = 'Preparando túnel…';
       notifyListeners();
       final exe = await _ensureCloudflared();
-      _tunnel = await Process.start(
-          exe, ['tunnel', '--no-autoupdate', '--url', 'http://localhost:$port']);
+      _tunnel = await Process.start(exe, [
+        'tunnel',
+        '--no-autoupdate',
+        '--url',
+        'http://localhost:$port',
+      ]);
       final urlRe = RegExp(r'https://[a-z0-9-]+\.trycloudflare\.com');
       final found = Completer<String>();
       void scan(String line) {
         final m = urlRe.firstMatch(line);
         if (m != null && !found.isCompleted) found.complete(m.group(0));
       }
-      _tunnel!.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(scan);
-      _tunnel!.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(scan);
+
+      _tunnel!.stderr
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(scan);
+      _tunnel!.stdout
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(scan);
       publicUrl = await found.future.timeout(const Duration(seconds: 40));
       status = null;
     } catch (e) {
@@ -79,14 +95,16 @@ class WebShare extends ChangeNotifier {
 
   Future<String> _ensureCloudflared() async {
     final dir = Directory(
-        '${Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path}\\Sonora');
+      '${Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path}\\Sonora',
+    );
     await dir.create(recursive: true);
     final file = File('${dir.path}\\cloudflared.exe');
     if (!file.existsSync()) {
       status = 'Descargando cloudflared (una sola vez)…';
       notifyListeners();
       final res = await http.get(Uri.parse(_cloudflaredUrl));
-      if (res.statusCode != 200) throw Exception('descarga cloudflared: HTTP ${res.statusCode}');
+      if (res.statusCode != 200)
+        throw Exception('descarga cloudflared: HTTP ${res.statusCode}');
       await file.writeAsBytes(res.bodyBytes);
     }
     return file.path;
@@ -96,7 +114,10 @@ class WebShare extends ChangeNotifier {
     final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4);
     for (final i in ifaces) {
       for (final a in i.addresses) {
-        if (!a.isLoopback && (a.address.startsWith('192.168.') || a.address.startsWith('10.') || a.address.startsWith('172.'))) {
+        if (!a.isLoopback &&
+            (a.address.startsWith('192.168.') ||
+                a.address.startsWith('10.') ||
+                a.address.startsWith('172.'))) {
           return a.address;
         }
       }

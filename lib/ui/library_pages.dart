@@ -21,45 +21,53 @@ class _TrackListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerController>();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
-        child: Row(children: [
-          Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          ),
-          if (tracks.isNotEmpty) ...[
-            FilledButton.icon(
-              onPressed: () => player.playList(tracks),
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('Reproducir'),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              onPressed: () {
-                if (!player.shuffle) player.toggleShuffle();
-                player.playList(tracks, start: 0);
-              },
-              icon: const Icon(Icons.shuffle),
-              label: const Text('Aleatorio'),
-            ),
-          ],
-          ...actions,
-        ]),
-      ),
-      Expanded(
-        child: tracks.isEmpty
-            ? EmptyState(Icons.music_off, empty)
-            : ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                itemCount: tracks.length,
-                itemBuilder: (_, i) => TrackTile(
-                  track: tracks[i],
-                  onTap: () => player.playList(tracks, start: i),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
-      ),
-    ]);
+              if (tracks.isNotEmpty) ...[
+                FilledButton.icon(
+                  onPressed: () => player.playList(tracks),
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Reproducir'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    if (!player.shuffle) player.toggleShuffle();
+                    player.playList(tracks, start: 0);
+                  },
+                  icon: const Icon(Icons.shuffle),
+                  label: const Text('Aleatorio'),
+                ),
+              ],
+              ...actions,
+            ],
+          ),
+        ),
+        Expanded(
+          child: tracks.isEmpty
+              ? EmptyState(Icons.music_off, empty)
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: tracks.length,
+                  itemBuilder: (_, i) => TrackTile(
+                    track: tracks[i],
+                    onTap: () => player.playList(tracks, start: i),
+                  ),
+                ),
+        ),
+      ],
+    );
   }
 }
 
@@ -68,10 +76,10 @@ class FavoritesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _TrackListPage(
-        title: 'Favoritos',
-        tracks: List.of(context.watch<Library>().favorites),
-        empty: 'Aún no tienes favoritos',
-      );
+    title: 'Favoritos',
+    tracks: List.of(context.watch<Library>().favorites),
+    empty: 'Aún no tienes favoritos',
+  );
 }
 
 class HistoryPage extends StatelessWidget {

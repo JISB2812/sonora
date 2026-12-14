@@ -16,15 +16,19 @@ class Track {
 
   Duration get duration => Duration(seconds: durationSec);
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'title': title, 'artist': artist, 'd': durationSec};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'd': durationSec,
+  };
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
-        id: j['id'] as String,
-        title: j['title'] as String,
-        artist: j['artist'] as String,
-        durationSec: (j['d'] as num?)?.toInt() ?? 0,
-      );
+    id: j['id'] as String,
+    title: j['title'] as String,
+    artist: j['artist'] as String,
+    durationSec: (j['d'] as num?)?.toInt() ?? 0,
+  );
 
   @override
   bool operator ==(Object other) => other is Track && other.id == id;

@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:media_kit/media_kit.dart' show Media, Player, PlayerConfiguration;
+import 'package:media_kit/media_kit.dart'
+    show Media, Player, PlayerConfiguration;
 
 import 'library.dart';
 import 'models.dart';
@@ -82,8 +83,12 @@ class PlayerController extends ChangeNotifier {
   bool get hasPrevious => index > 0;
 
   /// Reemplaza la cola y reproduce desde [start].
-  Future<void> playList(List<Track> tracks,
-      {int start = 0, Duration startAt = Duration.zero, bool autoplay = true}) async {
+  Future<void> playList(
+    List<Track> tracks, {
+    int start = 0,
+    Duration startAt = Duration.zero,
+    bool autoplay = true,
+  }) async {
     queue
       ..clear()
       ..addAll(tracks);
@@ -110,18 +115,18 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _sendLoad(Duration pos, bool play) => remote?.send({
-        't': 'load',
-        'queue': queue.map((t) => t.toJson()).toList(),
-        'index': index,
-        'pos': pos.inMilliseconds,
-        'play': play,
-      });
+    't': 'load',
+    'queue': queue.map((t) => t.toJson()).toList(),
+    'index': index,
+    'pos': pos.inMilliseconds,
+    'play': play,
+  });
 
   void _sendQueue() => remote?.send({
-        't': 'queue',
-        'queue': queue.map((t) => t.toJson()).toList(),
-        'index': index,
-      });
+    't': 'queue',
+    'queue': queue.map((t) => t.toJson()).toList(),
+    'index': index,
+  });
 
   bool _cmd(String c, [Object? v]) {
     if (!isRemote) return false;
@@ -159,7 +164,11 @@ class PlayerController extends ChangeNotifier {
   void applyRemoteState(Map<String, dynamic> m) {
     queue
       ..clear()
-      ..addAll((m['queue'] as List).map((e) => Track.fromJson(e as Map<String, dynamic>)));
+      ..addAll(
+        (m['queue'] as List).map(
+          (e) => Track.fromJson(e as Map<String, dynamic>),
+        ),
+      );
     index = (m['index'] as num).toInt();
     playing = m['playing'] as bool;
     loading = m['loading'] as bool? ?? false;
@@ -174,18 +183,18 @@ class PlayerController extends ChangeNotifier {
   }
 
   Map<String, dynamic> snapshot() => {
-        't': 'state',
-        'queue': queue.map((t) => t.toJson()).toList(),
-        'index': index,
-        'playing': playing,
-        'loading': loading || buffering,
-        'pos': position.inMilliseconds,
-        'dur': duration.inMilliseconds,
-        'vol': volume,
-        'shuffle': shuffle,
-        'repeat': repeat.index,
-        'error': error,
-      };
+    't': 'state',
+    'queue': queue.map((t) => t.toJson()).toList(),
+    'index': index,
+    'playing': playing,
+    'loading': loading || buffering,
+    'pos': position.inMilliseconds,
+    'dur': duration.inMilliseconds,
+    'vol': volume,
+    'shuffle': shuffle,
+    'repeat': repeat.index,
+    'error': error,
+  };
 
   Future<void> playTrack(Track t) => playList([t]);
 
@@ -235,8 +244,11 @@ class PlayerController extends ChangeNotifier {
     await _playAt(i);
   }
 
-  Future<void> _playAt(int i,
-      {Duration startAt = Duration.zero, bool autoplay = true}) async {
+  Future<void> _playAt(
+    int i, {
+    Duration startAt = Duration.zero,
+    bool autoplay = true,
+  }) async {
     if (i < 0 || i >= queue.length) return;
     index = i;
     error = null;
@@ -252,7 +264,10 @@ class PlayerController extends ChangeNotifier {
       if (startAt > Duration.zero) {
         await _player.stream.duration
             .firstWhere((d) => d > Duration.zero)
-            .timeout(const Duration(seconds: 10), onTimeout: () => Duration.zero);
+            .timeout(
+              const Duration(seconds: 10),
+              onTimeout: () => Duration.zero,
+            );
         await _player.seek(startAt);
       }
       library.addToHistory(queue[i]);

@@ -28,8 +28,11 @@ class Artwork extends StatelessWidget {
           high ? track.thumbHigh : track.thumb,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => high
-              ? Image.network(track.thumb,
-                  fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback)
+              ? Image.network(
+                  track.thumb,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => fallback,
+                )
               : fallback,
         ),
       ),
@@ -59,34 +62,53 @@ class TrackTile extends StatelessWidget {
       selected: isCurrent,
       leading: Artwork(track),
       title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(track.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (track.durationSec > 0)
-          Text(fmtDuration(track.duration),
-              style: Theme.of(context).textTheme.bodySmall),
-        PopupMenuButton<String>(
-          tooltip: 'Opciones',
-          onSelected: (v) {
-            final p = context.read<PlayerController>();
-            switch (v) {
-              case 'next':
-                p.playNext(track);
-              case 'queue':
-                p.addToQueue(track);
-              case 'fav':
-                lib.toggleFavorite(track);
-            }
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'next', child: Text('Reproducir a continuación')),
-            const PopupMenuItem(value: 'queue', child: Text('Añadir a la cola')),
-            PopupMenuItem(
-              value: 'fav',
-              child: Text(lib.isFavorite(track) ? 'Quitar de favoritos' : 'Añadir a favoritos'),
+      subtitle: Text(
+        track.artist,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (track.durationSec > 0)
+            Text(
+              fmtDuration(track.duration),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-          ],
-        ),
-      ]),
+          PopupMenuButton<String>(
+            tooltip: 'Opciones',
+            onSelected: (v) {
+              final p = context.read<PlayerController>();
+              switch (v) {
+                case 'next':
+                  p.playNext(track);
+                case 'queue':
+                  p.addToQueue(track);
+                case 'fav':
+                  lib.toggleFavorite(track);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'next',
+                child: Text('Reproducir a continuación'),
+              ),
+              const PopupMenuItem(
+                value: 'queue',
+                child: Text('Añadir a la cola'),
+              ),
+              PopupMenuItem(
+                value: 'fav',
+                child: Text(
+                  lib.isFavorite(track)
+                      ? 'Quitar de favoritos'
+                      : 'Añadir a favoritos',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
       onTap: onTap,
     );
   }
@@ -99,10 +121,13 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 56, color: Colors.white24),
-          const SizedBox(height: 12),
-          Text(text, style: const TextStyle(color: Colors.white54)),
-        ]),
-      );
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 56, color: Colors.white24),
+        const SizedBox(height: 12),
+        Text(text, style: const TextStyle(color: Colors.white54)),
+      ],
+    ),
+  );
 }

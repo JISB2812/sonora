@@ -56,14 +56,15 @@ class ConnectService extends ChangeNotifier {
   String? _lastSent;
   String? connectingTo;
 
-  List<RemoteDevice> get visibleDevices => devices.values.toList()
-    ..sort((a, b) => a.name.compareTo(b.name));
+  List<RemoteDevice> get visibleDevices =>
+      devices.values.toList()..sort((a, b) => a.name.compareTo(b.name));
 
   int get controllers => _clients.length;
 
   Future<void> start() async {
     _prefs = await SharedPreferences.getInstance();
-    deviceId = _prefs.getString('deviceId') ??
+    deviceId =
+        _prefs.getString('deviceId') ??
         List.generate(8, (_) => Random().nextInt(16).toRadixString(16)).join();
     await _prefs.setString('deviceId', deviceId);
     deviceName = _prefs.getString('deviceName') ?? _defaultName();
@@ -74,20 +75,28 @@ class ConnectService extends ChangeNotifier {
       _server!.listen(_onRequest);
 
       _udp = await RawDatagramSocket.bind(
-          InternetAddress.anyIPv4, _discoveryPort,
-          reuseAddress: true);
+        InternetAddress.anyIPv4,
+        _discoveryPort,
+        reuseAddress: true,
+      );
       _udp!.broadcastEnabled = true;
       _udp!.listen((e) {
         if (e == RawSocketEvent.read) _onDatagram(_udp!.receive());
       });
-      _announce = Timer.periodic(const Duration(seconds: 3), (_) => _sendAnnounce());
+      _announce = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => _sendAnnounce(),
+      );
       _sendAnnounce();
     } catch (e) {
       debugPrint('Connect no disponible: $e');
     }
 
     player.addListener(_pushStateIfChanged);
-    _stateTimer = Timer.periodic(const Duration(seconds: 1), (_) => _pushState(force: true));
+    _stateTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _pushState(force: true),
+    );
   }
 
   String _defaultName() {
@@ -108,20 +117,24 @@ class ConnectService extends ChangeNotifier {
     final udp = _udp;
     final server = _server;
     if (udp == null || server == null) return;
-    final msg = utf8.encode(jsonEncode({
-      'app': 'sonora',
-      'v': _proto,
-      'id': deviceId,
-      'name': deviceName,
-      'port': server.port,
-      'kind': Platform.operatingSystem,
-    }));
+    final msg = utf8.encode(
+      jsonEncode({
+        'app': 'sonora',
+        'v': _proto,
+        'id': deviceId,
+        'name': deviceName,
+        'port': server.port,
+        'kind': Platform.operatingSystem,
+      }),
+    );
     try {
       udp.send(msg, InternetAddress('255.255.255.255'), _discoveryPort);
     } catch (_) {}
     // Caducar equipos que ya no anuncian.
     final before = devices.length;
-    devices.removeWhere((_, d) => DateTime.now().difference(d.lastSeen).inSeconds > 10);
+    devices.removeWhere(
+      (_, d) => DateTime.now().difference(d.lastSeen).inSeconds > 10,
+    );
     if (devices.length != before) notifyListeners();
   }
 
@@ -129,7 +142,8 @@ class ConnectService extends ChangeNotifier {
     if (d == null) return;
     try {
       final m = jsonDecode(utf8.decode(d.data)) as Map<String, dynamic>;
-      if (m['app'] != 'sonora' || m['v'] != _proto || m['id'] == deviceId) return;
+      if (m['app'] != 'sonora' || m['v'] != _proto || m['id'] == deviceId)
+        return;
       final id = m['id'] as String;
       final existing = devices[id];
       if (existing != null) {
@@ -139,8 +153,13 @@ class ConnectService extends ChangeNotifier {
           ..port = (m['port'] as num).toInt()
           ..lastSeen = DateTime.now();
       } else {
-        devices[id] = RemoteDevice(id, m['name'] as String, d.address,
-            (m['port'] as num).toInt(), m['kind'] as String? ?? '');
+        devices[id] = RemoteDevice(
+          id,
+          m['name'] as String,
+          d.address,
+          (m['port'] as num).toInt(),
+          m['kind'] as String? ?? '',
+        );
         notifyListeners();
       }
     } catch (_) {}
@@ -171,8 +190,9 @@ class ConnectService extends ChangeNotifier {
     );
   }
 
-  List<Track> _tracks(Object? raw) =>
-      (raw as List).map((e) => Track.fromJson(e as Map<String, dynamic>)).toList();
+  List<Track> _tracks(Object? raw) => (raw as List)
+      .map((e) => Track.fromJson(e as Map<String, dynamic>))
+      .toList();
 
   Future<void> _onCommand(Map<String, dynamic> m) async {
     // Si este equipo controlaba otro, recibir el control tiene prioridad.
@@ -235,14 +255,16 @@ class ConnectService extends ChangeNotifier {
     connectingTo = d.id;
     notifyListeners();
     try {
-      final ws = await WebSocket.connect('ws://${d.address.address}:${d.port}/ws')
-          .timeout(const Duration(seconds: 5));
+      final ws = await WebSocket.connect(
+        'ws://${d.address.address}:${d.port}/ws',
+      ).timeout(const Duration(seconds: 5));
       ws.pingInterval = const Duration(seconds: 5);
       final link = _WsLink(d.name, ws);
       ws.listen(
         (data) {
           final m = jsonDecode(data as String) as Map<String, dynamic>;
-          if (m['t'] == 'state' && player.remote == link) player.applyRemoteState(m);
+          if (m['t'] == 'state' && player.remote == link)
+            player.applyRemoteState(m);
         },
         onDone: () {
           if (player.remote == link) player.detachRemote(resumeHere: false);

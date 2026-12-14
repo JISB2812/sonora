@@ -74,53 +74,63 @@ class _SearchPageState extends State<SearchPage> {
     final showRecent = _results.isEmpty && !_loading && _error == null;
     final list = showRecent ? history.take(30).toList() : _results;
 
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        child: SearchBar(
-          controller: _ctrl,
-          hintText: 'Canciones, artistas, álbumes…',
-          leading: const Icon(Icons.search),
-          trailing: [
-            if (_ctrl.text.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.clear),
-                onPressed: () => setState(() {
-                  _ctrl.clear();
-                  _results = [];
-                }),
-              ),
-          ],
-          onChanged: (_) => setState(() {}),
-          onSubmitted: _search,
-        ),
-      ),
-      if (showRecent && history.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text('Escuchado recientemente',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: SearchBar(
+            controller: _ctrl,
+            hintText: 'Canciones, artistas, álbumes…',
+            leading: const Icon(Icons.search),
+            trailing: [
+              if (_ctrl.text.isNotEmpty)
+                IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () => setState(() {
+                    _ctrl.clear();
+                    _results = [];
+                  }),
+                ),
+            ],
+            onChanged: (_) => setState(() {}),
+            onSubmitted: _search,
           ),
         ),
-      Expanded(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-                ? EmptyState(Icons.wifi_off, _error!)
-                : list.isEmpty
-                    ? const EmptyState(Icons.library_music, 'Busca algo para escuchar')
-                    : ListView.builder(
-                        controller: _scroll,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        itemCount: list.length,
-                        itemBuilder: (_, i) => TrackTile(
-                          track: list[i],
-                          onTap: () => context.read<PlayerController>().playList(list, start: i),
-                        ),
-                      ),
-      ),
-    ]);
+        if (showRecent && history.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Escuchado recientemente',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+              ? EmptyState(Icons.wifi_off, _error!)
+              : list.isEmpty
+              ? const EmptyState(
+                  Icons.library_music,
+                  'Busca algo para escuchar',
+                )
+              : ListView.builder(
+                  controller: _scroll,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: list.length,
+                  itemBuilder: (_, i) => TrackTile(
+                    track: list[i],
+                    onTap: () => context.read<PlayerController>().playList(
+                      list,
+                      start: i,
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
   }
 }

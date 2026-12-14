@@ -20,82 +20,120 @@ class PlayerBar extends StatelessWidget {
     if (t == null) return const SizedBox.shrink();
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
-    void openFull() => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => const NowPlayingPage(),
-        ));
+    void openFull() =>
+        Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const NowPlayingPage()));
 
     final info = InkWell(
       onTap: openFull,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.all(4),
-        child: Row(children: [
-          Artwork(t, size: 52),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(p.error ?? (p.isRemote ? 'En ${p.remoteName} · ${t.artist}' : t.artist), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: p.error != null ? Colors.redAccent : Colors.white60)),
-              ],
+        child: Row(
+          children: [
+            Artwork(t, size: 52),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    t.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    p.error ??
+                        (p.isRemote
+                            ? 'En ${p.remoteName} · ${t.artist}'
+                            : t.artist),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.error != null
+                          ? Colors.redAccent
+                          : Colors.white60,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
 
     return Material(
       color: const Color(0xFF18181B),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (!wide)
-          LinearProgressIndicator(
-            minHeight: 2,
-            value: p.duration.inMilliseconds > 0
-                ? p.position.inMilliseconds / p.duration.inMilliseconds
-                : 0,
-          ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: wide
-              ? Row(children: [
-                  Expanded(flex: 3, child: info),
-                  Expanded(
-                    flex: 4,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const TransportControls(),
-                      const SeekBar(),
-                    ]),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      FavoriteButton(t),
-                      if (!kIsWeb) const DevicesButton(),
-                      if (hasVolumeControl || p.isRemote) const VolumeControl(),
-                      IconButton(
-                        tooltip: 'Pantalla completa',
-                        onPressed: openFull,
-                        icon: const Icon(Icons.open_in_full),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!wide)
+            LinearProgressIndicator(
+              minHeight: 2,
+              value: p.duration.inMilliseconds > 0
+                  ? p.position.inMilliseconds / p.duration.inMilliseconds
+                  : 0,
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: wide
+                ? Row(
+                    children: [
+                      Expanded(flex: 3, child: info),
+                      Expanded(
+                        flex: 4,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const TransportControls(),
+                            const SeekBar(),
+                          ],
+                        ),
                       ),
-                    ]),
+                      Expanded(
+                        flex: 3,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            FavoriteButton(t),
+                            if (!kIsWeb) const DevicesButton(),
+                            if (hasVolumeControl || p.isRemote)
+                              const VolumeControl(),
+                            IconButton(
+                              tooltip: 'Pantalla completa',
+                              onPressed: openFull,
+                              icon: const Icon(Icons.open_in_full),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: info),
+                      if (!kIsWeb) const DevicesButton(),
+                      IconButton(
+                        iconSize: 32,
+                        onPressed: p.togglePlay,
+                        icon: Icon(
+                          p.playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: p.next,
+                        icon: const Icon(Icons.skip_next_rounded),
+                      ),
+                    ],
                   ),
-                ])
-              : Row(children: [
-                  Expanded(child: info),
-                  if (!kIsWeb) const DevicesButton(),
-                  IconButton(
-                    iconSize: 32,
-                    onPressed: p.togglePlay,
-                    icon: Icon(p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                  ),
-                  IconButton(onPressed: p.next, icon: const Icon(Icons.skip_next_rounded)),
-                ]),
-        ),
-      ]),
+          ),
+        ],
+      ),
     );
   }
 }

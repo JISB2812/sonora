@@ -6,7 +6,7 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Búsqueda de canciones con scroll infinito.
 - Reproducción solo-audio, cola editable (reordenar, quitar, "reproducir a continuación").
 - Aleatorio, repetir (todo / una), **radio automática** con canciones relacionadas al terminar la cola.
-- Favoritos e historial guardados localmente.
+- **Perfiles** ("¿Quién escucha?"): cada familiar con su historial y favoritos, guardados solo en el dispositivo; sin cuentas ni servidor.
 - Vista "Reproduciendo" a pantalla completa.
 - Android: notificación, pantalla de bloqueo y segundo plano (`audio_service`).
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
