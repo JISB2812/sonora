@@ -93,6 +93,7 @@ class Settings extends ChangeNotifier {
   bool crossfeed = false;
   bool pureMode = false;
   AppStyle style = AppStyle.clasico;
+  String geminiKey = '';
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -110,6 +111,7 @@ class Settings extends ChangeNotifier {
     boostDb = _p.getDouble('boostDb') ?? 0;
     nightMode = _p.getBool('nightMode') ?? false;
     genres = _p.getStringList('genres') ?? [];
+    geminiKey = _p.getString('geminiKey') ?? '';
     speed = _p.getDouble('speed') ?? 1.0;
     pitch = _p.getDouble('pitch') ?? 0;
     width = _p.getDouble('width') ?? 0;
@@ -118,6 +120,10 @@ class Settings extends ChangeNotifier {
     style = AppStyle.values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
   }
 
+  void setGeminiKey(String v) => _set(() {
+    geminiKey = v.trim();
+    _p.setString('geminiKey', geminiKey);
+  });
   void setSpeed(double v) => _set(() {
     speed = v;
     _p.setDouble('speed', v);

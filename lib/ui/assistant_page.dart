@@ -1,0 +1,177 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/assistant.dart';
+import '../core/library.dart';
+import '../core/music_source.dart';
+import '../core/player_controller.dart';
+import '../core/settings.dart';
+import 'settings_page.dart' show AssistantSettings;
+import 'widgets.dart';
+
+void openAssistant(BuildContext context) => Navigator.of(
+  context,
+).push(MaterialPageRoute(builder: (_) => const AssistantPage()));
+
+/// "Pídele a la IA": describe lo que quieres escuchar y Gemini arma la lista.
+class AssistantPage extends StatefulWidget {
+  const AssistantPage({super.key});
+
+  @override
+  State<AssistantPage> createState() => _AssistantPageState();
+}
+
+class _AssistantPageState extends State<AssistantPage> {
+  final _ctrl = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  AssistantResult? _result;
+
+  static const _ideas = [
+    'Algo para entrenar con mucha energía',
+    'Baladas en español de los 90',
+    'Música tranquila para estudiar',
+    'Lo mejor del reggaetón viejo',
+    'Canciones para un asado con la familia',
+    'Rock en inglés para manejar de noche',
+  ];
+
+  Future<void> _ask([String? text]) async {
+    final q = (text ?? _ctrl.text).trim();
+    if (q.isEmpty || _busy) return;
+    _ctrl.text = q;
+    final s = context.read<Settings>();
+    final lib = context.read<Library>();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final r = await MusicAssistant(context.read<MusicSource>()).ask(
+        q,
+        apiKey: s.geminiKey,
+        topArtists: lib.topArtists,
+        genres: s.genres,
+        recent: lib.history.take(10).toList(),
+      );
+      if (!mounted) return;
+      setState(() => _result = r);
+      if (r.tracks.isEmpty) {
+        setState(() => _error = 'No encontré esas canciones. Prueba otra idea.');
+      } else {
+        context.read<PlayerController>().playList(r.tracks);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pídele a la IA')),
+      body: s.geminiKey.isEmpty
+          ? ListView(
+              padding: const EdgeInsets.all(16),
+              children: const [AssistantSettings()],
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                TextField(
+                  controller: _ctrl,
+                  autofocus: true,
+                  minLines: 1,
+                  maxLines: 3,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: _ask,
+                  decoration: InputDecoration(
+                    hintText: '¿Qué quieres escuchar?',
+                    prefixIcon: const Icon(Icons.auto_awesome),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    suffixIcon: _busy
+                        ? const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          )
+                        : IconButton(
+                            icon: const Icon(Icons.send),
+                            onPressed: _ask,
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final i in _ideas)
+                      ActionChip(label: Text(i), onPressed: () => _ask(i)),
+                  ],
+                ),
+                if (_busy) ...[
+                  const SizedBox(height: 24),
+                  const Center(child: Text('Armando tu lista…')),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 16),
+                  Text(_error!, style: TextStyle(color: scheme.error)),
+                ],
+                if (_result != null && _result!.tracks.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _result!.title,
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            if (_result!.message.isNotEmpty)
+                              Text(_result!.message),
+                          ],
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => context
+                            .read<PlayerController>()
+                            .playList(_result!.tracks),
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Reproducir'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final (i, t) in _result!.tracks.indexed)
+                    TrackTile(
+                      track: t,
+                      onTap: () => context.read<PlayerController>().playList(
+                        _result!.tracks,
+                        start: i,
+                      ),
+                    ),
+                ],
+              ],
+            ),
+    );
+  }
+}

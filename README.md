@@ -17,6 +17,7 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Radio real de YouTube Music para "Porque escuchaste" y la cola automática.
 - Sonido: modo puro, velocidad (0.5x–2x, sin cambiar tono), tono (±6 semitonos), escenario estéreo y crossfeed para auriculares.
 - Estilos: Oscuro clásico, Neón morado y Minimal claro.
+- Asistente IA (Gemini, clave gratuita propia de Google AI Studio): pide música con tus palabras y arma la lista según tus gustos.
 
 ## Funciones de la v1.3
 - Bienvenida (perfil, color, géneros) e **Inicio estilo Spotify**: volver a escuchar, moods, "Porque escuchaste…", tus artistas, "Para ti".

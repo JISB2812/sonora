@@ -7,6 +7,7 @@ import '../core/music_source.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
 import 'search_page.dart';
+import 'assistant_page.dart';
 import 'widgets.dart';
 
 const moods = [
@@ -82,6 +83,38 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Material(
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: Ink(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF7B2FF7), Color(0xFFF107A3)],
+                  ),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.auto_awesome, color: Colors.white),
+                  title: const Text(
+                    'Pídele a la IA',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Dime qué quieres escuchar y armo la lista',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  trailing: const Icon(Icons.chevron_right, color: Colors.white),
+                  onTap: () => openAssistant(context),
+                ),
+              ),
+            ),
+          ),
+        ),
         const SliverToBoxAdapter(child: _SectionTitle('Moods y momentos')),
         SliverToBoxAdapter(
           child: SizedBox(

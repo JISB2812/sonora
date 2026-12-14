@@ -41,6 +41,12 @@ class SettingsPage extends StatelessWidget {
         const _QualitySection(),
       ),
       (
+        Icons.auto_awesome,
+        'Asistente IA',
+        'Pídele música con tus palabras (Gemini de Google)',
+        const AssistantSettings(),
+      ),
+      (
         Icons.devices_other,
         'Dispositivo y conexión',
         'Nombre, conectar con otros equipos${isWindows ? ', compartir por link' : ''}',
@@ -839,6 +845,104 @@ class _StyleCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Configuración de la clave de Gemini (Google AI Studio, gratis).
+class AssistantSettings extends StatefulWidget {
+  const AssistantSettings({super.key});
+
+  @override
+  State<AssistantSettings> createState() => _AssistantSettingsState();
+}
+
+class _AssistantSettingsState extends State<AssistantSettings> {
+  late final _ctrl = TextEditingController(
+    text: context.read<Settings>().geminiKey,
+  );
+  bool _show = false;
+
+  static const _url = 'https://aistudio.google.com/apikey';
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Asistente IA'),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: Text(
+            'Escribe lo que quieres escuchar ("rock para manejar de noche", '
+            '"lo que escuchaba en 2010") y Gemini arma la lista con tus gustos.\n\n'
+            'Necesitas una clave gratuita de Google AI Studio:\n'
+            '1. Abre $_url e inicia sesión con tu cuenta de Google.\n'
+            '2. Pulsa "Create API key" y cópiala.\n'
+            '3. Pégala aquí abajo.\n\n'
+            'La clave se guarda solo en este dispositivo y se usa solo para hablar con Gemini.',
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.link),
+          title: const Text('Copiar enlace de AI Studio'),
+          subtitle: const Text(_url),
+          onTap: () {
+            Clipboard.setData(const ClipboardData(text: _url));
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Enlace copiado')));
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: TextField(
+            controller: _ctrl,
+            obscureText: !_show,
+            decoration: InputDecoration(
+              labelText: 'Clave de Gemini (API key)',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _show = !_show),
+              ),
+            ),
+            onSubmitted: s.setGeminiKey,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              FilledButton(
+                onPressed: () {
+                  s.setGeminiKey(_ctrl.text);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Clave guardada')),
+                  );
+                },
+                child: const Text('Guardar'),
+              ),
+              const SizedBox(width: 8),
+              if (s.geminiKey.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    _ctrl.clear();
+                    s.setGeminiKey('');
+                  },
+                  child: const Text('Borrar clave'),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
