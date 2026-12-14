@@ -58,6 +58,17 @@ const genreChoices = [
   'Trap',
 ];
 
+/// Estilos visuales de la app.
+enum AppStyle { clasico, neon, minimal }
+
+extension AppStyleLabel on AppStyle {
+  String get label => switch (this) {
+    AppStyle.clasico => 'Oscuro clásico',
+    AppStyle.neon => 'Neón morado',
+    AppStyle.minimal => 'Minimal claro',
+  };
+}
+
 /// Preferencias del dispositivo (compartidas por todos los perfiles).
 class Settings extends ChangeNotifier {
   late SharedPreferences _p;
@@ -75,6 +86,13 @@ class Settings extends ChangeNotifier {
   double boostDb = 0;
   bool nightMode = false;
   List<String> genres = [];
+  // DSP avanzado.
+  double speed = 1.0;
+  double pitch = 0; // semitonos
+  double width = 0; // amplitud estéreo 0..1
+  bool crossfeed = false;
+  bool pureMode = false;
+  AppStyle style = AppStyle.clasico;
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -92,7 +110,48 @@ class Settings extends ChangeNotifier {
     boostDb = _p.getDouble('boostDb') ?? 0;
     nightMode = _p.getBool('nightMode') ?? false;
     genres = _p.getStringList('genres') ?? [];
+    speed = _p.getDouble('speed') ?? 1.0;
+    pitch = _p.getDouble('pitch') ?? 0;
+    width = _p.getDouble('width') ?? 0;
+    crossfeed = _p.getBool('crossfeed') ?? false;
+    pureMode = _p.getBool('pureMode') ?? false;
+    style = AppStyle.values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
   }
+
+  void setSpeed(double v) => _set(() {
+    speed = v;
+    _p.setDouble('speed', v);
+  });
+  void setPitch(double v) => _set(() {
+    pitch = v;
+    _p.setDouble('pitch', v);
+  });
+  void setWidth(double v) => _set(() {
+    width = v;
+    _p.setDouble('width', v);
+  });
+  void setCrossfeed(bool v) => _set(() {
+    crossfeed = v;
+    _p.setBool('crossfeed', v);
+  });
+  void setPureMode(bool v) => _set(() {
+    pureMode = v;
+    _p.setBool('pureMode', v);
+  });
+  void setStyle(AppStyle v) => _set(() {
+    style = v;
+    _p.setInt('style', v.index);
+    if (v == AppStyle.neon) {
+      accent = 0xFFB388FF;
+      _p.setInt('accent', accent);
+    }
+    if (v == AppStyle.minimal) {
+      themeMode = ThemeMode.light;
+    } else if (themeMode == ThemeMode.light) {
+      themeMode = ThemeMode.dark;
+    }
+    _p.setInt('theme', themeMode.index);
+  });
 
   void _set(void Function() f) {
     f();
@@ -166,6 +225,8 @@ class Settings extends ChangeNotifier {
 
   /// Cadena de filtros de audio para mpv (propiedad `af`).
   String get audioFilters {
+    // Modo puro: señal original, sin ningún procesamiento.
+    if (pureMode) return '';
     final parts = <String>[];
     final gains = eqPresets[eqPreset]!;
     for (var i = 0; i < eqBands.length; i++) {
@@ -175,6 +236,11 @@ class Settings extends ChangeNotifier {
         );
       }
     }
+    // Escenario estéreo más amplio y crossfeed para auriculares.
+    if (width > 0) {
+      parts.add('lavfi=[extrastereo=m=${(1 + width * 1.5).toStringAsFixed(2)}]');
+    }
+    if (crossfeed) parts.add('lavfi=[crossfeed=strength=0.3:range=0.5]');
     if (normalize) parts.add('lavfi=[dynaudnorm=f=250:g=15:p=0.9]');
     // Modo noche: comprime la dinámica (voces claras, golpes suaves).
     if (nightMode) {
@@ -186,7 +252,7 @@ class Settings extends ChangeNotifier {
     if (boostDb > 0)
       parts.add('lavfi=[volume=${boostDb.toStringAsFixed(1)}dB]');
     final eqBoost = gains.any((g) => g > 0);
-    if (boostDb > 0 || nightMode || eqBoost) {
+    if (boostDb > 0 || nightMode || eqBoost || width > 0) {
       parts.add(
         'lavfi=[alimiter=limit=0.97:attack=5:release=50:level=disabled]',
       );

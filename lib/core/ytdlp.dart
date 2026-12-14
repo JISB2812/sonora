@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -53,7 +54,7 @@ class YtDlp {
     }
   }
 
-  static Future<String> audioUrl(String id, AudioQuality quality) async {
+  static Future<void> _ready() async {
     _setup ??= _ensure();
     try {
       await _setup;
@@ -61,6 +62,50 @@ class YtDlp {
       _setup = null;
       rethrow;
     }
+  }
+
+  /// Búsqueda de respaldo (YouTube, lista plana, sin resolver audio).
+  /// Devuelve mapas {id, title, artist, d}.
+  static Future<List<Map<String, dynamic>>> search(
+    String query, {
+    int start = 1,
+    int count = 30,
+  }) async {
+    await _ready();
+    final url = 'ytsearch${start + count - 1}:$query';
+    final r = await Process.run('${_dir.path}\\yt-dlp.exe', [
+      '--flat-playlist',
+      '-J',
+      '--playlist-items',
+      '$start:${start + count - 1}',
+      '--no-warnings',
+      url,
+    ], stdoutEncoding: utf8);
+    if (r.exitCode != 0) {
+      throw Exception('yt-dlp: ${(r.stderr as String).trim()}');
+    }
+    final data = jsonDecode(r.stdout as String) as Map<String, dynamic>;
+    final out = <Map<String, dynamic>>[];
+    for (final e in (data['entries'] as List? ?? const [])) {
+      if (e is! Map) continue;
+      final id = e['id'];
+      if (id is! String || id.length != 11) continue;
+      final artists = e['artists'];
+      final artist = (artists is List && artists.isNotEmpty)
+          ? artists.join(', ')
+          : (e['channel'] ?? e['uploader'] ?? '') as String;
+      out.add({
+        'id': id,
+        'title': (e['title'] ?? '') as String,
+        'artist': artist.replaceAll(RegExp(r'\s*-\s*Topic$'), ''),
+        'd': ((e['duration'] as num?) ?? 0).toInt(),
+      });
+    }
+    return out;
+  }
+
+  static Future<String> audioUrl(String id, AudioQuality quality) async {
+    await _ready();
     final r = await Process.run('${_dir.path}\\yt-dlp.exe', [
       '--js-runtimes',
       'deno:${_dir.path}\\deno.exe',

@@ -163,6 +163,22 @@ class _AppearanceSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const _Header('Estilo'),
+        SizedBox(
+          height: 128,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              for (final st in AppStyle.values)
+                _StyleCard(
+                  style: st,
+                  selected: s.style == st,
+                  onTap: () => s.setStyle(st),
+                ),
+            ],
+          ),
+        ),
         const _Header('Tema'),
         ListTile(
           leading: const Icon(Icons.dark_mode_outlined),
@@ -261,6 +277,15 @@ class _SoundSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.diamond_outlined),
+          title: const Text('Modo puro'),
+          subtitle: const Text(
+            'Audio original sin ecualizador ni efectos (ignora todo lo de abajo)',
+          ),
+          value: s.pureMode,
+          onChanged: s.setPureMode,
+        ),
         const _Header('Volumen extra'),
         ListTile(
           leading: const Icon(Icons.volume_up),
@@ -293,6 +318,68 @@ class _SoundSection extends StatelessWidget {
           ),
           value: s.nightMode,
           onChanged: s.setNightMode,
+        ),
+        const _Header('Velocidad y tono'),
+        ListTile(
+          leading: const Icon(Icons.speed),
+          title: Text('Velocidad: ${s.speed.toStringAsFixed(2)}x'),
+          subtitle: const Text('Mantiene el tono original'),
+          trailing: s.speed == 1
+              ? null
+              : TextButton(
+                  onPressed: () => s.setSpeed(1),
+                  child: const Text('Restablecer'),
+                ),
+        ),
+        Slider(
+          value: s.speed,
+          min: 0.5,
+          max: 2,
+          divisions: 30,
+          label: '${s.speed.toStringAsFixed(2)}x',
+          onChanged: (v) => s.setSpeed(double.parse(v.toStringAsFixed(2))),
+        ),
+        ListTile(
+          leading: const Icon(Icons.piano),
+          title: Text(
+            'Tono: ${s.pitch > 0 ? '+' : ''}${s.pitch.toStringAsFixed(0)} semitonos',
+          ),
+          subtitle: const Text('Para karaoke o practicar un instrumento'),
+          trailing: s.pitch == 0
+              ? null
+              : TextButton(
+                  onPressed: () => s.setPitch(0),
+                  child: const Text('Restablecer'),
+                ),
+        ),
+        Slider(
+          value: s.pitch,
+          min: -6,
+          max: 6,
+          divisions: 12,
+          label: s.pitch.toStringAsFixed(0),
+          onChanged: s.setPitch,
+        ),
+        const _Header('Espacialidad'),
+        ListTile(
+          leading: const Icon(Icons.surround_sound_outlined),
+          title: Text('Escenario estéreo: ${(s.width * 100).round()}%'),
+          subtitle: const Text('Ensancha la imagen estéreo (más "sala")'),
+        ),
+        Slider(
+          value: s.width,
+          divisions: 10,
+          label: '${(s.width * 100).round()}%',
+          onChanged: s.setWidth,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.headphones),
+          title: const Text('Crossfeed para auriculares'),
+          subtitle: const Text(
+            'Mezcla suave entre canales: menos fatiga, sonido más natural',
+          ),
+          value: s.crossfeed,
+          onChanged: s.setCrossfeed,
         ),
         const _Header('Ecualizador'),
         Padding(
@@ -680,6 +767,78 @@ class _WebShareTile extends StatelessWidget {
         if (w.publicUrl != null) link('Link público', w.publicUrl!),
         if (w.lanUrl != null) link('En tu red Wi-Fi', w.lanUrl!),
       ],
+    );
+  }
+}
+
+class _StyleCard extends StatelessWidget {
+  const _StyleCard({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
+  final AppStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, colors) = switch (style) {
+      AppStyle.clasico => (
+        const Color(0xFF121214),
+        Colors.white,
+        [const Color(0xFF2A2A2E), const Color(0xFF121214)],
+      ),
+      AppStyle.neon => (
+        const Color(0xFF140B2E),
+        Colors.white,
+        [const Color(0xFF7B2FF7), const Color(0xFFF107A3)],
+      ),
+      AppStyle.minimal => (
+        const Color(0xFFF7F7F9),
+        Colors.black87,
+        [Colors.white, const Color(0xFFE9E9EE)],
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.all(4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: 150,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: bg,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              width: selected ? 3 : 1,
+              color: selected
+                  ? Theme.of(context).colorScheme.primary
+                  : Colors.white24,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.music_note, color: fg),
+              const Spacer(),
+              Text(
+                style.label,
+                style: TextStyle(color: fg, fontWeight: FontWeight.bold),
+              ),
+              if (selected)
+                Text('Activo', style: TextStyle(color: fg.withValues(alpha: 0.7))),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

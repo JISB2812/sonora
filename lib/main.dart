@@ -75,11 +75,16 @@ class SonoraApp extends StatelessWidget {
     return MaterialApp(
       title: 'Sonora',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light, seed: Color(settings.accent)),
+      theme: buildTheme(
+        Brightness.light,
+        seed: Color(settings.accent),
+        style: settings.style,
+      ),
       darkTheme: buildTheme(
         Brightness.dark,
         seed: Color(settings.accent),
         pureBlack: settings.pureBlack,
+        style: settings.style,
       ),
       themeMode: settings.themeMode,
       home: !settings.onboarded

@@ -46,6 +46,29 @@ class MainActivity : AudioServiceActivity() {
                             }
                         }
                     }
+                    "search" -> {
+                        val q = call.argument<String>("q")!!
+                        val more = call.argument<Boolean>("more") ?: false
+                        io.execute {
+                            try {
+                                val r = Extractor.search(q, more)
+                                main.post { result.success(r) }
+                            } catch (e: Throwable) {
+                                main.post { result.error("search", e.message ?: e.toString(), null) }
+                            }
+                        }
+                    }
+                    "related" -> {
+                        val id = call.argument<String>("id")!!
+                        io.execute {
+                            try {
+                                val r = Extractor.related(id)
+                                main.post { result.success(r) }
+                            } catch (e: Throwable) {
+                                main.post { result.error("related", e.message ?: e.toString(), null) }
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -12,6 +12,12 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
 
+## Funciones de la v1.4
+- Búsqueda de canciones de YouTube Music (NewPipe en Android/TV, innertube en Windows) con respaldos: corrige errores de los moods y estantes con un solo resultado.
+- Radio real de YouTube Music para "Porque escuchaste" y la cola automática.
+- Sonido: modo puro, velocidad (0.5x–2x, sin cambiar tono), tono (±6 semitonos), escenario estéreo y crossfeed para auriculares.
+- Estilos: Oscuro clásico, Neón morado y Minimal claro.
+
 ## Funciones de la v1.3
 - Bienvenida (perfil, color, géneros) e **Inicio estilo Spotify**: volver a escuchar, moods, "Porque escuchaste…", tus artistas, "Para ti".
 - Biblioteca con pestañas (favoritos, historial, descargas, estadísticas).

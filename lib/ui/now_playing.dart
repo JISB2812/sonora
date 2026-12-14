@@ -28,7 +28,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: buildTheme(Brightness.dark),
+    data: buildTheme(
+      Brightness.dark,
+      seed: Color(context.watch<Settings>().accent),
+      style: context.watch<Settings>().style,
+    ),
     child: Builder(builder: _build),
   );
 
@@ -244,6 +248,29 @@ class _BackdropState extends State<Backdrop> {
   @override
   Widget build(BuildContext context) {
     final dynamic_ = context.select<Settings, bool>((s) => s.dynamicColor);
+    final neon = context.select<Settings, bool>((s) => s.style == AppStyle.neon);
+    if (neon) {
+      // Estilo neón: degradado morado/rosa con un toque del color de la portada.
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 600),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFF7B2FF7).withValues(alpha: 0.85),
+              Color.lerp(
+                const Color(0xFFF107A3),
+                _color ?? const Color(0xFFF107A3),
+                0.35,
+              )!.withValues(alpha: 0.55),
+              const Color(0xFF0D0820),
+            ],
+            stops: const [0, 0.45, 1],
+          ),
+        ),
+      );
+    }
     if (dynamic_ && _color != null) {
       return AnimatedContainer(
         duration: const Duration(milliseconds: 600),

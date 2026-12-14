@@ -1,0 +1,255 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+/// Cliente mínimo de YouTube Music (innertube WEB_REMIX):
+/// búsqueda de canciones con paginación y radio (lista "next").
+class YtMusic {
+  static final _base = Uri.parse('https://music.youtube.com/youtubei/v1/');
+  static const _songsFilter = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
+  static const _ua =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+  final http.Client _http = http.Client();
+  final Map<String, String?> _continuation = {};
+
+  Map<String, dynamic> get _context => {
+    'client': {
+      'clientName': 'WEB_REMIX',
+      'clientVersion': '1.20251210.01.00',
+      'hl': 'es',
+      'gl': 'US',
+    },
+  };
+
+  Future<Map<String, dynamic>> _post(
+    String endpoint,
+    Map<String, dynamic> body, [
+    Map<String, String>? query,
+  ]) async {
+    final res = await _http
+        .post(
+          _base
+              .resolve(endpoint)
+              .replace(queryParameters: {'prettyPrint': 'false', ...?query}),
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': _ua,
+            'Origin': 'https://music.youtube.com',
+            'Referer': 'https://music.youtube.com/',
+          },
+          body: jsonEncode({'context': _context, ...body}),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (res.statusCode != 200) throw Exception('YTM HTTP ${res.statusCode}');
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  /// Canciones para [query]. Con [more] devuelve la página siguiente.
+  Future<List<Track>> search(String query, {bool more = false}) async {
+    Map<String, dynamic> shelf;
+    if (!more) {
+      final data = await _post('search', {
+        'query': query,
+        'params': _songsFilter,
+      });
+      shelf = _findShelf(data) ?? const {};
+    } else {
+      final token = _continuation[query];
+      if (token == null) return [];
+      final data = await _post(
+        'search',
+        {'continuation': token},
+        {'ctoken': token, 'continuation': token, 'type': 'next'},
+      );
+      shelf =
+          _dig(data, ['continuationContents', 'musicShelfContinuation'])
+              as Map<String, dynamic>? ??
+          const {};
+    }
+    _continuation[query] =
+        _dig(shelf, ['continuations', 0, 'nextContinuationData', 'continuation'])
+            as String?;
+    final items = (shelf['contents'] as List?) ?? const [];
+    return items
+        .map((e) => _songFromListItem(_dig(e, ['musicResponsiveListItemRenderer'])))
+        .whereType<Track>()
+        .toList();
+  }
+
+  /// Radio de YouTube Music a partir de una canción.
+  Future<List<Track>> radio(String videoId) async {
+    final data = await _post('next', {
+      'videoId': videoId,
+      'playlistId': 'RDAMVM$videoId',
+      'isAudioOnly': true,
+      'enablePersistentPlaylistPanel': true,
+    });
+    final tabs =
+        _dig(data, [
+              'contents',
+              'singleColumnMusicWatchNextResultsRenderer',
+              'tabbedRenderer',
+              'watchNextTabbedResultsRenderer',
+              'tabs',
+            ])
+            as List? ??
+        const [];
+    if (tabs.isEmpty) return [];
+    final items =
+        _dig(tabs.first, [
+              'tabRenderer',
+              'content',
+              'musicQueueRenderer',
+              'content',
+              'playlistPanelRenderer',
+              'contents',
+            ])
+            as List? ??
+        const [];
+    final out = <Track>[];
+    for (final e in items) {
+      final r = _dig(e, ['playlistPanelVideoRenderer']);
+      if (r is! Map) continue;
+      final id = r['videoId'];
+      if (id is! String || id == videoId) continue;
+      final byline = _runs(r['longBylineText'] ?? r['shortBylineText']);
+      out.add(
+        Track(
+          id: id,
+          title: _runs(r['title']).map((x) => x.text).join(),
+          artist: _beforeDot(byline),
+          durationSec: _parseDuration(
+            _runs(r['lengthText']).map((x) => x.text).join(),
+          ),
+        ),
+      );
+    }
+    return out;
+  }
+
+  Map<String, dynamic>? _findShelf(Map<String, dynamic> data) {
+    final tabs =
+        _dig(data, ['contents', 'tabbedSearchResultsRenderer', 'tabs'])
+            as List? ??
+        const [];
+    for (final tab in tabs) {
+      final sections =
+          _dig(tab, ['tabRenderer', 'content', 'sectionListRenderer', 'contents'])
+              as List? ??
+          const [];
+      for (final s in sections) {
+        final shelf = _dig(s, ['musicShelfRenderer']);
+        if (shelf is Map<String, dynamic>) return shelf;
+      }
+    }
+    return null;
+  }
+
+  Track? _songFromListItem(dynamic r) {
+    if (r is! Map) return null;
+    final id =
+        _dig(r, ['playlistItemData', 'videoId']) ??
+        _dig(r, [
+          'overlay',
+          'musicItemThumbnailOverlayRenderer',
+          'content',
+          'musicPlayButtonRenderer',
+          'playNavigationEndpoint',
+          'watchEndpoint',
+          'videoId',
+        ]);
+    if (id is! String) return null;
+    final cols = (r['flexColumns'] as List?) ?? const [];
+    String colText(int i) => i < cols.length
+        ? _runs(
+            _dig(cols[i], ['musicResponsiveListItemFlexColumnRenderer', 'text']),
+          ).map((x) => x.text).join()
+        : '';
+    final meta = cols.length > 1
+        ? _runs(
+            _dig(cols[1], ['musicResponsiveListItemFlexColumnRenderer', 'text']),
+          )
+        : <_Run>[];
+    var duration = 0;
+    for (final run in meta.reversed) {
+      final d = _parseDuration(run.text);
+      if (d > 0) {
+        duration = d;
+        break;
+      }
+    }
+    if (duration == 0) {
+      final fixed = (r['fixedColumns'] as List?) ?? const [];
+      if (fixed.isNotEmpty) {
+        duration = _parseDuration(
+          _runs(
+            _dig(fixed.first, [
+              'musicResponsiveListItemFixedColumnRenderer',
+              'text',
+            ]),
+          ).map((x) => x.text).join(),
+        );
+      }
+    }
+    return Track(
+      id: id,
+      title: colText(0),
+      artist: _beforeDot(meta),
+      durationSec: duration,
+    );
+  }
+
+  /// Texto hasta el primer separador " • " (artistas).
+  String _beforeDot(List<_Run> runs) {
+    final b = StringBuffer();
+    for (final r in runs) {
+      if (r.text.trim() == '•') break;
+      b.write(r.text);
+    }
+    final s = b.toString().trim();
+    // En resultados sin filtro, la primera parte puede ser el tipo ("Canción").
+    return s;
+  }
+
+  static int _parseDuration(String s) {
+    final m = RegExp(r'^(\d+):(\d{2})(?::(\d{2}))?$').firstMatch(s.trim());
+    if (m == null) return 0;
+    final a = int.parse(m[1]!), b = int.parse(m[2]!);
+    return m[3] == null ? a * 60 + b : a * 3600 + b * 60 + int.parse(m[3]!);
+  }
+
+  static List<_Run> _runs(dynamic text) {
+    final runs = text is Map ? text['runs'] : null;
+    if (runs is! List) {
+      final simple = text is Map ? text['simpleText'] : null;
+      return simple is String ? [_Run(simple)] : [];
+    }
+    return [
+      for (final r in runs)
+        if (r is Map && r['text'] is String) _Run(r['text'] as String),
+    ];
+  }
+
+  static dynamic _dig(dynamic o, List<Object> path) {
+    for (final k in path) {
+      if (k is String && o is Map) {
+        o = o[k];
+      } else if (k is int && o is List && k < o.length) {
+        o = o[k];
+      } else {
+        return null;
+      }
+    }
+    return o;
+  }
+
+  void dispose() => _http.close();
+}
+
+class _Run {
+  const _Run(this.text);
+  final String text;
+}

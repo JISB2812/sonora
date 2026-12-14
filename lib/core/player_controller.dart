@@ -301,9 +301,32 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
-  /// Ecualizador y normalización vía filtros de mpv.
+  double _appliedSpeed = 1, _appliedPitch = 0;
+
+  /// Ecualizador, efectos, velocidad y tono vía mpv.
   Future<void> _applyFilters() async {
     if (kIsWeb) return;
+    final speed = settings.pureMode ? 1.0 : settings.speed;
+    final pitch = settings.pureMode ? 0.0 : settings.pitch;
+    if (speed != _appliedSpeed) {
+      _appliedSpeed = speed;
+      try {
+        await _player.setRate(speed);
+      } catch (_) {}
+    }
+    if (pitch != _appliedPitch) {
+      _appliedPitch = pitch;
+      final p = _player.platform;
+      if (p is NativePlayer) {
+        try {
+          // Factor de tono: 2^(semitonos/12). La velocidad conserva el tono.
+          await (p as dynamic).setProperty(
+            'pitch',
+            pow(2, pitch / 12).toStringAsFixed(4),
+          );
+        } catch (_) {}
+      }
+    }
     final af = settings.audioFilters;
     if (af == _appliedFilters) return;
     final p = _player.platform;

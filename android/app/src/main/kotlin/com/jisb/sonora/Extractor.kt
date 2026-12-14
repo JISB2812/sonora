@@ -10,6 +10,11 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.search.SearchExtractor
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 const val USER_AGENT =
@@ -73,5 +78,45 @@ object Extractor {
         }
         return pick?.content
             ?: throw IllegalStateException("Sin audio para $id")
+    }
+
+    private val idRe = Regex("[?&]v=([\\w-]{11})")
+    private val searches = ConcurrentHashMap<String, Pair<SearchExtractor, Page?>>()
+
+    private fun toMaps(items: List<*>): List<Map<String, Any>> =
+        items.filterIsInstance<StreamInfoItem>().mapNotNull { s ->
+            val id = idRe.find(s.url)?.groupValues?.get(1) ?: return@mapNotNull null
+            mapOf(
+                "id" to id,
+                "title" to (s.name ?: ""),
+                "artist" to (s.uploaderName ?: "").removeSuffix(" - Topic"),
+                "d" to s.duration.coerceAtLeast(0L).toInt(),
+            )
+        }
+
+    /** Búsqueda de canciones en YouTube Music. more=true pide la página siguiente. */
+    fun search(query: String, more: Boolean): List<Map<String, Any>> {
+        init()
+        if (!more) {
+            val ex = ServiceList.YouTube.getSearchExtractor(
+                query, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "",
+            )
+            ex.fetchPage()
+            val page = ex.initialPage
+            searches[query] = ex to page.nextPage
+            return toMaps(page.items)
+        }
+        val (ex, next) = searches[query] ?: return emptyList()
+        if (!Page.isValid(next)) return emptyList()
+        val page = ex.getPage(next)
+        searches[query] = ex to page.nextPage
+        return toMaps(page.items)
+    }
+
+    /** Relacionados de un video (para la radio). */
+    fun related(id: String): List<Map<String, Any>> {
+        init()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+        return toMaps(info.relatedItems)
     }
 }

@@ -10,6 +10,9 @@ import 'models.dart';
 import 'platform.dart';
 import 'settings.dart';
 import 'ytdlp.dart';
+import 'ytmusic.dart';
+
+enum _Backend { none, newpipe, ytmusic, ytdlp, explode }
 
 class AudioSource {
   const AudioSource(this.url, [this.headers = const {}]);
@@ -55,17 +58,89 @@ class MusicSource {
 
   bool _isMusicLike(Video v) {
     final d = v.duration?.inSeconds ?? 0;
-    return d > 30 && d < 20 * 60;
+    return d > 30 && d < 15 * 60;
   }
 
+  final YtMusic _ytm = YtMusic();
+  String? _query;
+  _Backend _backend = _Backend.none;
+  int _ytdlpNext = 1;
+
+  static List<Track> _fromMaps(List? list) => [
+    for (final e in list ?? const [])
+      if (e is Map)
+        Track(
+          id: e['id'] as String,
+          title: (e['title'] ?? '') as String,
+          artist: (e['artist'] ?? '') as String,
+          durationSec: ((e['d'] as num?) ?? 0).toInt(),
+        ),
+  ];
+
+  /// Quita duplicados y lo que claramente no es una canción.
+  static List<Track> _clean(List<Track> list) {
+    final seen = <String>{};
+    return [
+      for (final t in list)
+        if (t.id.isNotEmpty &&
+            t.title.isNotEmpty &&
+            (t.durationSec == 0 || (t.durationSec > 30 && t.durationSec < 15 * 60)) &&
+            seen.add(t.id))
+          t,
+    ];
+  }
+
+  /// Búsqueda por capas: canciones de YouTube Music (nativo en Android,
+  /// innertube en el resto), luego yt-dlp (Windows) y youtube_explode.
   Future<List<Track>> search(String query) async {
     if (kIsWeb) {
       _webQuery = query;
       _webPage = 0;
       return _getTracks('search', {'q': query, 'page': '0'});
     }
-    _lastPage = await _yt.search.search(query);
-    return _lastPage!.where(_isMusicLike).map(_toTrack).toList();
+    _query = query;
+    final errors = <String>[];
+    if (isAndroid) {
+      try {
+        final r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query})));
+        if (r.isNotEmpty) {
+          _backend = _Backend.newpipe;
+          return r;
+        }
+      } catch (e) {
+        errors.add('NewPipe: $e');
+      }
+    }
+    try {
+      final r = _clean(await _ytm.search(query));
+      if (r.isNotEmpty) {
+        _backend = _Backend.ytmusic;
+        return r;
+      }
+    } catch (e) {
+      errors.add('YTM: $e');
+    }
+    if (isWindows) {
+      try {
+        final r = _clean(_fromMaps(await YtDlp.search(query)));
+        if (r.isNotEmpty) {
+          _backend = _Backend.ytdlp;
+          _ytdlpNext = 31;
+          return r;
+        }
+      } catch (e) {
+        errors.add('$e');
+      }
+    }
+    try {
+      _lastPage = await _yt.search.search(query);
+      _backend = _Backend.explode;
+      return _clean(_lastPage!.where(_isMusicLike).map(_toTrack).toList());
+    } catch (e) {
+      errors.add('$e');
+    }
+    _backend = _Backend.none;
+    throw Exception('No se pudo buscar. ${errors.first}');
   }
 
   final Map<String, List<Track>> _shelfCache = {};
@@ -74,16 +149,34 @@ class MusicSource {
   Future<List<Track>> shelf(String query) async {
     final hit = _shelfCache[query];
     if (hit != null) return hit;
-    final List<Track> r;
+    List<Track> r = [];
     if (kIsWeb) {
       r = await _getTracks('search', {'q': query, 'page': '0'});
     } else {
-      r = (await _yt.search.search(query))
-          .where(_isMusicLike)
-          .map(_toTrack)
-          .toList();
+      if (isAndroid) {
+        try {
+          r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query})));
+        } catch (_) {}
+      }
+      if (r.isEmpty) {
+        try {
+          r = _clean(await _ytm.search(query));
+        } catch (_) {}
+      }
+      if (r.isEmpty && isWindows) {
+        try {
+          r = _clean(_fromMaps(await YtDlp.search(query, count: 20)));
+        } catch (_) {}
+      }
+      if (r.isEmpty) {
+        try {
+          r = _clean(
+            (await _yt.search.search(query)).where(_isMusicLike).map(_toTrack).toList(),
+          );
+        } catch (_) {}
+      }
     }
-    _shelfCache[query] = r;
+    if (r.isNotEmpty) _shelfCache[query] = r;
     return r;
   }
 
@@ -92,10 +185,31 @@ class MusicSource {
       if (_webQuery == null) return [];
       return _getTracks('search', {'q': _webQuery!, 'page': '${++_webPage}'});
     }
-    final next = await _lastPage?.nextPage();
-    if (next == null) return [];
-    _lastPage = next;
-    return next.where(_isMusicLike).map(_toTrack).toList();
+    final q = _query;
+    if (q == null) return [];
+    try {
+      switch (_backend) {
+        case _Backend.newpipe:
+          return _clean(
+            _fromMaps(await _ch.invokeListMethod('search', {'q': q, 'more': true})),
+          );
+        case _Backend.ytmusic:
+          return _clean(await _ytm.search(q, more: true));
+        case _Backend.ytdlp:
+          final r = _fromMaps(await YtDlp.search(q, start: _ytdlpNext));
+          _ytdlpNext += 30;
+          return _clean(r);
+        case _Backend.explode:
+          final next = await _lastPage?.nextPage();
+          if (next == null) return [];
+          _lastPage = next;
+          return _clean(next.where(_isMusicLike).map(_toTrack).toList());
+        case _Backend.none:
+          return [];
+      }
+    } catch (_) {
+      return [];
+    }
   }
 
   /// Canciones relacionadas, para la "radio" automática al final de la cola.
@@ -111,10 +225,26 @@ class MusicSource {
       }).catchError((_) => <Track>[]);
     }
     try {
+      final r = _clean(await _ytm.radio(t.id));
+      if (r.isNotEmpty) return r.take(25).toList();
+    } catch (_) {}
+    if (isAndroid) {
+      try {
+        final r = _clean(_fromMaps(await _ch.invokeListMethod('related', {'id': t.id})));
+        if (r.isNotEmpty) return r.take(20).toList();
+      } catch (_) {}
+    }
+    try {
       final video = await _yt.videos.get(t.id);
       final rel = await _yt.videos.getRelatedVideos(video);
-      if (rel == null) return [];
-      return rel.where(_isMusicLike).map(_toTrack).take(15).toList();
+      if (rel != null && rel.isNotEmpty) {
+        return _clean(rel.where(_isMusicLike).map(_toTrack).toList()).take(15).toList();
+      }
+    } catch (_) {}
+    // Último recurso: más canciones del mismo artista.
+    try {
+      final r = await shelf(t.artist);
+      return r.where((x) => x.id != t.id).take(15).toList();
     } catch (_) {
       return [];
     }
@@ -179,5 +309,8 @@ class MusicSource {
     throw Exception(errors.isEmpty ? 'Sin audio para $id' : errors.first);
   }
 
-  void dispose() => _yt.close();
+  void dispose() {
+    _yt.close();
+    _ytm.dispose();
+  }
 }

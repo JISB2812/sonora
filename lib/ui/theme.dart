@@ -1,18 +1,37 @@
 import 'package:flutter/material.dart';
 
+import '../core/settings.dart';
+
 const accent = Color(0xFFFF5A5F);
 
 ThemeData buildTheme(
   Brightness brightness, {
   Color seed = accent,
   bool pureBlack = false,
+  AppStyle style = AppStyle.clasico,
 }) {
   final dark = brightness == Brightness.dark;
-  final bg = pureBlack ? Colors.black : const Color(0xFF0B0B0D);
+  final neon = style == AppStyle.neon;
+  final bg = pureBlack
+      ? Colors.black
+      : neon
+      ? const Color(0xFF0D0820)
+      : const Color(0xFF0B0B0D);
   final scheme = ColorScheme.fromSeed(
     seedColor: seed,
     brightness: brightness,
-    surface: dark ? (pureBlack ? Colors.black : const Color(0xFF121214)) : null,
+    dynamicSchemeVariant: neon
+        ? DynamicSchemeVariant.vibrant
+        : style == AppStyle.minimal
+        ? DynamicSchemeVariant.neutral
+        : DynamicSchemeVariant.tonalSpot,
+    surface: dark
+        ? (pureBlack
+              ? Colors.black
+              : neon
+              ? const Color(0xFF150D2E)
+              : const Color(0xFF121214))
+        : (style == AppStyle.minimal ? const Color(0xFFF7F7F9) : null),
   );
   return ThemeData(
     useMaterial3: true,
@@ -32,7 +51,13 @@ ThemeData buildTheme(
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: dark && pureBlack ? Colors.black : null,
     ),
-    sliderTheme: const SliderThemeData(trackHeight: 3),
+    sliderTheme: SliderThemeData(trackHeight: neon ? 4 : 3),
+    cardTheme: CardThemeData(
+      elevation: style == AppStyle.minimal ? 0 : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(neon ? 20 : 12),
+      ),
+    ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),

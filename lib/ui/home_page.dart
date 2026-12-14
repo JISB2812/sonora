@@ -161,7 +161,7 @@ class HomePage extends StatelessWidget {
           SliverToBoxAdapter(
             child: _Shelf(
               title: 'Para ti: $g',
-              loader: (src) => src.shelf('$g mix éxitos'),
+              loader: (src) => src.shelf('$g canciones populares'),
             ),
           ),
         if (artists.isNotEmpty)
