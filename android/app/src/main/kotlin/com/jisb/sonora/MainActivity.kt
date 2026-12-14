@@ -3,12 +3,17 @@ package com.jisb.sonora
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : AudioServiceActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+    private val io = Executors.newCachedThreadPool()
+    private val main = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -27,6 +32,18 @@ class MainActivity : AudioServiceActivity() {
                             }
                         }
                         result.success(true)
+                    }
+                    // URL de audio vía NewPipeExtractor (en segundo plano).
+                    "audioUrl" -> {
+                        val id = call.argument<String>("id")!!
+                        io.execute {
+                            try {
+                                val url = Extractor.audioUrl(id)
+                                main.post { result.success(mapOf("url" to url, "ua" to USER_AGENT)) }
+                            } catch (e: Throwable) {
+                                main.post { result.error("extract", e.message ?: e.toString(), null) }
+                            }
+                        }
                     }
                     else -> result.notImplemented()
                 }

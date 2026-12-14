@@ -4,7 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
+import 'package:flutter/services.dart';
+
 import 'models.dart';
+import 'platform.dart';
+import 'ytdlp.dart';
+
+class AudioSource {
+  const AudioSource(this.url, [this.headers = const {}]);
+  final Uri url;
+  final Map<String, String> headers;
+}
 
 /// Fuente de catálogo y streams (YouTube, API no oficial).
 /// En web todo pasa por el servidor intermedio (/api), porque el
@@ -32,6 +42,7 @@ class MusicSource {
     YoutubeApiClient.androidVr,
     YoutubeApiClient.ios,
     YoutubeApiClient.androidSdkless,
+    YoutubeApiClient.tv,
   ];
 
   Track _toTrack(Video v) => Track(
@@ -84,17 +95,42 @@ class MusicSource {
     }
   }
 
-  /// URL directa del mejor stream de solo audio.
-  Future<Uri> audioUrl(String id) async {
-    if (kIsWeb) return _api.resolve('stream/$id');
-    final manifest = await _yt.videos.streamsClient.getManifest(
-      id,
-      ytClients: _clients,
-      requireWatchPage: false,
-    );
-    final audio = manifest.audioOnly;
-    if (audio.isEmpty) throw Exception('Sin stream de audio para $id');
-    return audio.withHighestBitrate().url;
+  static const _ch = MethodChannel('sonora/platform');
+
+  /// URL del mejor audio. Orden: extractor nativo de la plataforma
+  /// (NewPipe en Android, yt-dlp en Windows) y luego youtube_explode
+  /// probando cada cliente por separado.
+  Future<AudioSource> audioUrl(String id) async {
+    if (kIsWeb) return AudioSource(_api.resolve('stream/$id'));
+    final errors = <String>[];
+    if (isAndroid) {
+      try {
+        final r = await _ch.invokeMapMethod<String, String>('audioUrl', {'id': id});
+        return AudioSource(Uri.parse(r!['url']!), {'User-Agent': r['ua']!});
+      } catch (e) {
+        errors.add('NewPipe: $e');
+      }
+    } else if (isWindows) {
+      try {
+        return AudioSource(Uri.parse(await YtDlp.audioUrl(id)));
+      } catch (e) {
+        errors.add('$e');
+      }
+    }
+    for (final client in _clients) {
+      try {
+        final manifest = await _yt.videos.streamsClient.getManifest(
+          id,
+          ytClients: [client],
+          requireWatchPage: false,
+        );
+        final audio = manifest.audioOnly;
+        if (audio.isNotEmpty) return AudioSource(audio.withHighestBitrate().url);
+      } catch (e) {
+        errors.add('$e');
+      }
+    }
+    throw Exception(errors.isEmpty ? 'Sin audio para $id' : errors.first);
   }
 
   void dispose() => _yt.close();

@@ -258,9 +258,10 @@ class PlayerController extends ChangeNotifier {
     final token = ++_loadToken;
     notifyListeners();
     try {
-      final url = await source.audioUrl(queue[i].id);
+      final src = await source.audioUrl(queue[i].id);
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
-      await _player.open(Media(url.toString()), play: autoplay);
+      await _player.open(Media(src.url.toString(), httpHeaders: src.headers),
+          play: autoplay);
       if (startAt > Duration.zero) {
         await _player.stream.duration
             .firstWhere((d) => d > Duration.zero)
