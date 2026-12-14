@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:ota_update/ota_update.dart';
@@ -23,7 +21,7 @@ class Updater extends ChangeNotifier {
   String? message;
   Timer? _timer;
 
-  bool get supported => Platform.isAndroid && kBuild > 0;
+  bool get supported => isAndroid && kBuild > 0;
 
   void start() {
     if (!supported) return;

@@ -1,8 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:flutter/foundation.dart';
+
+import '../core/platform.dart';
 import '../core/player_controller.dart';
 import 'controls.dart';
 import 'devices_sheet.dart';
@@ -46,14 +47,14 @@ class NowPlayingPage extends StatelessWidget {
           const TransportControls(big: true, autofocusPlay: true),
           const SizedBox(width: 8),
           FavoriteButton(t),
-          const DevicesButton(),
+          if (!kIsWeb) const DevicesButton(),
         ]),
         if (p.isRemote) ...[
           const SizedBox(height: 8),
           Text('Reproduciendo en ${p.remoteName}',
               style: TextStyle(color: Theme.of(context).colorScheme.primary)),
         ],
-        if (Platform.isWindows || p.isRemote) ...[
+        if (hasVolumeControl || p.isRemote) ...[
           const SizedBox(height: 8),
           const VolumeControl(),
         ],

@@ -4,6 +4,8 @@ analyzer:
   errors:
     deprecated_member_use: ignore
   exclude:
+    - server/**
     - build/**
     - android/**
+    - web/**
     - windows/**

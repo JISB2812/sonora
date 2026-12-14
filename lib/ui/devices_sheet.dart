@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/platform.dart';
 import '../core/player_controller.dart';
 
 Future<void> showDevicesSheet(BuildContext context) => showModalBottomSheet(
@@ -52,7 +51,7 @@ class _DevicesSheet extends StatelessWidget {
           ),
           ListTile(
             autofocus: true,
-            leading: Icon(Platform.isWindows ? Icons.computer : Icons.smartphone,
+            leading: Icon(isWindows ? Icons.computer : Icons.smartphone,
                 color: p.isRemote ? null : accent),
             title: Text('Este dispositivo (${c.deviceName})'),
             subtitle: Text(p.isRemote ? 'Toca para traer la música aquí' : 'Reproduciendo aquí'),

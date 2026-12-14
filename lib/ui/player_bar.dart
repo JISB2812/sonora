@@ -1,8 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:flutter/foundation.dart';
+
+import '../core/platform.dart';
 import '../core/player_controller.dart';
 import 'controls.dart';
 import 'devices_sheet.dart';
@@ -73,8 +74,8 @@ class PlayerBar extends StatelessWidget {
                     flex: 3,
                     child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       FavoriteButton(t),
-                      const DevicesButton(),
-                      if (Platform.isWindows || p.isRemote) const VolumeControl(),
+                      if (!kIsWeb) const DevicesButton(),
+                      if (hasVolumeControl || p.isRemote) const VolumeControl(),
                       IconButton(
                         tooltip: 'Pantalla completa',
                         onPressed: openFull,
@@ -85,7 +86,7 @@ class PlayerBar extends StatelessWidget {
                 ])
               : Row(children: [
                   Expanded(child: info),
-                  const DevicesButton(),
+                  if (!kIsWeb) const DevicesButton(),
                   IconButton(
                     iconSize: 32,
                     onPressed: p.togglePlay,

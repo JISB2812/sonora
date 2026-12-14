@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/platform.dart';
 import '../core/updater.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -66,7 +65,7 @@ class SettingsPage extends StatelessWidget {
       ListTile(
         leading: const Icon(Icons.system_update),
         title: Text('Versión: build ${kBuild == 0 ? 'local' : kBuild}'),
-        subtitle: Text(Platform.isAndroid
+        subtitle: Text(isAndroid
             ? (u.supported ? _updateText(u) : 'Compilación local: sin autoactualización')
             : 'En Windows descarga la nueva versión desde GitHub'),
         trailing: u.supported

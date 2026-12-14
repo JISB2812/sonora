@@ -1,0 +1,6 @@
+build/
+.dart_tool/
+server/.dart_tool/
+android/
+windows/
+.git/

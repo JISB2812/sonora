@@ -76,6 +76,18 @@ jobs:
           name: sonora-windows
           path: sonora-windows-x64.zip
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release
+      - run: cd server && dart pub get && dart analyze && dart compile exe bin/server.dart -o sonora_server
+
   # Cada push a main publica la Release "bN"; las apps instaladas la detectan y se actualizan.
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.android.outputs.signed == 'true'

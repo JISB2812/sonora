@@ -1,6 +1,5 @@
-import 'dart:io';
-
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +8,7 @@ import 'core/audio_handler.dart';
 import 'core/connect_service.dart';
 import 'core/library.dart';
 import 'core/music_source.dart';
+import 'core/platform.dart';
 import 'core/player_controller.dart';
 import 'core/updater.dart';
 import 'ui/app_shell.dart';
@@ -24,10 +24,10 @@ Future<void> main() async {
   final player = PlayerController(source, library);
 
   final connect = ConnectService(player);
-  await connect.start();
+  if (!kIsWeb) await connect.start();
   final updater = Updater()..start();
 
-  if (Platform.isAndroid) {
+  if (isAndroid) {
     await AudioService.init(
       builder: () => SonoraAudioHandler(player),
       config: const AudioServiceConfig(
