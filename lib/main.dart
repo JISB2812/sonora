@@ -11,6 +11,7 @@ import 'core/music_source.dart';
 import 'core/platform.dart';
 import 'core/player_controller.dart';
 import 'core/updater.dart';
+import 'core/web_share.dart';
 import 'ui/app_shell.dart';
 import 'ui/theme.dart';
 
@@ -45,6 +46,7 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: player),
       ChangeNotifierProvider.value(value: connect),
       ChangeNotifierProvider.value(value: updater),
+      ChangeNotifierProvider(create: (_) => WebShare()),
     ],
     child: const SonoraApp(),
   ));

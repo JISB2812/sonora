@@ -21,6 +21,10 @@ Cada push a `main` publica una Release `bN` con los APK. La app revisa la últim
 Requiere firma fija: añade en *Settings → Secrets and variables → Actions* los secretos `KEYSTORE_BASE64` (keystore en base64, alias `sonora`) y `KEYSTORE_PASSWORD`. Sin ellos la CI compila pero no publica Releases.
 
 ## Versión web (link)
+**Recomendado:** en la app de Windows, *Ajustes → Compartir por link* sirve la web desde tu PC (tu IP de casa, que YouTube no bloquea) y crea un link público `https://….trycloudflare.com` con Cloudflare Tunnel. Funciona mientras el PC esté encendido.
+
+**Servidor en la nube** (Render, `render.yaml`): la búsqueda funciona, pero YouTube suele bloquear el audio desde IPs de centros de datos.
+
 `server/` es un servidor Dart que busca, da relacionados y retransmite el audio (el navegador no puede pedir a YouTube por CORS), y sirve la app web compilada. Despliegue con el `Dockerfile` (p. ej. Render: *New → Blueprint* usando `render.yaml`). Local:
 ```bash
 flutter build web && cd server && dart pub get && WEB_DIR=../build/web dart run bin/server.dart

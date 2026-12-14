@@ -28,6 +28,9 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
+  sonora_server:
+    path: server
+  shelf: ^1.4.0
   flutter:
     sdk: flutter
   material_ui: ^1.1.0

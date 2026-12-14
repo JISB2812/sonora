@@ -11,6 +11,7 @@ ENV PATH="/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:${PATH}"
 RUN flutter config --no-analytics && flutter precache --web
 WORKDIR /app
 COPY pubspec.* ./
+COPY server/pubspec.yaml server/
 RUN flutter pub get
 COPY . .
 RUN flutter build web --release

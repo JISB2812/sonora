@@ -68,9 +68,13 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release --build-number=${{ env.BUILD }} --dart-define=BUILD=${{ env.BUILD }}
+      # La versión web va junto al .exe para "Compartir por link".
+      - run: flutter build web --release
       - name: Empaquetar
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sonora-windows-x64.zip
+        run: |
+          Copy-Item -Recurse build/web build/windows/x64/runner/Release/web
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sonora-windows-x64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-windows
