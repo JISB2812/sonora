@@ -309,7 +309,8 @@ class PlayerController extends ChangeNotifier {
     final p = _player.platform;
     if (p is NativePlayer) {
       try {
-        await p.setProperty('af', af);
+        // dynamic: en web NativePlayer es un stub sin setProperty.
+        await (p as dynamic).setProperty('af', af);
         _appliedFilters = af;
       } catch (_) {}
     }
