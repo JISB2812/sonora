@@ -85,6 +85,7 @@ class Library extends ChangeNotifier {
     history
       ..clear()
       ..addAll(_read('history:${p.id}'));
+    _loadPlays(p);
   }
 
   void selectProfile(Profile p) {
@@ -117,6 +118,33 @@ class Library extends ChangeNotifier {
     p.name = name.trim();
     _saveProfiles();
     notifyListeners();
+  }
+
+  void setProfileColor(Profile p, int color) {
+    p.color = color;
+    _saveProfiles();
+    notifyListeners();
+  }
+
+  /// Reproducciones por artista (perfil actual), para "Tus artistas" y estadísticas.
+  final Map<String, int> artistPlays = {};
+  int totalPlays = 0;
+
+  void _loadPlays(Profile p) {
+    artistPlays
+      ..clear()
+      ..addAll(
+        ((jsonDecode(_prefs.getString('plays:${p.id}') ?? '{}') as Map).map(
+          (k, v) => MapEntry(k as String, (v as num).toInt()),
+        )),
+      );
+    totalPlays = _prefs.getInt('total:${p.id}') ?? 0;
+  }
+
+  List<String> get topArtists {
+    final e = artistPlays.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return e.map((x) => x.key).toList();
   }
 
   void deleteProfile(Profile p) {
@@ -160,6 +188,10 @@ class Library extends ChangeNotifier {
     history.insert(0, t);
     if (history.length > _maxHistory) history.removeLast();
     _write('history', history);
+    artistPlays[t.artist] = (artistPlays[t.artist] ?? 0) + 1;
+    totalPlays++;
+    _prefs.setString('plays:${current!.id}', jsonEncode(artistPlays));
+    _prefs.setInt('total:${current!.id}', totalPlays);
     notifyListeners();
   }
 

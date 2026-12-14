@@ -1,46 +1,571 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
 import '../core/downloads.dart';
-import '../core/settings.dart';
-import 'downloads_page.dart' show fmtBytes;
 import '../core/library.dart';
 import '../core/platform.dart';
+import '../core/settings.dart';
 import '../core/updater.dart';
 import '../core/web_share.dart';
+import 'downloads_page.dart' show fmtBytes;
+import 'profiles_page.dart' show askName;
 
-import 'package:flutter/services.dart';
-
+/// Ajustes agrupados por categorías; cada una abre su propia página.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
-  Future<void> _rename(BuildContext context, ConnectService c) async {
-    final ctrl = TextEditingController(text: c.deviceName);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nombre de este dispositivo'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final p = lib.current;
+    final cats = <(IconData, String, String, Widget)>[
+      (
+        Icons.palette_outlined,
+        'Personalización',
+        'Tema, color, negro puro, color dinámico, letras',
+        const _AppearanceSection(),
+      ),
+      (
+        Icons.tune,
+        'Reproducción y sonido',
+        'Ecualizador, volumen extra, nivelación, modo noche',
+        const _SoundSection(),
+      ),
+      (
+        Icons.high_quality_outlined,
+        'Calidad y descargas',
+        'Calidad de streaming y descarga, almacenamiento',
+        const _QualitySection(),
+      ),
+      (
+        Icons.devices_other,
+        'Dispositivo y conexión',
+        'Nombre, conectar con otros equipos${isWindows ? ', compartir por link' : ''}',
+        const _DeviceSection(),
+      ),
+      (
+        Icons.people_outline,
+        'Perfiles',
+        'Familia, colores, cambiar de perfil',
+        const _ProfilesSection(),
+      ),
+      (
+        Icons.system_update,
+        'Actualizaciones y acerca de',
+        'Versión ${kBuild == 0 ? 'local' : 'build $kBuild'}',
+        const _AboutSection(),
+      ),
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+          child: Text(
+            'Ajustes',
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text),
-            child: const Text('Guardar'),
+        ),
+        Card(
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: Color(p?.color ?? 0xFF888888),
+              child: Text(
+                p?.name.characters.first.toUpperCase() ?? '?',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+            title: Text(p?.name ?? ''),
+            subtitle: Text(
+              '${lib.totalPlays} reproducciones · ${lib.favorites.length} favoritas',
+            ),
+            trailing: FilledButton.tonal(
+              onPressed: lib.signOut,
+              child: const Text('Cambiar perfil'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        for (final (i, (icon, title, sub, page)) in cats.indexed)
+          ListTile(
+            autofocus: i == 0,
+            leading: CircleAvatar(
+              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+              child: Icon(
+                icon,
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+              ),
+            ),
+            title: Text(
+              title,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(sub),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: Text(title)),
+                  body: ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [page],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+Future<T?> _pick<T>(
+  BuildContext context,
+  String title,
+  List<(T, String)> options,
+  T current,
+) {
+  return showDialog<T>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      title: Text(title),
+      children: [
+        for (final (v, label) in options)
+          ListTile(
+            autofocus: v == current,
+            leading: Icon(
+              v == current
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off,
+            ),
+            title: Text(label),
+            onTap: () => Navigator.pop(ctx, v),
+          ),
+      ],
+    ),
+  );
+}
+
+class _AppearanceSection extends StatelessWidget {
+  const _AppearanceSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    const themes = [
+      (ThemeMode.dark, 'Oscuro'),
+      (ThemeMode.light, 'Claro'),
+      (ThemeMode.system, 'Según el sistema'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Tema'),
+        ListTile(
+          leading: const Icon(Icons.dark_mode_outlined),
+          title: const Text('Modo'),
+          subtitle: Text(themes.firstWhere((t) => t.$1 == s.themeMode).$2),
+          onTap: () async {
+            final m = await _pick(context, 'Tema', themes, s.themeMode);
+            if (m != null) s.setTheme(m);
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.contrast),
+          title: const Text('Negro puro (AMOLED)'),
+          subtitle: const Text(
+            'Ahorra batería en pantallas OLED y se ve mejor en la TV',
+          ),
+          value: s.pureBlack,
+          onChanged: s.setPureBlack,
+        ),
+        const _Header('Color de acento'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final c in accentChoices)
+                InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => s.setAccent(c),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: Color(c),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        width: s.accent == c ? 3 : 0,
+                      ),
+                    ),
+                    child: s.accent == c
+                        ? const Icon(Icons.check, color: Colors.black, size: 20)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.auto_awesome),
+          title: const Text('Color dinámico en el reproductor'),
+          subtitle: const Text('El fondo toma el color de la carátula'),
+          value: s.dynamicColor,
+          onChanged: s.setDynamicColor,
+        ),
+        const _Header('Letras'),
+        SwitchListTile(
+          secondary: const Icon(Icons.lyrics_outlined),
+          title: const Text('Mostrar letra al abrir el reproductor'),
+          subtitle: const Text('Letras sincronizadas de LRCLIB'),
+          value: s.showLyrics,
+          onChanged: s.setShowLyrics,
+        ),
+        const _Header('Tus géneros (para Inicio)'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final g in genreChoices)
+                FilterChip(
+                  label: Text(g),
+                  selected: s.genres.contains(g),
+                  onSelected: (v) => s.setGenres(
+                    v ? [...s.genres, g] : (s.genres.toList()..remove(g)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SoundSection extends StatelessWidget {
+  const _SoundSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    if (kIsWeb)
+      return const ListTile(title: Text('No disponible en la versión web'));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Volumen extra'),
+        ListTile(
+          leading: const Icon(Icons.volume_up),
+          title: Text('Preamplificador: +${s.boostDb.toStringAsFixed(0)} dB'),
+          subtitle: const Text(
+            'Sube el volumen por encima del máximo. Un limitador evita la distorsión (sin "clipping").',
+          ),
+        ),
+        Slider(
+          value: s.boostDb,
+          max: 12,
+          divisions: 12,
+          label: '+${s.boostDb.toStringAsFixed(0)} dB',
+          onChanged: s.setBoost,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.graphic_eq),
+          title: const Text('Nivelar volumen'),
+          subtitle: const Text(
+            'Todas las canciones suenan a un volumen parecido',
+          ),
+          value: s.normalize,
+          onChanged: s.setNormalize,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.nightlight_outlined),
+          title: const Text('Modo noche'),
+          subtitle: const Text(
+            'Comprime la dinámica: voces claras sin golpes fuertes',
+          ),
+          value: s.nightMode,
+          onChanged: s.setNightMode,
+        ),
+        const _Header('Ecualizador'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final k in eqPresets.keys)
+                ChoiceChip(
+                  label: Text(k),
+                  selected: s.eqPreset == k,
+                  onSelected: (_) => s.setEq(k),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SizedBox(
+            height: 120,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final (i, g) in eqPresets[s.eqPreset]!.indexed)
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 300),
+                          width: 18,
+                          height: 50 + g * 6,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primary,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          eqBands[i] >= 1000
+                              ? '${eqBands[i] ~/ 1000}k'
+                              : '${eqBands[i]}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QualitySection extends StatelessWidget {
+  const _QualitySection();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final dl = context.watch<Downloads>();
+    final qualities = [for (final q in AudioQuality.values) (q, q.label)];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Calidad de audio'),
+        ListTile(
+          leading: const Icon(Icons.wifi),
+          title: const Text('Al reproducir por internet'),
+          subtitle: Text(s.quality.label),
+          onTap: () async {
+            final q = await _pick(
+              context,
+              'Calidad al reproducir',
+              qualities,
+              s.quality,
+            );
+            if (q != null) s.setQuality(q);
+          },
+        ),
+        if (dl.supported) ...[
+          ListTile(
+            leading: const Icon(Icons.download),
+            title: const Text('Al descargar'),
+            subtitle: Text(s.downloadQuality.label),
+            onTap: () async {
+              final q = await _pick(
+                context,
+                'Calidad de descarga',
+                qualities,
+                s.downloadQuality,
+              );
+              if (q != null) s.setDownloadQuality(q);
+            },
+          ),
+          const _Header('Almacenamiento'),
+          ListTile(
+            leading: const Icon(Icons.sd_storage_outlined),
+            title: const Text('Descargas'),
+            subtitle: Text(
+              '${dl.tracks.length} canciones · ${fmtBytes(dl.totalBytes)}',
+            ),
+            trailing: dl.tracks.isEmpty
+                ? null
+                : TextButton(
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('¿Borrar todas las descargas?'),
+                          content: const Text(
+                            'Las canciones seguirán disponibles por internet.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Cancelar'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Borrar'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true) {
+                        for (final t in List.of(dl.tracks)) {
+                          await dl.remove(t);
+                        }
+                      }
+                    },
+                    child: const Text('Borrar todo'),
+                  ),
           ),
         ],
-      ),
+      ],
     );
-    if (name != null) await c.rename(name);
   }
+}
+
+class _DeviceSection extends StatelessWidget {
+  const _DeviceSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<ConnectService>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Este dispositivo'),
+        ListTile(
+          leading: const Icon(Icons.badge_outlined),
+          title: const Text('Nombre'),
+          subtitle: Text(c.deviceName),
+          onTap: () async {
+            final n = await askName(
+              context,
+              'Nombre de este dispositivo',
+              c.deviceName,
+            );
+            if (n != null) await c.rename(n);
+          },
+        ),
+        const _Header('Conexión entre dispositivos'),
+        ListTile(
+          leading: const Icon(Icons.settings_remote),
+          title: const Text('Controlado desde'),
+          subtitle: Text(
+            c.controllers == 0
+                ? 'Ningún dispositivo'
+                : '${c.controllers} dispositivo(s)',
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.wifi_find),
+          title: const Text('Dispositivos encontrados en tu Wi-Fi'),
+          subtitle: Text(
+            c.visibleDevices.isEmpty
+                ? 'Ninguno. Abre Sonora en otro equipo de la misma red.'
+                : c.visibleDevices.map((d) => d.name).join(', '),
+          ),
+        ),
+        if (isWindows) ...[
+          const _Header('Compartir por link (versión web)'),
+          const _WebShareTile(),
+        ],
+      ],
+    );
+  }
+}
+
+class _ProfilesSection extends StatelessWidget {
+  const _ProfilesSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _Header('Perfiles de este dispositivo'),
+        for (final p in lib.profiles)
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: Color(p.color),
+              child: Text(
+                p.name.characters.first.toUpperCase(),
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+            title: Text(p.name),
+            subtitle: Text(
+              p == lib.current ? 'Perfil actual' : 'Toca para cambiar el color',
+            ),
+            onTap: () async {
+              final c = await showDialog<int>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text('Color de ${p.name}'),
+                  content: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final c in accentChoices)
+                        InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => Navigator.pop(ctx, c),
+                          child: CircleAvatar(
+                            backgroundColor: Color(c),
+                            radius: 22,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+              if (c != null) lib.setProfileColor(p, c);
+            },
+            trailing: IconButton(
+              tooltip: 'Cambiar nombre',
+              icon: const Icon(Icons.edit),
+              onPressed: () async {
+                final n = await askName(context, 'Cambiar nombre', p.name);
+                if (n != null) lib.renameProfile(p, n);
+              },
+            ),
+          ),
+        ListTile(
+          leading: const Icon(Icons.person_add_alt),
+          title: const Text('Añadir perfil'),
+          onTap: () async {
+            final n = await askName(context, 'Nuevo perfil');
+            if (n != null) lib.addProfile(n);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.switch_account),
+          title: const Text('Cambiar de perfil'),
+          onTap: () {
+            Navigator.of(context).popUntil((r) => r.isFirst);
+            lib.signOut();
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _AboutSection extends StatelessWidget {
+  const _AboutSection();
 
   String _updateText(Updater u) => switch (u.status) {
     UpdateStatus.idle => 'Busca nuevas versiones cada 6 horas',
@@ -54,72 +579,10 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.watch<ConnectService>();
     final u = context.watch<Updater>();
-    return ListView(
-      padding: const EdgeInsets.all(12),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-          child: Text(
-            'Ajustes',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-        ),
-        const _Header('Perfil'),
-        Builder(
-          builder: (context) {
-            final lib = context.watch<Library>();
-            final p = lib.current;
-            return ListTile(
-              leading: CircleAvatar(
-                backgroundColor: Color(p?.color ?? 0xFF888888),
-                child: Text(
-                  p?.name.characters.first.toUpperCase() ?? '?',
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-              title: Text(p?.name ?? ''),
-              subtitle: const Text(
-                'Historial y favoritos propios, guardados solo en este dispositivo',
-              ),
-              trailing: FilledButton.tonal(
-                onPressed: lib.signOut,
-                child: const Text('Cambiar perfil'),
-              ),
-            );
-          },
-        ),
-        const _PlaybackSection(),
-        const _Header('Conexión entre dispositivos'),
-        ListTile(
-          leading: const Icon(Icons.badge_outlined),
-          title: const Text('Nombre de este dispositivo'),
-          subtitle: Text(c.deviceName),
-          onTap: () => _rename(context, c),
-        ),
-        ListTile(
-          leading: const Icon(Icons.settings_remote),
-          title: const Text('Controlado desde'),
-          subtitle: Text(
-            c.controllers == 0
-                ? 'Ningún dispositivo'
-                : '${c.controllers} dispositivo(s)',
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.wifi_find),
-          title: const Text('Dispositivos encontrados'),
-          subtitle: Text(
-            c.visibleDevices.isEmpty
-                ? 'Ninguno en esta red'
-                : c.visibleDevices.map((d) => d.name).join(', '),
-          ),
-        ),
-        if (isWindows) ...[
-          const _Header('Compartir por link (versión web)'),
-          const _WebShareTile(),
-        ],
         const _Header('Actualizaciones'),
         ListTile(
           leading: const Icon(Icons.system_update),
@@ -145,6 +608,19 @@ class SettingsPage extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: LinearProgressIndicator(value: u.progress / 100),
           ),
+        const _Header('Privacidad'),
+        const ListTile(
+          leading: Icon(Icons.shield_outlined),
+          title: Text('Sin cuentas, sin anuncios, sin analíticas'),
+          subtitle: Text(
+            'Tu historial, favoritos y descargas se guardan solo en este dispositivo.',
+          ),
+        ),
+        const ListTile(
+          leading: Icon(Icons.code),
+          title: Text('Código abierto'),
+          subtitle: Text('github.com/JISB2812/sonora'),
+        ),
       ],
     );
   }
@@ -203,165 +679,6 @@ class _WebShareTile extends StatelessWidget {
         ),
         if (w.publicUrl != null) link('Link público', w.publicUrl!),
         if (w.lanUrl != null) link('En tu red Wi-Fi', w.lanUrl!),
-      ],
-    );
-  }
-}
-
-class _PlaybackSection extends StatelessWidget {
-  const _PlaybackSection();
-
-  Future<T?> _pick<T>(
-    BuildContext context,
-    String title,
-    List<(T, String)> options,
-    T current,
-  ) {
-    return showDialog<T>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(title),
-        children: [
-          for (final (v, label) in options)
-            ListTile(
-              autofocus: v == current,
-              leading: Icon(
-                v == current
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-              ),
-              title: Text(label),
-              onTap: () => Navigator.pop(ctx, v),
-            ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watch<Settings>();
-    final dl = context.watch<Downloads>();
-    final qualities = [for (final q in AudioQuality.values) (q, q.label)];
-    const themes = [
-      (ThemeMode.dark, 'Oscuro'),
-      (ThemeMode.light, 'Claro'),
-      (ThemeMode.system, 'Según el sistema'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _Header('Calidad de audio'),
-        ListTile(
-          leading: const Icon(Icons.graphic_eq),
-          title: const Text('Al reproducir por internet'),
-          subtitle: Text(s.quality.label),
-          onTap: () async {
-            final q = await _pick(
-              context,
-              'Calidad al reproducir',
-              qualities,
-              s.quality,
-            );
-            if (q != null) s.setQuality(q);
-          },
-        ),
-        if (dl.supported)
-          ListTile(
-            leading: const Icon(Icons.download),
-            title: const Text('Al descargar'),
-            subtitle: Text(s.downloadQuality.label),
-            onTap: () async {
-              final q = await _pick(
-                context,
-                'Calidad de descarga',
-                qualities,
-                s.downloadQuality,
-              );
-              if (q != null) s.setDownloadQuality(q);
-            },
-          ),
-        if (!kIsWeb) ...[
-          const _Header('Sonido'),
-          ListTile(
-            leading: const Icon(Icons.equalizer),
-            title: const Text('Ecualizador'),
-            subtitle: Text(s.eqPreset),
-            onTap: () async {
-              final e = await _pick(context, 'Ecualizador', [
-                for (final k in eqPresets.keys) (k, k),
-              ], s.eqPreset);
-              if (e != null) s.setEq(e);
-            },
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.volume_up_outlined),
-            title: const Text('Nivelar volumen'),
-            subtitle: const Text(
-              'Todas las canciones suenan a un volumen parecido',
-            ),
-            value: s.normalize,
-            onChanged: s.setNormalize,
-          ),
-        ],
-        const _Header('Apariencia'),
-        ListTile(
-          leading: const Icon(Icons.dark_mode_outlined),
-          title: const Text('Tema'),
-          subtitle: Text(themes.firstWhere((t) => t.$1 == s.themeMode).$2),
-          onTap: () async {
-            final m = await _pick(context, 'Tema', themes, s.themeMode);
-            if (m != null) s.setTheme(m);
-          },
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.lyrics_outlined),
-          title: const Text('Mostrar letra al abrir el reproductor'),
-          subtitle: const Text('Letras sincronizadas de LRCLIB'),
-          value: s.showLyrics,
-          onChanged: s.setShowLyrics,
-        ),
-        if (dl.supported) ...[
-          const _Header('Almacenamiento'),
-          ListTile(
-            leading: const Icon(Icons.sd_storage_outlined),
-            title: const Text('Descargas'),
-            subtitle: Text(
-              '${dl.tracks.length} canciones · ${fmtBytes(dl.totalBytes)}',
-            ),
-            trailing: dl.tracks.isEmpty
-                ? null
-                : TextButton(
-                    onPressed: () async {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('¿Borrar todas las descargas?'),
-                          content: const Text(
-                            'Las canciones seguirán disponibles por internet.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: const Text('Cancelar'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: const Text('Borrar'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (ok == true) {
-                        for (final t in List.of(dl.tracks)) {
-                          await dl.remove(t);
-                        }
-                      }
-                    },
-                    child: const Text('Borrar todo'),
-                  ),
-          ),
-        ],
       ],
     );
   }

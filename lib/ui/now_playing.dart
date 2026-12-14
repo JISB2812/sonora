@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/platform.dart';
 import '../core/downloads.dart';
+import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
 import 'controls.dart';
@@ -134,20 +135,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     return Scaffold(
       body: Stack(
         children: [
-          // Fondo difuminado con la carátula.
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0.25,
-              child: Image.network(
-                t.thumb,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox(),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: Container(color: Colors.black.withValues(alpha: 0.6)),
-          ),
+          // Fondo: degradado con el color de la carátula o la carátula difuminada.
+          Positioned.fill(child: Backdrop(t)),
           SafeArea(
             child: Column(
               children: [
@@ -207,6 +196,79 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class Backdrop extends StatefulWidget {
+  const Backdrop(this.track, {super.key});
+  final Track track;
+
+  @override
+  State<Backdrop> createState() => _BackdropState();
+}
+
+class _BackdropState extends State<Backdrop> {
+  static final Map<String, Color> _cache = {};
+  Color? _color;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(Backdrop old) {
+    super.didUpdateWidget(old);
+    if (old.track != widget.track) _load();
+  }
+
+  Future<void> _load() async {
+    final id = widget.track.id;
+    if (_cache.containsKey(id)) {
+      setState(() => _color = _cache[id]);
+      return;
+    }
+    try {
+      final scheme = await ColorScheme.fromImageProvider(
+        provider: NetworkImage(widget.track.thumb),
+        brightness: Brightness.dark,
+      );
+      _cache[id] = scheme.primary;
+      if (mounted && widget.track.id == id)
+        setState(() => _color = scheme.primary);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dynamic_ = context.select<Settings, bool>((s) => s.dynamicColor);
+    if (dynamic_ && _color != null) {
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 600),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [_color!.withValues(alpha: 0.55), Colors.black],
+          ),
+        ),
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Opacity(
+          opacity: 0.25,
+          child: Image.network(
+            widget.track.thumb,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const SizedBox(),
+          ),
+        ),
+        Container(color: Colors.black.withValues(alpha: 0.6)),
+      ],
     );
   }
 }

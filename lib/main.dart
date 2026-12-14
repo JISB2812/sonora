@@ -18,6 +18,7 @@ import 'core/web_share.dart';
 import 'ui/app_shell.dart';
 import 'ui/profiles_page.dart';
 import 'ui/theme.dart';
+import 'ui/welcome_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,16 +71,24 @@ class SonoraApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<Settings>();
     return MaterialApp(
       title: 'Sonora',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: context.watch<Settings>().themeMode,
-      home: Selector<Library, bool>(
-        selector: (_, l) => l.needsPick,
-        builder: (_, pick, _) => pick ? const ProfilesPage() : const AppShell(),
+      theme: buildTheme(Brightness.light, seed: Color(settings.accent)),
+      darkTheme: buildTheme(
+        Brightness.dark,
+        seed: Color(settings.accent),
+        pureBlack: settings.pureBlack,
       ),
+      themeMode: settings.themeMode,
+      home: !settings.onboarded
+          ? const WelcomePage()
+          : Selector<Library, bool>(
+              selector: (_, l) => l.needsPick,
+              builder: (_, pick, _) =>
+                  pick ? const ProfilesPage() : const AppShell(),
+            ),
     );
   }
 }

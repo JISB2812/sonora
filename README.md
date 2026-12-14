@@ -12,6 +12,12 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
 
+## Funciones de la v1.3
+- Bienvenida (perfil, color, géneros) e **Inicio estilo Spotify**: volver a escuchar, moods, "Porque escuchaste…", tus artistas, "Para ti".
+- Biblioteca con pestañas (favoritos, historial, descargas, estadísticas).
+- Ajustes por categorías; color de acento, negro puro (AMOLED), color dinámico de la carátula.
+- **Volumen extra sin distorsión**: preamplificador hasta +12 dB con limitador; modo noche (compresor).
+
 ## Funciones de la v1.2
 - Calidad de audio (alta / normal / ahorro) para streaming y descargas.
 - **Descargas** para escuchar sin conexión.

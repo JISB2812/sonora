@@ -8,7 +8,9 @@ import '../core/player_controller.dart';
 import 'widgets.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.initialQuery, this.showBar = true});
+  final String? initialQuery;
+  final bool showBar;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -25,6 +27,11 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void initState() {
     super.initState();
+    final q = widget.initialQuery;
+    if (q != null) {
+      _ctrl.text = q;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _search(q));
+    }
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) {
         _more();
@@ -76,26 +83,27 @@ class _SearchPageState extends State<SearchPage> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: SearchBar(
-            controller: _ctrl,
-            hintText: 'Canciones, artistas, álbumes…',
-            leading: const Icon(Icons.search),
-            trailing: [
-              if (_ctrl.text.isNotEmpty)
-                IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () => setState(() {
-                    _ctrl.clear();
-                    _results = [];
-                  }),
-                ),
-            ],
-            onChanged: (_) => setState(() {}),
-            onSubmitted: _search,
+        if (widget.showBar)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: SearchBar(
+              controller: _ctrl,
+              hintText: 'Canciones, artistas, álbumes…',
+              leading: const Icon(Icons.search),
+              trailing: [
+                if (_ctrl.text.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() {
+                      _ctrl.clear();
+                      _results = [];
+                    }),
+                  ),
+              ],
+              onChanged: (_) => setState(() {}),
+              onSubmitted: _search,
+            ),
           ),
-        ),
         if (showRecent && history.isNotEmpty)
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 8, 20, 4),

@@ -68,6 +68,25 @@ class MusicSource {
     return _lastPage!.where(_isMusicLike).map(_toTrack).toList();
   }
 
+  final Map<String, List<Track>> _shelfCache = {};
+
+  /// Búsqueda independiente (no altera la paginación del buscador), con caché.
+  Future<List<Track>> shelf(String query) async {
+    final hit = _shelfCache[query];
+    if (hit != null) return hit;
+    final List<Track> r;
+    if (kIsWeb) {
+      r = await _getTracks('search', {'q': query, 'page': '0'});
+    } else {
+      r = (await _yt.search.search(query))
+          .where(_isMusicLike)
+          .map(_toTrack)
+          .toList();
+    }
+    _shelfCache[query] = r;
+    return r;
+  }
+
   Future<List<Track>> nextPage() async {
     if (kIsWeb) {
       if (_webQuery == null) return [];
@@ -80,6 +99,11 @@ class MusicSource {
   }
 
   /// Canciones relacionadas, para la "radio" automática al final de la cola.
+  final Map<String, List<Track>> _relatedCache = {};
+
+  Future<List<Track>> relatedCached(Track t) async =>
+      _relatedCache[t.id] ??= await related(t);
+
   Future<List<Track>> related(Track t) async {
     if (kIsWeb) {
       return _getTracks('related/${t.id}', {

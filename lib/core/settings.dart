@@ -23,6 +23,41 @@ const eqPresets = <String, List<double>>{
 };
 const eqBands = [60, 230, 910, 3600, 14000];
 
+const accentChoices = [
+  0xFFFF5A5F,
+  0xFF1DB954,
+  0xFF3D8BFF,
+  0xFFB388FF,
+  0xFFFFB300,
+  0xFFFF6E40,
+  0xFF00BFA5,
+  0xFFF06292,
+  0xFFE0E0E0,
+];
+
+const genreChoices = [
+  'Pop',
+  'Reggaetón',
+  'Rock',
+  'Pop latino',
+  'Baladas',
+  'Salsa',
+  'Cumbia',
+  'Hip hop',
+  'Electrónica',
+  'Indie',
+  'Clásicos 80s',
+  'Clásicos 90s',
+  'Jazz',
+  'Clásica',
+  'Lo-fi',
+  'K-pop',
+  'Metal',
+  'Bachata',
+  'Regional mexicano',
+  'Trap',
+];
+
 /// Preferencias del dispositivo (compartidas por todos los perfiles).
 class Settings extends ChangeNotifier {
   late SharedPreferences _p;
@@ -33,6 +68,13 @@ class Settings extends ChangeNotifier {
   String eqPreset = 'Plano';
   bool normalize = false;
   bool showLyrics = true;
+  bool onboarded = false;
+  int accent = 0xFFFF5A5F;
+  bool pureBlack = false;
+  bool dynamicColor = true;
+  double boostDb = 0;
+  bool nightMode = false;
+  List<String> genres = [];
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -43,7 +85,48 @@ class Settings extends ChangeNotifier {
     if (!eqPresets.containsKey(eqPreset)) eqPreset = 'Plano';
     normalize = _p.getBool('normalize') ?? false;
     showLyrics = _p.getBool('lyrics') ?? true;
+    onboarded = _p.getBool('onboarded') ?? false;
+    accent = _p.getInt('accent') ?? accent;
+    pureBlack = _p.getBool('pureBlack') ?? false;
+    dynamicColor = _p.getBool('dynamicColor') ?? true;
+    boostDb = _p.getDouble('boostDb') ?? 0;
+    nightMode = _p.getBool('nightMode') ?? false;
+    genres = _p.getStringList('genres') ?? [];
   }
+
+  void _set(void Function() f) {
+    f();
+    notifyListeners();
+  }
+
+  void finishOnboarding() => _set(() {
+    onboarded = true;
+    _p.setBool('onboarded', true);
+  });
+  void setAccent(int c) => _set(() {
+    accent = c;
+    _p.setInt('accent', c);
+  });
+  void setPureBlack(bool v) => _set(() {
+    pureBlack = v;
+    _p.setBool('pureBlack', v);
+  });
+  void setDynamicColor(bool v) => _set(() {
+    dynamicColor = v;
+    _p.setBool('dynamicColor', v);
+  });
+  void setBoost(double v) => _set(() {
+    boostDb = v;
+    _p.setDouble('boostDb', v);
+  });
+  void setNightMode(bool v) => _set(() {
+    nightMode = v;
+    _p.setBool('nightMode', v);
+  });
+  void setGenres(List<String> g) => _set(() {
+    genres = g;
+    _p.setStringList('genres', g);
+  });
 
   void setQuality(AudioQuality q) {
     quality = q;
@@ -93,6 +176,21 @@ class Settings extends ChangeNotifier {
       }
     }
     if (normalize) parts.add('lavfi=[dynaudnorm=f=250:g=15:p=0.9]');
+    // Modo noche: comprime la dinámica (voces claras, golpes suaves).
+    if (nightMode) {
+      parts.add(
+        'lavfi=[acompressor=threshold=-24dB:ratio=4:attack=20:release=250:makeup=8dB]',
+      );
+    }
+    // Preamplificador + limitador: más volumen sin recortes (clipping).
+    if (boostDb > 0)
+      parts.add('lavfi=[volume=${boostDb.toStringAsFixed(1)}dB]');
+    final eqBoost = gains.any((g) => g > 0);
+    if (boostDb > 0 || nightMode || eqBoost) {
+      parts.add(
+        'lavfi=[alimiter=limit=0.97:attack=5:release=50:level=disabled]',
+      );
+    }
     return parts.join(',');
   }
 }
