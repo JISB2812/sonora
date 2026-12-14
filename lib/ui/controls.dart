@@ -1,0 +1,130 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/library.dart';
+import '../core/models.dart';
+import '../core/player_controller.dart';
+
+class TransportControls extends StatelessWidget {
+  const TransportControls({super.key, this.big = false, this.autofocusPlay = false});
+  final bool big;
+  final bool autofocusPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<PlayerController>();
+    final s = big ? 40.0 : 26.0;
+    final busy = p.loading || p.buffering;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (big)
+        IconButton(
+          tooltip: 'Aleatorio',
+          isSelected: p.shuffle,
+          onPressed: p.toggleShuffle,
+          icon: const Icon(Icons.shuffle),
+        ),
+      IconButton(
+        tooltip: 'Anterior',
+        iconSize: s,
+        onPressed: p.current == null ? null : p.previous,
+        icon: const Icon(Icons.skip_previous_rounded),
+      ),
+      SizedBox(
+        width: s * 1.8,
+        height: s * 1.8,
+        child: busy && p.current != null
+            ? Padding(
+                padding: EdgeInsets.all(s * 0.4),
+                child: const CircularProgressIndicator(strokeWidth: 3),
+              )
+            : IconButton.filled(
+                autofocus: autofocusPlay,
+                tooltip: p.playing ? 'Pausa' : 'Reproducir',
+                iconSize: s,
+                onPressed: p.current == null ? null : p.togglePlay,
+                icon: Icon(p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+              ),
+      ),
+      IconButton(
+        tooltip: 'Siguiente',
+        iconSize: s,
+        onPressed: p.current == null ? null : p.next,
+        icon: const Icon(Icons.skip_next_rounded),
+      ),
+      if (big)
+        IconButton(
+          tooltip: 'Repetir',
+          isSelected: p.repeat != LoopMode.off,
+          onPressed: p.cycleRepeat,
+          icon: Icon(p.repeat == LoopMode.one ? Icons.repeat_one : Icons.repeat),
+        ),
+    ]);
+  }
+}
+
+class SeekBar extends StatefulWidget {
+  const SeekBar({super.key});
+
+  @override
+  State<SeekBar> createState() => _SeekBarState();
+}
+
+class _SeekBarState extends State<SeekBar> {
+  double? _drag;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<PlayerController>();
+    final total = p.duration.inMilliseconds.toDouble();
+    final pos = (_drag ?? p.position.inMilliseconds.toDouble()).clamp(0.0, total > 0 ? total : 1.0);
+    final style = Theme.of(context).textTheme.bodySmall;
+    return Row(children: [
+      SizedBox(width: 48, child: Text(fmtDuration(Duration(milliseconds: pos.toInt())), style: style, textAlign: TextAlign.right)),
+      Expanded(
+        child: Slider(
+          value: pos,
+          max: total > 0 ? total : 1,
+          onChanged: total > 0 ? (v) => setState(() => _drag = v) : null,
+          onChangeEnd: (v) {
+            p.seek(Duration(milliseconds: v.toInt()));
+            setState(() => _drag = null);
+          },
+        ),
+      ),
+      SizedBox(width: 48, child: Text(fmtDuration(p.duration), style: style)),
+    ]);
+  }
+}
+
+class FavoriteButton extends StatelessWidget {
+  const FavoriteButton(this.track, {super.key});
+  final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final fav = lib.isFavorite(track);
+    return IconButton(
+      tooltip: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
+      onPressed: () => lib.toggleFavorite(track),
+      icon: Icon(fav ? Icons.favorite : Icons.favorite_border,
+          color: fav ? Theme.of(context).colorScheme.primary : null),
+    );
+  }
+}
+
+class VolumeControl extends StatelessWidget {
+  const VolumeControl({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<PlayerController>();
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(p.volume == 0 ? Icons.volume_off : Icons.volume_up, size: 20),
+      SizedBox(
+        width: 120,
+        child: Slider(value: p.volume, max: 100, onChanged: p.setVolume),
+      ),
+    ]);
+  }
+}

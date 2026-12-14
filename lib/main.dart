@@ -1,0 +1,57 @@
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:provider/provider.dart';
+
+import 'core/audio_handler.dart';
+import 'core/library.dart';
+import 'core/music_source.dart';
+import 'core/player_controller.dart';
+import 'ui/app_shell.dart';
+import 'ui/theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+
+  final library = Library();
+  await library.load();
+  final source = MusicSource();
+  final player = PlayerController(source, library);
+
+  if (Platform.isAndroid) {
+    await AudioService.init(
+      builder: () => SonoraAudioHandler(player),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.jisb.sonora.playback',
+        androidNotificationChannelName: 'Reproducción',
+        androidNotificationOngoing: true,
+      ),
+    );
+  }
+
+  runApp(MultiProvider(
+    providers: [
+      Provider.value(value: source),
+      ChangeNotifierProvider.value(value: library),
+      ChangeNotifierProvider.value(value: player),
+    ],
+    child: const SonoraApp(),
+  ));
+}
+
+class SonoraApp extends StatelessWidget {
+  const SonoraApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Sonora',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: const AppShell(),
+    );
+  }
+}
