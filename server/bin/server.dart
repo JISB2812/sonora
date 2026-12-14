@@ -61,10 +61,14 @@ Future<Response> _related(Request req, String id) async {
   try {
     final video = await yt.videos.get(id);
     final rel = await yt.videos.getRelatedVideos(video);
-    return _json(rel?.where(_musicLike).take(15).map(_track).toList() ?? []);
-  } catch (_) {
-    return _json([]);
-  }
+    final list = rel?.where(_musicLike).take(15).map(_track).toList() ?? [];
+    if (list.isNotEmpty) return _json(list);
+  } catch (_) {}
+  // Alternativa si YouTube limita la página de vídeo: buscar por artista.
+  final artist = req.url.queryParameters['artist'];
+  if (artist == null || artist.isEmpty) return _json([]);
+  final res = await yt.search.search('$artist music');
+  return _json(res.where(_musicLike).where((v) => v.id.value != id).take(15).map(_track).toList());
 }
 
 /// Elige audio en contenedor mp4 (m4a/AAC): lo reproducen todos los navegadores, Safari incluido.
@@ -73,7 +77,7 @@ Future<(Uri, String)> _audio(String id) async {
   if (cached != null && DateTime.now().difference(cached.$3).inMinutes < 60) {
     return (cached.$1, cached.$2);
   }
-  final manifest = await yt.videos.streamsClient.getManifest(id, ytClients: _clients);
+  final manifest = await yt.videos.streamsClient.getManifest(id, ytClients: _clients, requireWatchPage: false);
   final audio = manifest.audioOnly.toList();
   if (audio.isEmpty) throw Exception('sin audio');
   final mp4 = audio.where((s) => s.container == StreamContainer.mp4).toList();

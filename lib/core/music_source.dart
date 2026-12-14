@@ -68,7 +68,10 @@ class MusicSource {
 
   /// Canciones relacionadas, para la "radio" automática al final de la cola.
   Future<List<Track>> related(Track t) async {
-    if (kIsWeb) return _getTracks('related/${t.id}').catchError((_) => <Track>[]);
+    if (kIsWeb) {
+      return _getTracks('related/${t.id}', {'artist': t.artist})
+          .catchError((_) => <Track>[]);
+    }
     try {
       final video = await _yt.videos.get(t.id);
       final rel = await _yt.videos.getRelatedVideos(video);
@@ -85,6 +88,7 @@ class MusicSource {
     final manifest = await _yt.videos.streamsClient.getManifest(
       id,
       ytClients: _clients,
+      requireWatchPage: false,
     );
     final audio = manifest.audioOnly;
     if (audio.isEmpty) throw Exception('Sin stream de audio para $id');
