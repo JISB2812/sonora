@@ -4,15 +4,32 @@ class Track {
   final String artist;
   final int durationSec;
 
+  /// Audio directo (radio en vivo o episodio de podcast). Null = YouTube.
+  final String? url;
+
+  /// Imagen propia (logo de radio o portada de podcast).
+  final String? art;
+
+  /// 'song', 'radio' o 'podcast'.
+  final String kind;
+
   const Track({
     required this.id,
     required this.title,
     required this.artist,
     this.durationSec = 0,
+    this.url,
+    this.art,
+    this.kind = 'song',
   });
 
-  String get thumb => 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
-  String get thumbHigh => 'https://i.ytimg.com/vi/$id/maxresdefault.jpg';
+  bool get isSong => kind == 'song';
+  bool get isRadio => kind == 'radio';
+  bool get isPodcast => kind == 'podcast';
+
+  String get thumb => art ?? 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+  String get thumbHigh =>
+      art ?? 'https://i.ytimg.com/vi/$id/maxresdefault.jpg';
 
   Duration get duration => Duration(seconds: durationSec);
 
@@ -21,6 +38,9 @@ class Track {
     'title': title,
     'artist': artist,
     'd': durationSec,
+    if (url != null) 'u': url,
+    if (art != null) 'a': art,
+    if (kind != 'song') 'k': kind,
   };
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
@@ -28,6 +48,9 @@ class Track {
     title: j['title'] as String,
     artist: j['artist'] as String,
     durationSec: (j['d'] as num?)?.toInt() ?? 0,
+    url: j['u'] as String?,
+    art: j['a'] as String?,
+    kind: (j['k'] as String?) ?? 'song',
   );
 
   @override

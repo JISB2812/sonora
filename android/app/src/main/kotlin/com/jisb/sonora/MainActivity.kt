@@ -22,6 +22,8 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     // ABI principal, para descargar el APK correcto al actualizar.
                     "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
+                    // Salida de audio actual, para el ecualizador automático.
+                    "outputType" -> result.success(outputType())
                     // Necesario en muchos dispositivos para recibir el descubrimiento UDP.
                     "multicastLock" -> {
                         if (multicastLock == null) {
@@ -72,6 +74,22 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun outputType(): String {
+        val ui = getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager
+        if (ui.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) return "tv"
+        val am = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val types = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+        val phones = listOf(
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+        )
+        if (types.any { it in phones }) return "headphones"
+        return "speaker"
     }
 
     override fun onDestroy() {

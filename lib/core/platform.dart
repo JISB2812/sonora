@@ -22,3 +22,13 @@ Future<void> acquireMulticastLock() async {
     await _ch.invokeMethod('multicastLock');
   } catch (_) {}
 }
+
+/// Salida de audio: headphones, speaker, tv o '' si no se sabe.
+Future<String> audioOutputType() async {
+  if (!isAndroid) return '';
+  try {
+    return (await _ch.invokeMethod<String>('outputType')) ?? '';
+  } catch (_) {
+    return '';
+  }
+}

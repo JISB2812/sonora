@@ -34,6 +34,7 @@ const eqPresets = <String, List<double>>{
   'Auriculares': [3, 2, 0, -1, 0, 1, 2, 1, 0, -2],
   'Parlante de celular': [-6, -4, 0, 2, 3, 3, 2, 1, 0, 0],
   'Personalizado': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  'Automático': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
 
 const accentChoices = [
@@ -108,6 +109,12 @@ class Settings extends ChangeNotifier {
   AppStyle style = AppStyle.clasico;
   String geminiKey = '';
   bool enhance = false;
+  bool autoEqAi = true;
+  /// Salida elegida: auto (detectar), headphones, speaker o tv.
+  String output = 'auto';
+  // Estado del ecualizador automático (no se guarda).
+  List<double> autoGains = List.filled(10, 0);
+  String autoLabel = '';
   List<double> customEq = List.filled(10, 0);
 
   Future<void> load() async {
@@ -115,7 +122,7 @@ class Settings extends ChangeNotifier {
     quality = AudioQuality.values[_p.getInt('quality') ?? 0];
     downloadQuality = AudioQuality.values[_p.getInt('dlQuality') ?? 0];
     themeMode = ThemeMode.values[_p.getInt('theme') ?? ThemeMode.dark.index];
-    eqPreset = _p.getString('eq') ?? 'Plano';
+    eqPreset = _p.getString('eq') ?? 'Automático';
     if (!eqPresets.containsKey(eqPreset)) eqPreset = 'Plano';
     normalize = _p.getBool('normalize') ?? false;
     showLyrics = _p.getBool('lyrics') ?? true;
@@ -128,6 +135,8 @@ class Settings extends ChangeNotifier {
     genres = _p.getStringList('genres') ?? [];
     geminiKey = _p.getString('geminiKey') ?? '';
     enhance = _p.getBool('enhance') ?? false;
+    autoEqAi = _p.getBool('autoEqAi') ?? true;
+    output = _p.getString('output') ?? 'auto';
     final ce = _p.getStringList('customEq');
     if (ce != null && ce.length == 10) customEq = ce.map(double.parse).toList();
     speed = _p.getDouble('speed') ?? 1.0;
@@ -138,11 +147,24 @@ class Settings extends ChangeNotifier {
     style = AppStyle.values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
   }
 
+  void setAutoEqAi(bool v) => _set(() {
+    autoEqAi = v;
+    _p.setBool('autoEqAi', v);
+  });
+  void setOutput(String v) => _set(() {
+    output = v;
+    _p.setString('output', v);
+  });
+  void setAutoGains(String label, List<double> g) => _set(() {
+    autoLabel = label;
+    autoGains = g;
+  });
   void setEnhance(bool v) => _set(() {
     enhance = v;
     _p.setBool('enhance', v);
   });
   void setCustomBand(int i, double g) => _set(() {
+    if (eqPreset != 'Personalizado') customEq = List.of(eqGains);
     customEq[i] = g;
     eqPreset = 'Personalizado';
     _p.setString('eq', eqPreset);
@@ -151,7 +173,11 @@ class Settings extends ChangeNotifier {
 
   /// Ganancias activas del ecualizador.
   List<double> get eqGains =>
-      eqPreset == 'Personalizado' ? customEq : eqPresets[eqPreset]!;
+      eqPreset == 'Personalizado'
+          ? customEq
+          : eqPreset == 'Automático'
+          ? autoGains
+          : eqPresets[eqPreset]!;
 
   void setGeminiKey(String v) => _set(() {
     geminiKey = v.trim();

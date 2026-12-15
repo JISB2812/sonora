@@ -270,32 +270,61 @@ class MusicSource {
     bool skipNative = false,
   }) async {
     if (kIsWeb) return AudioSource(_api.resolve('stream/$id'));
+    final key = '$id:${quality.name}';
+    final hit = _urlCache[key];
+    if (!skipNative && hit != null &&
+        DateTime.now().difference(hit.$2) < const Duration(minutes: 30)) {
+      return hit.$1;
+    }
+    _urlCache.remove(key);
+    final r = await _resolveAudio(id, quality: quality, skipNative: skipNative);
+    if (!skipNative) _urlCache[key] = (r, DateTime.now());
+    return r;
+  }
+
+  final Map<String, (AudioSource, DateTime)> _urlCache = {};
+
+  /// Resuelve por adelantado la URL de la próxima canción.
+  void prefetch(String id, AudioQuality quality) {
+    if (kIsWeb || _urlCache.containsKey('$id:${quality.name}')) return;
+    audioUrl(id, quality: quality).then((_) {}, onError: (_) {});
+  }
+
+  Future<AudioSource> _resolveAudio(
+    String id, {
+    required AudioQuality quality,
+    required bool skipNative,
+  }) async {
     final errors = <String>[];
     if (skipNative) {
     } else if (isAndroid) {
       try {
-        final r = await _ch.invokeMapMethod<String, String>('audioUrl', {
-          'id': id,
-          'quality': quality.name,
-        });
+        final r = await _ch
+            .invokeMapMethod<String, String>('audioUrl', {
+              'id': id,
+              'quality': quality.name,
+            })
+            .timeout(const Duration(seconds: 15));
         return AudioSource(Uri.parse(r!['url']!), {'User-Agent': r['ua']!});
       } catch (e) {
         errors.add('NewPipe: $e');
       }
     } else if (isWindows) {
       try {
-        return AudioSource(Uri.parse(await YtDlp.audioUrl(id, quality)));
+        return AudioSource(
+          Uri.parse(
+            await YtDlp.audioUrl(id, quality).timeout(const Duration(seconds: 25)),
+          ),
+        );
       } catch (e) {
         errors.add('$e');
       }
     }
     for (final client in _clients) {
       try {
-        final manifest = await _yt.videos.streamsClient.getManifest(
-          id,
-          ytClients: [client],
-          requireWatchPage: false,
-        );
+        final manifest = await _yt.videos.streamsClient
+            .getManifest(id, ytClients: [client], requireWatchPage: false)
+            .timeout(const Duration(seconds: 6));
         final audio = manifest.audioOnly;
         if (audio.isNotEmpty) {
           final sorted = audio.toList()

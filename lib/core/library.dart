@@ -307,4 +307,53 @@ class Library extends ChangeNotifier {
     }
     return out;
   }
+
+  // --- Podcasts y radios (por perfil) ---
+  int podcastPosition(String id) =>
+      _prefs.getInt('podpos:${current?.id}:$id') ?? 0;
+
+  void savePodcastPosition(String id, int sec, int total) {
+    // Si terminó (o casi), se marca como escuchado y vuelve al inicio.
+    final done = total > 0 && sec > total - 30;
+    _prefs.setInt('podpos:${current?.id}:$id', done ? 0 : sec);
+    if (done) {
+      final l = _prefs.getStringList('podplayed:${current?.id}') ?? [];
+      if (!l.contains(id)) _prefs.setStringList('podplayed:${current?.id}', [...l, id]);
+    }
+  }
+
+  bool podcastPlayed(String id) =>
+      (_prefs.getStringList('podplayed:${current?.id}') ?? const []).contains(id);
+
+  /// Suscripciones: JSON {title, author, feed, art}.
+  List<Map<String, dynamic>> get podcastSubs => [
+    for (final e
+        in (jsonDecode(_prefs.getString('podsubs:${current?.id}') ?? '[]') as List))
+      e as Map<String, dynamic>,
+  ];
+
+  bool isSubscribed(String feed) => podcastSubs.any((e) => e['feed'] == feed);
+
+  void toggleSubscription(Map<String, dynamic> pod) {
+    final l = podcastSubs;
+    final i = l.indexWhere((e) => e['feed'] == pod['feed']);
+    i >= 0 ? l.removeAt(i) : l.insert(0, pod);
+    _prefs.setString('podsubs:${current?.id}', jsonEncode(l));
+    notifyListeners();
+  }
+
+  /// Radios favoritas (Track serializados).
+  List<Track> get favoriteRadios => _read('radios:${current?.id}');
+
+  bool isFavoriteRadio(Track t) => favoriteRadios.contains(t);
+
+  void toggleFavoriteRadio(Track t) {
+    final l = favoriteRadios;
+    l.contains(t) ? l.remove(t) : l.insert(0, t);
+    _prefs.setString(
+      'radios:${current?.id}',
+      jsonEncode(l.map((e) => e.toJson()).toList()),
+    );
+    notifyListeners();
+  }
 }

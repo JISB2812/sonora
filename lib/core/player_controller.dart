@@ -9,6 +9,8 @@ import 'downloads.dart';
 import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
+import 'auto_eq.dart';
+import 'platform.dart';
 import 'settings.dart';
 
 enum LoopMode { off, all, one }
@@ -32,6 +34,12 @@ class PlayerController extends ChangeNotifier {
       _player.stream.position.listen((v) {
         if (isRemote) return;
         position = v;
+        // Guardar por dónde va el episodio de podcast (cada ~10 s).
+        final c = current;
+        if (c != null && c.isPodcast && (v.inSeconds - _lastPodSave).abs() >= 10) {
+          _lastPodSave = v.inSeconds;
+          library.savePodcastPosition(c.id, v.inSeconds, duration.inSeconds);
+        }
         notifyListeners();
       }),
       _player.stream.duration.listen((v) {
@@ -56,22 +64,8 @@ class PlayerController extends ChangeNotifier {
           _recoverFromFilterError();
           return;
         }
-        // Fallo al abrir el stream (URL rechazada, caducada, etc.):
-        // un reintento con otro extractor y, si falla, pasar a la siguiente.
-        if (index >= 0 && !_retried.contains(index)) {
-          _retried.add(index);
-          _playAt(index, startAt: position, altSource: true);
-          return;
-        }
-        error = _shortError(e);
-        loading = false;
-        notifyListeners();
-        if (index >= 0 && index < queue.length - 1) {
-          final failed = index;
-          Future.delayed(const Duration(seconds: 2), () {
-            if (index == failed && !playing) next();
-          });
-        }
+        // Fallo al abrir el stream (URL rechazada, caducada, etc.).
+        if (index >= 0) _onLoadFailure(index, e);
       }),
     ]);
   }
@@ -279,9 +273,11 @@ class PlayerController extends ChangeNotifier {
     Duration startAt = Duration.zero,
     bool autoplay = true,
     bool altSource = false,
+    bool retry = false,
   }) async {
     if (i < 0 || i >= queue.length) return;
-    if (!altSource) _retried.remove(i);
+    if (!retry) _attempts.remove(i);
+    _watchdog?.cancel();
     index = i;
     error = null;
     loading = true;
@@ -290,10 +286,23 @@ class PlayerController extends ChangeNotifier {
     final token = ++_loadToken;
     notifyListeners();
     try {
-      final local = downloads.localPath(queue[i].id);
+      final t = queue[i];
+      final local = downloads.localPath(t.id);
       final Media media;
       if (local != null) {
         media = Media(Uri.file(local).toString());
+      } else if (t.url != null) {
+        // Radio en vivo o podcast: URL directa.
+        final p = _player.platform;
+        if (p is NativePlayer) {
+          try {
+            await (p as dynamic).setProperty('user-agent', 'Sonora/1.0');
+          } catch (_) {}
+        }
+        media = Media(t.url!);
+        if (t.isPodcast && startAt == Duration.zero) {
+          startAt = Duration(seconds: library.podcastPosition(t.id));
+        }
       } else {
         final src = await source.audioUrl(
           queue[i].id,
@@ -310,8 +319,17 @@ class PlayerController extends ChangeNotifier {
         media = Media(src.url.toString(), httpHeaders: src.headers);
       }
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
+      await _autoEq(queue[i]);
       await _applyFilters();
       await _player.open(media, play: autoplay);
+      // Vigilante: si en 15 s no empezó a sonar, se considera fallo.
+      if (autoplay && !t.isRadio) {
+        _watchdog = Timer(const Duration(seconds: 15), () {
+          if (index == i && token == _loadToken && position == Duration.zero && !playing) {
+            _onLoadFailure(i, 'tiempo de espera agotado');
+          }
+        });
+      }
       if (startAt > Duration.zero) {
         await _player.stream.duration
             .firstWhere((d) => d > Duration.zero)
@@ -321,9 +339,19 @@ class PlayerController extends ChangeNotifier {
             );
         await _player.seek(startAt);
       }
-      library.addToHistory(queue[i]);
+      if (t.isSong) library.addToHistory(t);
+      // Precarga la URL de la siguiente para que el cambio sea inmediato.
+      if (i + 1 < queue.length) {
+        final nx = queue[i + 1];
+        if (nx.isSong && downloads.localPath(nx.id) == null) {
+          source.prefetch(nx.id, settings.quality);
+        }
+      }
     } catch (e) {
-      if (token == _loadToken) error = _shortError(e);
+      if (token == _loadToken) {
+        // Sin URL válida: probar siguiente estrategia sin esperar.
+        Future.microtask(() => _onLoadFailure(i, e));
+      }
     } finally {
       if (token == _loadToken) {
         loading = false;
@@ -403,7 +431,7 @@ class PlayerController extends ChangeNotifier {
       await _playAt(index + 1);
     } else if (repeat == LoopMode.all && queue.isNotEmpty) {
       await _playAt(0);
-    } else if (autoRadio && current != null) {
+    } else if (autoRadio && current != null && current!.isSong) {
       final more = await source.related(current!);
       final fresh = more.where((t) => !queue.contains(t)).toList();
       if (fresh.isNotEmpty) {
@@ -477,14 +505,79 @@ class PlayerController extends ChangeNotifier {
       _volumeMaxSet = true;
       try {
         await (p as dynamic).setProperty('volume-max', '200');
+        await (p as dynamic).setProperty('network-timeout', '12');
       } catch (_) {}
     }
     final gain = _fxFailed ? 100.0 : settings.mpvVolume;
     await _player.setVolume((volume * gain / 100).clamp(0, 200).toDouble());
   }
 
+  /// Ecualizador automático: reglas al instante y, si hay clave, la IA afina.
+  Future<void> _autoEq(Track t) async {
+    if (settings.eqPreset != 'Automático' || settings.pureMode) return;
+    var out = settings.output;
+    if (out == 'auto') out = await audioOutputType();
+    final (label, gains) = t.isPodcast
+        ? AutoEq.preset('Podcast', out)
+        : AutoEq.byRules(t, settings, out);
+    settings.setAutoGains('$label · ${AutoEq.outputLabel(out)}', gains);
+    if (t.isSong && settings.autoEqAi && settings.geminiKey.isNotEmpty) {
+      AutoEq.byAi(t, settings.geminiKey, out).then((r) {
+        if (r != null && current == t && settings.eqPreset == 'Automático') {
+          settings.setAutoGains('${r.$1} · ${AutoEq.outputLabel(out)}', r.$2);
+        }
+      });
+    }
+  }
+
+  /// Recalcula el EQ automático para la canción actual.
+  Future<void> refreshAutoEq() async {
+    final t = current;
+    if (t != null) await _autoEq(t);
+  }
+
+  int _lastPodSave = 0;
   bool _volumeMaxSet = false;
-  final Set<int> _retried = {};
+  final Map<int, int> _attempts = {};
+  Timer? _watchdog;
+
+  /// Escalera de recuperación: 1) otro extractor, 2) otra versión de la
+  /// misma canción, 3) aviso corto y pasar a la siguiente.
+  Future<void> _onLoadFailure(int i, Object e) async {
+    if (i != index || i >= queue.length) return;
+    _watchdog?.cancel();
+    final n = (_attempts[i] ?? 0) + 1;
+    _attempts[i] = n;
+    final t = queue[i];
+    if (n == 1 && t.url == null) {
+      error = 'Probando otra fuente…';
+      notifyListeners();
+      return _playAt(i, startAt: position, altSource: true, retry: true);
+    }
+    if (n == 2 && t.isSong) {
+      error = 'Buscando otra versión…';
+      notifyListeners();
+      try {
+        final alts = await source
+            .shelf('${t.title} ${t.artist}')
+            .timeout(const Duration(seconds: 10));
+        final alt = alts.where((x) => x.id != t.id && !queue.contains(x)).firstOrNull;
+        if (alt != null && i == index) {
+          queue[i] = alt;
+          await _playAt(i, retry: true);
+          return;
+        }
+      } catch (_) {}
+    }
+    error = _shortError(e);
+    loading = false;
+    notifyListeners();
+    if (i < queue.length - 1) {
+      Future.delayed(const Duration(seconds: 2), () {
+        if (index == i && !playing) next();
+      });
+    }
+  }
 
   /// Mensaje breve y entendible (sin volcar URLs).
   static String _shortError(Object e) {

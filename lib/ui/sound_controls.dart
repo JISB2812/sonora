@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/player_controller.dart';
 import '../core/settings.dart';
 
 /// Abre los controles de sonido como hoja inferior (desde el reproductor).
@@ -11,16 +12,38 @@ void showSoundSheet(BuildContext context) => showModalBottomSheet<void>(
   showDragHandle: true,
   builder: (_) => DraggableScrollableSheet(
     expand: false,
-    initialChildSize: 0.75,
+    initialChildSize: 0.8,
     maxChildSize: 0.95,
     builder: (_, ctrl) => ListView(
       controller: ctrl,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: const [SoundControls(compact: true)],
     ),
   ),
 );
 
-/// Calidad, ecualizador y efectos. Se usa en Ajustes y en el reproductor.
+/// Presets visibles como tarjetas (icono + nombre).
+const _presetIcons = <String, IconData>{
+  'Plano': Icons.horizontal_rule,
+  'Hi-Fi claro': Icons.high_quality,
+  'Graves+': Icons.speaker,
+  'Graves extremos': Icons.surround_sound,
+  'Agudos+': Icons.graphic_eq,
+  'Voz': Icons.record_voice_over,
+  'Podcast': Icons.mic,
+  'Rock': Icons.electric_bolt,
+  'Pop': Icons.star,
+  'Reggaetón': Icons.local_fire_department,
+  'Electrónica': Icons.blur_on,
+  'Hip hop': Icons.headset_mic,
+  'Acústico': Icons.music_note,
+  'Jazz': Icons.nightlife,
+  'Clásica': Icons.piano,
+  'Auriculares': Icons.headphones,
+  'Parlante de celular': Icons.smartphone,
+};
+
+/// Panel de sonido: simple arriba (automático, presets) y avanzado plegado.
 class SoundControls extends StatelessWidget {
   const SoundControls({super.key, this.compact = false});
   final bool compact;
@@ -29,203 +52,375 @@ class SoundControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<Settings>();
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final auto = s.eqPreset == 'Automático';
+    final off = s.pureMode;
+
+    void pick(String p) {
+      s.setEq(p);
+      if (p == 'Automático') context.read<PlayerController>().refreshAutoEq();
+    }
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _H('Calidad de streaming'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<AudioQuality>(
-            segments: const [
-              ButtonSegment(value: AudioQuality.high, label: Text('Alta')),
-              ButtonSegment(value: AudioQuality.normal, label: Text('Normal')),
-              ButtonSegment(value: AudioQuality.low, label: Text('Ahorro')),
-            ],
-            selected: {s.quality},
-            onSelectionChanged: (v) => s.setQuality(v.first),
-          ),
+        Text(
+          'Sonido',
+          style: text.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-          child: Text(
-            '${s.quality.label}. Se aplica desde la próxima canción.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
+        const SizedBox(height: 12),
         if (!kIsWeb) ...[
-          SwitchListTile(
-            secondary: const Icon(Icons.diamond_outlined),
-            title: const Text('Modo puro'),
-            subtitle: const Text('Audio original, sin ecualizador ni efectos'),
-            value: s.pureMode,
-            onChanged: s.setPureMode,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.auto_fix_high),
-            title: const Text('Realce de sonido'),
-            subtitle: const Text(
-              'Más cuerpo en graves y brillo en agudos, ideal a volumen bajo',
-            ),
-            value: s.enhance,
-            onChanged: s.pureMode ? null : s.setEnhance,
-          ),
-          const _H('Ecualizador'),
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+          // 1. Sonido inteligente (lo principal, en grande).
+          _Card(
+            gradient: auto && !off,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final k in eqPresets.keys)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text(k),
-                      selected: s.eqPreset == k,
-                      onSelected: s.pureMode ? null : (_) => s.setEq(k),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-            child: SizedBox(
-              height: 190,
-              child: Row(
-                children: [
-                  for (final (i, g) in s.eqGains.indexed)
+                Row(
+                  children: [
+                    const Icon(Icons.auto_awesome, size: 28),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${g > 0 ? '+' : ''}${g.toStringAsFixed(0)}',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                          Expanded(
-                            child: RotatedBox(
-                              quarterTurns: 3,
-                              child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  trackHeight: 6,
-                                  thumbShape: const RoundSliderThumbShape(
-                                    enabledThumbRadius: 7,
-                                  ),
-                                  overlayShape: SliderComponentShape.noOverlay,
-                                  activeTrackColor: scheme.primary,
-                                ),
-                                child: Slider(
-                                  value: g.clamp(-12, 12),
-                                  min: -12,
-                                  max: 12,
-                                  divisions: 24,
-                                  onChanged: s.pureMode
-                                      ? null
-                                      : (v) => s.setCustomBand(i, v),
-                                ),
-                              ),
+                            'Sonido inteligente',
+                            style: text.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
                           Text(
-                            eqBands[i] >= 1000
-                                ? '${eqBands[i] ~/ 1000}k'
-                                : '${eqBands[i]}',
-                            style: Theme.of(context).textTheme.labelSmall,
+                            auto && !off
+                                ? (s.autoLabel.isEmpty
+                                      ? 'Se ajusta con la próxima canción'
+                                      : 'Ajustado para: ${s.autoLabel}')
+                                : 'Ajusta el ecualizador solo, según cada canción y dónde escuchas',
                           ),
                         ],
                       ),
                     ),
-                ],
+                    Switch(
+                      value: auto && !off,
+                      onChanged: off
+                          ? null
+                          : (v) => pick(v ? 'Automático' : 'Hi-Fi claro'),
+                    ),
+                  ],
+                ),
+                if (auto && !off)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text('Afinar con IA (Gemini)'),
+                    subtitle: Text(
+                      s.geminiKey.isEmpty
+                          ? 'Necesita tu clave en Ajustes › Asistente IA'
+                          : 'Analiza cada canción y propone su curva',
+                    ),
+                    value: s.autoEqAi && s.geminiKey.isNotEmpty,
+                    onChanged: s.geminiKey.isEmpty
+                        ? null
+                        : (v) {
+                            s.setAutoEqAi(v);
+                            context.read<PlayerController>().refreshAutoEq();
+                          },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          // 2. Dónde escuchas.
+          const _Label('¿Dónde escuchas?'),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: 'auto',
+                icon: Icon(Icons.sensors),
+                label: Text('Auto'),
               ),
+              ButtonSegment(
+                value: 'headphones',
+                icon: Icon(Icons.headphones),
+                label: Text('Audífonos'),
+              ),
+              ButtonSegment(
+                value: 'speaker',
+                icon: Icon(Icons.smartphone),
+                label: Text('Parlante'),
+              ),
+              ButtonSegment(
+                value: 'tv',
+                icon: Icon(Icons.tv),
+                label: Text('TV'),
+              ),
+            ],
+            selected: {s.output},
+            onSelectionChanged: (v) {
+              s.setOutput(v.first);
+              context.read<PlayerController>().refreshAutoEq();
+            },
+          ),
+          const SizedBox(height: 16),
+          // 3. Estilos (presets) como tarjetas.
+          _Label(auto ? 'O elige un estilo' : 'Estilo de sonido'),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: MediaQuery.sizeOf(context).width > 600 ? 6 : 3,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.25,
+            children: [
+              for (final e in _presetIcons.entries)
+                _PresetTile(
+                  icon: e.value,
+                  label: e.key,
+                  selected: s.eqPreset == e.key && !off,
+                  onTap: off ? null : () => pick(e.key),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // 4. Efectos rápidos.
+          _Card(
+            child: Column(
+              children: [
+                _Toggle(
+                  icon: Icons.auto_fix_high,
+                  title: 'Realce',
+                  subtitle: 'Más cuerpo y brillo a volumen bajo',
+                  value: s.enhance,
+                  onChanged: off ? null : s.setEnhance,
+                ),
+                _Toggle(
+                  icon: Icons.nightlight_outlined,
+                  title: 'Modo noche',
+                  subtitle: 'Voces al frente, sin golpes fuertes',
+                  value: s.nightMode,
+                  onChanged: off ? null : s.setNightMode,
+                ),
+                _Toggle(
+                  icon: Icons.diamond_outlined,
+                  title: 'Modo puro',
+                  subtitle: 'Audio original, sin ningún ajuste',
+                  value: s.pureMode,
+                  onChanged: s.setPureMode,
+                ),
+              ],
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: Text(
-              'Mueve cualquier banda para crear tu ecualización personalizada.',
-            ),
-          ),
-          const _H('Volumen extra'),
-          ListTile(
-            leading: const Icon(Icons.volume_up),
-            title: Text('Preamplificador: +${s.boostDb.toStringAsFixed(0)} dB'),
-            subtitle: const Text(
-              'Sube el volumen por encima del máximo (hasta +6 dB). Si notas distorsión, bájalo un punto.',
-            ),
-          ),
-          Slider(
-            value: s.boostDb,
-            max: 6,
-            divisions: 6,
-            label: '+${s.boostDb.toStringAsFixed(0)} dB',
-            onChanged: s.pureMode ? null : s.setBoost,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.nightlight_outlined),
-            title: const Text('Modo noche'),
-            subtitle: const Text(
-              'Menos graves retumbantes y agudos punzantes, voces al frente',
-            ),
-            value: s.nightMode,
-            onChanged: s.pureMode ? null : s.setNightMode,
-          ),
-          const _H('Velocidad y tono'),
-          ListTile(
-            leading: const Icon(Icons.speed),
-            title: Text('Velocidad: ${s.speed.toStringAsFixed(2)}x'),
-            subtitle: const Text('Mantiene el tono original'),
-            trailing: s.speed == 1
-                ? null
-                : TextButton(
-                    onPressed: () => s.setSpeed(1),
-                    child: const Text('Restablecer'),
+          const SizedBox(height: 8),
+          // 5. Volumen extra.
+          _Card(
+            child: Row(
+              children: [
+                const Icon(Icons.volume_up),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Volumen extra  +${s.boostDb.toStringAsFixed(0)} dB',
+                      ),
+                      Slider(
+                        value: s.boostDb,
+                        max: 6,
+                        divisions: 6,
+                        label: '+${s.boostDb.toStringAsFixed(0)} dB',
+                        onChanged: off ? null : s.setBoost,
+                      ),
+                    ],
                   ),
-          ),
-          Slider(
-            value: s.speed,
-            min: 0.5,
-            max: 2,
-            divisions: 30,
-            label: '${s.speed.toStringAsFixed(2)}x',
-            onChanged: s.pureMode
-                ? null
-                : (v) => s.setSpeed(double.parse(v.toStringAsFixed(2))),
-          ),
-          ListTile(
-            leading: const Icon(Icons.piano),
-            title: Text(
-              'Tono: ${s.pitch > 0 ? '+' : ''}${s.pitch.toStringAsFixed(0)} semitonos',
+                ),
+              ],
             ),
-            subtitle: const Text('Para karaoke o practicar un instrumento'),
-            trailing: s.pitch == 0
-                ? null
-                : TextButton(
-                    onPressed: () => s.setPitch(0),
-                    child: const Text('Restablecer'),
-                  ),
           ),
-          Slider(
-            value: s.pitch,
-            min: -6,
-            max: 6,
-            divisions: 12,
-            label: s.pitch.toStringAsFixed(0),
-            onChanged: s.pureMode ? null : s.setPitch,
+          const SizedBox(height: 8),
+        ],
+        // 6. Calidad.
+        _Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Calidad de streaming'),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<AudioQuality>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: AudioQuality.high,
+                      label: Text('Alta'),
+                    ),
+                    ButtonSegment(
+                      value: AudioQuality.normal,
+                      label: Text('Normal'),
+                    ),
+                    ButtonSegment(
+                      value: AudioQuality.low,
+                      label: Text('Ahorro'),
+                    ),
+                  ],
+                  selected: {s.quality},
+                  onSelectionChanged: (v) => s.setQuality(v.first),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(s.quality.label, style: text.bodySmall),
+            ],
+          ),
+        ),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 8),
+          // 7. Avanzado (plegado).
+          _Card(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              shape: const Border(),
+              leading: const Icon(Icons.tune),
+              title: const Text('Ajuste fino (10 bandas)'),
+              subtitle: Text(
+                auto
+                    ? 'Muestra la curva automática; si mueves una banda pasa a Personalizado'
+                    : s.eqPreset,
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                  child: SizedBox(
+                    height: 210,
+                    child: Row(
+                      children: [
+                        for (final (i, g) in s.eqGains.indexed)
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Text(
+                                  '${g > 0 ? '+' : ''}${g.toStringAsFixed(0)}',
+                                  style: text.labelSmall,
+                                ),
+                                Expanded(
+                                  child: RotatedBox(
+                                    quarterTurns: 3,
+                                    child: SliderTheme(
+                                      data: SliderTheme.of(context).copyWith(
+                                        trackHeight: 10,
+                                        thumbShape: const RoundSliderThumbShape(
+                                          enabledThumbRadius: 9,
+                                        ),
+                                        overlayShape:
+                                            SliderComponentShape.noOverlay,
+                                        activeTrackColor: scheme.primary,
+                                      ),
+                                      child: Slider(
+                                        value: g.clamp(-12, 12),
+                                        min: -12,
+                                        max: 12,
+                                        divisions: 24,
+                                        onChanged: off
+                                            ? null
+                                            : (v) => s.setCustomBand(i, v),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  eqBands[i] >= 1000
+                                      ? '${eqBands[i] ~/ 1000}k'
+                                      : '${eqBands[i]}',
+                                  style: text.labelSmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Graves', style: text.bodySmall),
+                      Text('Medios', style: text.bodySmall),
+                      Text('Agudos', style: text.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          _Card(
+            padding: EdgeInsets.zero,
+            child: ExpansionTile(
+              shape: const Border(),
+              leading: const Icon(Icons.speed),
+              title: const Text('Velocidad y tono'),
+              subtitle: Text(
+                '${s.speed.toStringAsFixed(2)}x · ${s.pitch > 0 ? '+' : ''}${s.pitch.toStringAsFixed(0)} semitonos',
+              ),
+              children: [
+                ListTile(
+                  title: Text('Velocidad ${s.speed.toStringAsFixed(2)}x'),
+                  trailing: s.speed == 1
+                      ? null
+                      : TextButton(
+                          onPressed: () => s.setSpeed(1),
+                          child: const Text('Normal'),
+                        ),
+                ),
+                Slider(
+                  value: s.speed,
+                  min: 0.5,
+                  max: 2,
+                  divisions: 30,
+                  label: '${s.speed.toStringAsFixed(2)}x',
+                  onChanged: off
+                      ? null
+                      : (v) => s.setSpeed(double.parse(v.toStringAsFixed(2))),
+                ),
+                ListTile(
+                  title: Text(
+                    'Tono ${s.pitch > 0 ? '+' : ''}${s.pitch.toStringAsFixed(0)} (karaoke, instrumentos)',
+                  ),
+                  trailing: s.pitch == 0
+                      ? null
+                      : TextButton(
+                          onPressed: () => s.setPitch(0),
+                          child: const Text('Normal'),
+                        ),
+                ),
+                Slider(
+                  value: s.pitch,
+                  min: -6,
+                  max: 6,
+                  divisions: 12,
+                  label: s.pitch.toStringAsFixed(0),
+                  onChanged: off ? null : s.setPitch,
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         ],
-        const SizedBox(height: 16),
       ],
     );
   }
 }
 
-class _H extends StatelessWidget {
-  const _H(this.text);
+class _Label extends StatelessWidget {
+  const _Label(this.text);
   final String text;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+    padding: const EdgeInsets.only(bottom: 8, left: 4),
     child: Text(
       text,
       style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -233,5 +428,113 @@ class _H extends StatelessWidget {
         fontWeight: FontWeight.bold,
       ),
     ),
+  );
+}
+
+class _Card extends StatelessWidget {
+  const _Card({
+    required this.child,
+    this.gradient = false,
+    this.padding = const EdgeInsets.all(14),
+  });
+  final Widget child;
+  final bool gradient;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
+      padding: padding,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        gradient: gradient
+            ? LinearGradient(
+                colors: [
+                  scheme.primary.withValues(alpha: 0.45),
+                  scheme.tertiary.withValues(alpha: 0.30),
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _PresetTile extends StatelessWidget {
+  const _PresetTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: selected ? scheme.onPrimaryContainer : scheme.primary,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  color: selected ? scheme.onPrimaryContainer : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Toggle extends StatelessWidget {
+  const _Toggle({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    secondary: Icon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle),
+    value: value,
+    onChanged: onChanged,
   );
 }
