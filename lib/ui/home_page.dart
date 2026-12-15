@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/image_cache.dart';
+
 import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/models.dart';
@@ -12,7 +14,9 @@ import 'app_shell.dart' show shellTab;
 import 'assistant_page.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'playlists_page.dart' show PlaylistDetailPage, addToPlaylistSheet;
+import 'profiles_page.dart' show unlockProfile;
 import 'search_page.dart';
+import 'artist_page.dart';
 import 'widgets.dart';
 
 const moods = [
@@ -208,7 +212,10 @@ class _HomePageState extends State<HomePage> {
 
   List<Widget> _section(String id, Library lib, Settings s, double size) {
     final last = lib.history.isNotEmpty ? lib.history.first : null;
-    final artists = lib.topArtists.take(8).toList();
+    final artists = [
+      ...lib.followed,
+      ...lib.topArtists.where((a) => !lib.followed.contains(a)),
+    ].take(10).toList();
     Widget box(Widget w) => SliverToBoxAdapter(child: w);
     switch (id) {
       case 'continue':
@@ -392,18 +399,18 @@ class _HomePageState extends State<HomePage> {
                   final a = artists[i];
                   final t = lib.history.firstWhere(
                     (t) => t.artist == a,
-                    orElse: () => lib.history.first,
+                    orElse: () => Track(id: '', title: a, artist: a),
                   );
                   return InkWell(
                     borderRadius: BorderRadius.circular(d),
-                    onTap: () => openSearch(context, a, title: a),
+                    onTap: () => openArtist(context, a),
                     child: SizedBox(
                       width: d,
                       child: Column(
                         children: [
                           ClipOval(
-                            child: Image.network(
-                              t.thumb,
+                            child: Image(
+                              image: CachedNetImage.of(t.thumb),
                               width: d,
                               height: d,
                               fit: BoxFit.cover,
@@ -556,7 +563,7 @@ void showTrackActions(BuildContext context, Track t) {
             title: Text('Ir a ${t.artist}'),
             onTap: () {
               Navigator.pop(ctx);
-              openSearch(context, t.artist, title: t.artist);
+              openArtist(context, t.artist);
             },
           ),
         ],
@@ -733,10 +740,14 @@ void _profileSheet(BuildContext context) {
                 ),
               ),
               title: Text(p.name),
-              trailing: p == lib.current ? const Icon(Icons.check) : null,
-              onTap: () {
+              trailing: p == lib.current
+                  ? const Icon(Icons.check)
+                  : (p.hasPin ? const Icon(Icons.lock, size: 18) : null),
+              onTap: () async {
                 Navigator.pop(ctx);
-                if (p != lib.current) lib.selectProfile(p);
+                if (p != lib.current && await unlockProfile(context, p)) {
+                  lib.selectProfile(p);
+                }
               },
             ),
           const Divider(height: 1),
@@ -1074,8 +1085,8 @@ class _QuickTile extends StatelessWidget {
                 width: 58,
                 height: 58,
                 child: item.art != null
-                    ? Image.network(
-                        item.art!.thumb,
+                    ? Image(
+                        image: CachedNetImage.of(item.art!.thumb),
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const Icon(Icons.music_note),
                       )
@@ -1206,8 +1217,8 @@ class _MixCard extends StatelessWidget {
                       height: size,
                       color: color,
                       child: covers.length < 4
-                          ? Image.network(
-                              covers.first.thumb,
+                          ? Image(
+                              image: CachedNetImage.of(covers.first.thumb),
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => const SizedBox(),
                             )
@@ -1217,8 +1228,8 @@ class _MixCard extends StatelessWidget {
                               padding: EdgeInsets.zero,
                               children: [
                                 for (final c in covers)
-                                  Image.network(
-                                    c.thumb,
+                                  Image(
+                                    image: CachedNetImage.of(c.thumb),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => const SizedBox(),
                                   ),

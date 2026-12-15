@@ -82,7 +82,11 @@ class _DevicesSheet extends StatelessWidget {
                 ),
                 title: Text(d.name),
                 subtitle: Text(
-                  p.remoteName == d.name ? 'Conectado' : d.address.address,
+                  p.remoteName == d.name
+                      ? 'Conectado'
+                      : c.connectingTo == d.id
+                      ? 'Acepta el permiso en ${d.name}…'
+                      : d.address.address,
                 ),
                 selected: p.remoteName == d.name,
                 trailing: c.connectingTo == d.id

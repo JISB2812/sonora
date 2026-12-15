@@ -28,8 +28,7 @@ class Track {
   bool get isPodcast => kind == 'podcast';
 
   String get thumb => art ?? 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
-  String get thumbHigh =>
-      art ?? 'https://i.ytimg.com/vi/$id/maxresdefault.jpg';
+  String get thumbHigh => art ?? 'https://i.ytimg.com/vi/$id/maxresdefault.jpg';
 
   Duration get duration => Duration(seconds: durationSec);
 

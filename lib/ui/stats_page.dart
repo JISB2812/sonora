@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/library.dart';
-import 'home_page.dart' show openSearch;
+import 'artist_page.dart';
 
 class StatsPage extends StatelessWidget {
   const StatsPage({super.key});
@@ -37,7 +37,7 @@ class StatsPage extends StatelessWidget {
           const Text('Aún no hay datos: escucha algo de música.'),
         for (final (i, a) in top.indexed)
           InkWell(
-            onTap: () => openSearch(context, a, title: a),
+            onTap: () => openArtist(context, a),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(

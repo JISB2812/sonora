@@ -1,3 +1,12 @@
+import 'dart:convert';
+import 'dart:io' show exit;
+
+import 'package:file_picker/file_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/backup.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -400,6 +409,18 @@ class _DeviceSection extends StatelessWidget {
           },
         ),
         const _Header('Conexión entre dispositivos'),
+        if (c.trusted.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: const Text('Equipos con permiso'),
+            subtitle: Text(
+              '${c.trusted.length} pueden controlar este sin preguntar',
+            ),
+            trailing: TextButton(
+              onPressed: c.forgetTrusted,
+              child: const Text('Olvidar'),
+            ),
+          ),
         ListTile(
           leading: const Icon(Icons.settings_remote),
           title: const Text('Controlado desde'),
@@ -530,8 +551,101 @@ class _ProfilesSection extends StatelessWidget {
               if (ok == true) lib.clearProfileData();
             },
           ),
+        if (!kIsWeb) ...[
+          ListTile(
+            leading: const Icon(Icons.save_alt),
+            title: const Text('Guardar copia de seguridad'),
+            subtitle: const Text(
+              'Perfiles, favoritos, listas, historial y ajustes en un archivo',
+            ),
+            onTap: () => _exportBackup(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings_backup_restore),
+            title: const Text('Restaurar una copia'),
+            subtitle: const Text('Reemplaza lo de este equipo por la copia'),
+            onTap: () => _restoreBackup(context),
+          ),
+        ],
       ],
     );
+  }
+}
+
+Future<void> _exportBackup(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  try {
+    final text = Backup.export(await SharedPreferences.getInstance());
+    final d = DateTime.now();
+    final name =
+        'sonora-copia-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.json';
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Guardar copia de Sonora',
+      fileName: name,
+      bytes: Uint8List.fromList(utf8.encode(text)),
+      mimeType: 'application/json',
+    );
+    if (uri == null) return;
+    m.showSnackBar(const SnackBar(content: Text('Copia guardada')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo guardar la copia: $e')));
+  }
+}
+
+Future<void> _restoreBackup(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('¿Restaurar una copia?'),
+      content: const Text(
+        'Los perfiles, listas y ajustes de este equipo se reemplazan por los '
+        'de la copia. Después Sonora se cerrará para aplicarla.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Elegir archivo'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  try {
+    final files = await FilePicker.pickFiles(
+      dialogTitle: 'Elige la copia de Sonora',
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+    );
+    if (files.isEmpty) return;
+    final text = utf8.decode(await files.first.readAsBytes());
+    final n = await Backup.restore(await SharedPreferences.getInstance(), text);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.check_circle_outline),
+        title: const Text('Copia restaurada'),
+        content: Text(
+          'Se recuperaron $n datos. Abre Sonora de nuevo para verlos.',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => exit(0),
+            child: const Text('Cerrar Sonora'),
+          ),
+        ],
+      ),
+    );
+  } on FormatException catch (e) {
+    m.showSnackBar(SnackBar(content: Text(e.message)));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo restaurar: $e')));
   }
 }
 
@@ -612,6 +726,25 @@ class _AboutSection extends StatelessWidget {
             title: const Text('Atajos de teclado'),
             subtitle: const Text('Pulsa F1 o ? en cualquier pantalla'),
           ),
+        ListTile(
+          leading: const Icon(Icons.lightbulb_outline),
+          title: const Text('Enviar una idea o un problema'),
+          subtitle: const Text(
+            'Abre un formulario en GitHub con tu versión ya puesta',
+          ),
+          onTap: () => launchUrl(
+            Uri.https('github.com', '/$kRepo/issues/new', {
+              'title': '',
+              'body':
+                  '**¿Qué pasó o qué te gustaría?**\n\n\n---\nVersión: build $kBuild · ${isAndroid
+                      ? 'Android'
+                      : isWindows
+                      ? 'Windows'
+                      : 'Web'}',
+            }),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
         const _Header('Integraciones'),
         const _ListenBrainzTile(),
         const _Header('Privacidad'),

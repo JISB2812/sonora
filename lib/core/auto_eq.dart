@@ -12,16 +12,129 @@ import 'settings.dart';
 class AutoEq {
   /// Palabras clave → preset. Se revisan título y artista.
   static const _rules = <(List<String>, String)>[
-    (['reggaeton', 'reggaetón', 'perreo', 'dembow', 'bad bunny', 'karol g', 'feid', 'daddy yankee', 'j balvin', 'ozuna', 'anuel', 'rauw'], 'Reggaetón'),
-    (['trap', 'hip hop', 'hip-hop', 'rap ', 'freestyle', 'bzrp', 'duki', 'drake', 'eminem', 'kendrick'], 'Hip hop'),
-    (['remix', 'edm', 'house', 'techno', 'electro', 'dj ', 'avicii', 'david guetta', 'calvin harris', 'martin garrix', 'tiësto'], 'Electrónica'),
-    (['rock', 'metal', 'punk', 'soda stereo', 'queen', 'ac/dc', 'nirvana', 'guns n', 'metallica', 'foo fighters', 'maná', 'heroes del silencio'], 'Rock'),
-    (['acoustic', 'acústic', 'unplugged', 'en vivo', 'live', 'sesión', 'session', 'guitarra'], 'Acústico'),
+    (
+      [
+        'reggaeton',
+        'reggaetón',
+        'perreo',
+        'dembow',
+        'bad bunny',
+        'karol g',
+        'feid',
+        'daddy yankee',
+        'j balvin',
+        'ozuna',
+        'anuel',
+        'rauw',
+      ],
+      'Reggaetón',
+    ),
+    (
+      [
+        'trap',
+        'hip hop',
+        'hip-hop',
+        'rap ',
+        'freestyle',
+        'bzrp',
+        'duki',
+        'drake',
+        'eminem',
+        'kendrick',
+      ],
+      'Hip hop',
+    ),
+    (
+      [
+        'remix',
+        'edm',
+        'house',
+        'techno',
+        'electro',
+        'dj ',
+        'avicii',
+        'david guetta',
+        'calvin harris',
+        'martin garrix',
+        'tiësto',
+      ],
+      'Electrónica',
+    ),
+    (
+      [
+        'rock',
+        'metal',
+        'punk',
+        'soda stereo',
+        'queen',
+        'ac/dc',
+        'nirvana',
+        'guns n',
+        'metallica',
+        'foo fighters',
+        'maná',
+        'heroes del silencio',
+      ],
+      'Rock',
+    ),
+    (
+      [
+        'acoustic',
+        'acústic',
+        'unplugged',
+        'en vivo',
+        'live',
+        'sesión',
+        'session',
+        'guitarra',
+      ],
+      'Acústico',
+    ),
     (['jazz', 'swing', 'bossa', 'blues', 'saxo'], 'Jazz'),
-    (['piano', 'sinfon', 'orquesta', 'mozart', 'beethoven', 'bach', 'chopin', 'vivaldi', 'clásica', 'classical'], 'Clásica'),
+    (
+      [
+        'piano',
+        'sinfon',
+        'orquesta',
+        'mozart',
+        'beethoven',
+        'bach',
+        'chopin',
+        'vivaldi',
+        'clásica',
+        'classical',
+      ],
+      'Clásica',
+    ),
     (['podcast', 'entrevista', 'charla', 'audiolibro', 'episodio'], 'Podcast'),
-    (['balada', 'bolero', 'romántic', 'pablo alborán', 'alboran', 'luis miguel', 'camilo sesto', 'sin bandera', 'ricardo arjona', 'reik'], 'Voz'),
-    (['lofi', 'lo-fi', 'chill', 'relax', 'estudiar', 'sleep', 'dormir', 'ambient'], 'Hi-Fi claro'),
+    (
+      [
+        'balada',
+        'bolero',
+        'romántic',
+        'pablo alborán',
+        'alboran',
+        'luis miguel',
+        'camilo sesto',
+        'sin bandera',
+        'ricardo arjona',
+        'reik',
+      ],
+      'Voz',
+    ),
+    (
+      [
+        'lofi',
+        'lo-fi',
+        'chill',
+        'relax',
+        'estudiar',
+        'sleep',
+        'dormir',
+        'ambient',
+      ],
+      'Hi-Fi claro',
+    ),
     (['cumbia', 'salsa', 'bachata', 'merengue', 'vallenato'], 'Pop'),
   ];
 
@@ -69,7 +182,10 @@ class AutoEq {
         break;
       }
     }
-    preset ??= s.genres.map((g) => _genreToPreset[g]).whereType<String>().firstOrNull;
+    preset ??= s.genres
+        .map((g) => _genreToPreset[g])
+        .whereType<String>()
+        .firstOrNull;
     preset ??= 'Hi-Fi claro';
     return (preset, _withOutput(eqPresets[preset]!, output));
   }
@@ -143,7 +259,8 @@ class AutoEq {
               .timeout(const Duration(seconds: 15));
           if (res.statusCode != 200) continue;
           final body = jsonDecode(utf8.decode(res.bodyBytes));
-          final text = body['candidates']?[0]?['content']?['parts']?[0]?['text'];
+          final text =
+              body['candidates']?[0]?['content']?['parts']?[0]?['text'];
           if (text is! String) continue;
           data = jsonDecode(text) as Map<String, dynamic>;
           await prefs.setString(key, text);

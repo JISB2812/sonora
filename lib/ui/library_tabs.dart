@@ -6,42 +6,78 @@ import 'playlists_page.dart';
 import 'stats_page.dart';
 
 /// Biblioteca: favoritos, historial, descargas y estadísticas.
-class LibraryTabs extends StatelessWidget {
+class LibraryTabs extends StatefulWidget {
   const LibraryTabs({super.key});
+
+  /// Pide abrir una pestaña (3 = Descargas), esté o no visible la Biblioteca.
+  static final ValueNotifier<int> jump = ValueNotifier(0);
+
+  @override
+  State<LibraryTabs> createState() => _LibraryTabsState();
+}
+
+class _LibraryTabsState extends State<LibraryTabs>
+    with SingleTickerProviderStateMixin {
+  late final _tabs = TabController(
+    length: 5,
+    vsync: this,
+    initialIndex: LibraryTabs.jump.value,
+  );
+
+  void _onJump() {
+    final v = LibraryTabs.jump.value;
+    if (v <= 0) return;
+    _tabs.animateTo(v);
+    Future.microtask(() => LibraryTabs.jump.value = 0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs.index; // crea el controlador con la pestaña pedida
+    LibraryTabs.jump.value = 0;
+    LibraryTabs.jump.addListener(_onJump);
+  }
+
+  @override
+  void dispose() {
+    LibraryTabs.jump.removeListener(_onJump);
+    _tabs.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 5,
-      child: Column(
-        children: [
-          const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              Tab(icon: Icon(Icons.queue_music), text: 'Listas'),
-              Tab(icon: Icon(Icons.favorite_outline), text: 'Favoritos'),
-              Tab(icon: Icon(Icons.history), text: 'Historial'),
-              Tab(
-                icon: Icon(Icons.download_for_offline_outlined),
-                text: 'Descargas',
-              ),
-              Tab(icon: Icon(Icons.insights), text: 'Estadísticas'),
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: const [
+            Tab(icon: Icon(Icons.queue_music), text: 'Listas'),
+            Tab(icon: Icon(Icons.favorite_outline), text: 'Favoritos'),
+            Tab(icon: Icon(Icons.history), text: 'Historial'),
+            Tab(
+              icon: Icon(Icons.download_for_offline_outlined),
+              text: 'Descargas',
+            ),
+            Tab(icon: Icon(Icons.insights), text: 'Estadísticas'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabs,
+            children: const [
+              PlaylistsPage(),
+              FavoritesPage(),
+              HistoryPage(),
+              DownloadsPage(),
+              StatsPage(),
             ],
           ),
-          const Expanded(
-            child: TabBarView(
-              children: [
-                PlaylistsPage(),
-                FavoritesPage(),
-                HistoryPage(),
-                DownloadsPage(),
-                StatsPage(),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

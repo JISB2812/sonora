@@ -202,11 +202,47 @@ class SoundControls extends StatelessWidget {
                   onChanged: off ? null : s.setNightMode,
                 ),
                 _Toggle(
+                  icon: Icons.graphic_eq,
+                  title: 'Volumen uniforme',
+                  subtitle: 'Todas las canciones suenan igual de fuerte',
+                  value: s.normalize,
+                  onChanged: off ? null : s.setNormalize,
+                ),
+                _Toggle(
                   icon: Icons.diamond_outlined,
                   title: 'Modo puro',
                   subtitle: 'Audio original, sin ningún ajuste',
                   value: s.pureMode,
                   onChanged: s.setPureMode,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          // Fundido entre canciones.
+          _Card(
+            child: Row(
+              children: [
+                const Icon(Icons.swap_horiz),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.crossfadeSec == 0
+                            ? 'Fundido entre canciones: apagado'
+                            : 'Fundido entre canciones: ${s.crossfadeSec.toStringAsFixed(0)} s',
+                      ),
+                      Slider(
+                        value: s.crossfadeSec,
+                        max: 12,
+                        divisions: 12,
+                        label: '${s.crossfadeSec.toStringAsFixed(0)} s',
+                        onChanged: s.setCrossfade,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

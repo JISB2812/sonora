@@ -35,8 +35,7 @@ class SpotifyImport {
         .get(
           Uri.parse('https://open.spotify.com/embed/${m[1]}/${m[2]}'),
           headers: {
-            'User-Agent':
-                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
             'Accept-Language': 'es',
           },
         )
@@ -96,13 +95,18 @@ class SpotifyImport {
         .toList();
     if (lines.isEmpty) return [];
     final header = _csv(lines.first).map((h) => h.toLowerCase()).toList();
-    final ti = header.indexWhere((h) => h.contains('track name') || h == 'title' || h == 'nombre');
+    final ti = header.indexWhere(
+      (h) => h.contains('track name') || h == 'title' || h == 'nombre',
+    );
     final ai = header.indexWhere((h) => h.contains('artist'));
     if (ti >= 0) {
       return [
         for (final l in lines.skip(1))
           if (_csv(l) case final c when c.length > ti)
-            SongRef(c[ti], ai >= 0 && c.length > ai ? c[ai].replaceAll(';', ', ') : ''),
+            SongRef(
+              c[ti],
+              ai >= 0 && c.length > ai ? c[ai].replaceAll(';', ', ') : '',
+            ),
       ];
     }
     return [

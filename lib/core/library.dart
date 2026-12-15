@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,16 +33,32 @@ class Playlist {
 }
 
 class Profile {
-  Profile(this.id, this.name, this.color);
+  Profile(this.id, this.name, this.color, [this.pinHash]);
   final String id;
   String name;
   int color;
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'color': color};
+  /// Huella del PIN (SHA-256 con el id como sal). Null = sin PIN.
+  String? pinHash;
+
+  bool get hasPin => pinHash != null;
+
+  static String hashPin(String id, String pin) =>
+      sha256.convert(utf8.encode('sonora:$id:$pin')).toString();
+
+  bool checkPin(String pin) => pinHash == null || hashPin(id, pin) == pinHash;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color,
+    if (pinHash != null) 'pin': pinHash,
+  };
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
     j['id'] as String,
     j['name'] as String,
     (j['color'] as num).toInt(),
+    j['pin'] as String?,
   );
 }
 
@@ -120,6 +137,23 @@ class Library extends ChangeNotifier {
           Playlist.fromJson(e as Map<String, dynamic>),
       ]);
     _loadPlays(p);
+    followed
+      ..clear()
+      ..addAll(_prefs.getStringList('follow:${p.id}') ?? const []);
+  }
+
+  /// Artistas que el perfil sigue (aparecen primero en "Tus artistas").
+  final List<String> followed = [];
+
+  bool isFollowing(String artist) => followed.contains(artist);
+
+  void toggleFollow(String artist) {
+    final p = current;
+    if (p == null) return;
+    Haptics.tap();
+    isFollowing(artist) ? followed.remove(artist) : followed.insert(0, artist);
+    _prefs.setStringList('follow:${p.id}', followed);
+    notifyListeners();
   }
 
   void selectProfile(Profile p) {
@@ -130,6 +164,7 @@ class Library extends ChangeNotifier {
   /// Vuelve a la pantalla de selección.
   void signOut() {
     current = null;
+    followed.clear();
     favorites.clear();
     history.clear();
     playlists.clear();
@@ -151,6 +186,13 @@ class Library extends ChangeNotifier {
   void renameProfile(Profile p, String name) {
     if (name.trim().isEmpty) return;
     p.name = name.trim();
+    _saveProfiles();
+    notifyListeners();
+  }
+
+  /// Pone ([pin] de 4 dígitos) o quita (null) el PIN de un perfil.
+  void setProfilePin(Profile p, String? pin) {
+    p.pinHash = pin == null ? null : Profile.hashPin(p.id, pin);
     _saveProfiles();
     notifyListeners();
   }
@@ -312,7 +354,10 @@ class Library extends ChangeNotifier {
   void addSearch(String q) {
     q = q.trim();
     if (q.isEmpty || current == null) return;
-    final l = [q, ...recentSearches.where((e) => e.toLowerCase() != q.toLowerCase())];
+    final l = [
+      q,
+      ...recentSearches.where((e) => e.toLowerCase() != q.toLowerCase()),
+    ];
     _prefs.setStringList('searches:${current!.id}', l.take(12).toList());
     notifyListeners();
   }
@@ -349,7 +394,8 @@ class Library extends ChangeNotifier {
     try {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       final q = [
-        for (final t in j['q'] as List) Track.fromJson(t as Map<String, dynamic>),
+        for (final t in j['q'] as List)
+          Track.fromJson(t as Map<String, dynamic>),
       ];
       final i = (j['i'] as num).toInt();
       if (q.isEmpty || i < 0 || i >= q.length) return null;

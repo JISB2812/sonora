@@ -165,14 +165,18 @@ class PodcastService {
         .timeout(const Duration(seconds: 20));
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final xml = utf8.decode(res.bodyBytes, allowMalformed: true);
-    final items = RegExp(r'<item[\s>](.*?)</item>', dotAll: true).allMatches(xml);
+    final items = RegExp(
+      r'<item[\s>](.*?)</item>',
+      dotAll: true,
+    ).allMatches(xml);
     final out = <Episode>[];
     for (final m in items.take(200)) {
       final it = m[1]!;
       final url = RegExp(r'<enclosure[^>]*\surl="([^"]+)"').firstMatch(it)?[1];
       if (url == null) continue;
       final title = _text(_tag(it, 'title')) ?? 'Episodio';
-      final img = RegExp(r'<itunes:image[^>]*href="([^"]+)"').firstMatch(it)?[1];
+      final img = RegExp(r'<itunes:image[^>]*href="([^"]+)"')
+          .firstMatch(it)?[1];
       out.add(
         Episode(
           Track(
@@ -192,10 +196,8 @@ class PodcastService {
     return out;
   }
 
-  static String? _tag(String s, String tag) => RegExp(
-    '<$tag(?:\\s[^>]*)?>(.*?)</$tag>',
-    dotAll: true,
-  ).firstMatch(s)?[1];
+  static String? _tag(String s, String tag) =>
+      RegExp('<$tag(?:\\s[^>]*)?>(.*?)</$tag>', dotAll: true).firstMatch(s)?[1];
 
   static String? _text(String? s) {
     if (s == null) return null;

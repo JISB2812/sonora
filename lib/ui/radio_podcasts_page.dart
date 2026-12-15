@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/image_cache.dart';
+
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
@@ -134,7 +136,9 @@ class _RadioTabState extends State<_RadioTab> {
               return SliverToBoxAdapter(
                 child: EmptyState(
                   Icons.radio,
-                  snap.hasError ? 'No se pudo cargar. Revisa tu conexión.' : 'Sin emisoras',
+                  snap.hasError
+                      ? 'No se pudo cargar. Revisa tu conexión.'
+                      : 'Sin emisoras',
                 ),
               );
             }
@@ -190,7 +194,11 @@ class _PodcastTabState extends State<_PodcastTab> {
 
   @override
   Widget build(BuildContext context) {
-    final subs = context.watch<Library>().podcastSubs.map(Podcast.fromJson).toList();
+    final subs = context
+        .watch<Library>()
+        .podcastSubs
+        .map(Podcast.fromJson)
+        .toList();
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -227,7 +235,11 @@ class _PodcastTabState extends State<_PodcastTab> {
                       children: [
                         _Logo(subs[i].art, Icons.podcasts, size: 120),
                         const SizedBox(height: 4),
-                        Text(subs[i].title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        Text(
+                          subs[i].title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ],
                     ),
                   ),
@@ -255,7 +267,9 @@ class _PodcastTabState extends State<_PodcastTab> {
               return SliverToBoxAdapter(
                 child: EmptyState(
                   Icons.podcasts,
-                  snap.hasError ? 'No se pudo cargar. Revisa tu conexión.' : 'Sin resultados',
+                  snap.hasError
+                      ? 'No se pudo cargar. Revisa tu conexión.'
+                      : 'Sin resultados',
                 ),
               );
             }
@@ -263,8 +277,16 @@ class _PodcastTabState extends State<_PodcastTab> {
               itemCount: list.length,
               itemBuilder: (_, i) => ListTile(
                 leading: _Logo(list[i].art, Icons.podcasts),
-                title: Text(list[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(list[i].author, maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text(
+                  list[i].title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  list[i].author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 onTap: () => _openPodcast(context, list[i]),
               ),
             );
@@ -276,9 +298,9 @@ class _PodcastTabState extends State<_PodcastTab> {
   }
 }
 
-void _openPodcast(BuildContext context, Podcast p) => Navigator.of(
-  context,
-).push(MaterialPageRoute(builder: (_) => PodcastPage(p)));
+void _openPodcast(BuildContext context, Podcast p) =>
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => PodcastPage(p)));
 
 class PodcastPage extends StatefulWidget {
   const PodcastPage(this.podcast, {super.key});
@@ -289,7 +311,9 @@ class PodcastPage extends StatefulWidget {
 }
 
 class _PodcastPageState extends State<PodcastPage> {
-  late final Future<List<Episode>> _future = PodcastService.episodes(widget.podcast);
+  late final Future<List<Episode>> _future = PodcastService.episodes(
+    widget.podcast,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +348,9 @@ class _PodcastPageState extends State<PodcastPage> {
                           FilledButton.tonalIcon(
                             onPressed: () => lib.toggleSubscription(p.toJson()),
                             icon: Icon(subscribed ? Icons.check : Icons.add),
-                            label: Text(subscribed ? 'Suscrito' : 'Suscribirme'),
+                            label: Text(
+                              subscribed ? 'Suscrito' : 'Suscribirme',
+                            ),
                           ),
                         ],
                       ),
@@ -340,10 +366,18 @@ class _PodcastPageState extends State<PodcastPage> {
               else if (eps.isEmpty)
                 EmptyState(
                   Icons.podcasts,
-                  snap.hasError ? 'No se pudieron leer los episodios' : 'Sin episodios',
+                  snap.hasError
+                      ? 'No se pudieron leer los episodios'
+                      : 'Sin episodios',
                 ),
               for (final (i, e) in eps.indexed)
-                _EpisodeTile(e, () => context.read<PlayerController>().playList(tracks, start: i)),
+                _EpisodeTile(
+                  e,
+                  () => context.read<PlayerController>().playList(
+                    tracks,
+                    start: i,
+                  ),
+                ),
             ],
           );
         },
@@ -379,7 +413,9 @@ class _EpisodeTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: Icon(
-        played ? Icons.check_circle : (pos > 0 ? Icons.play_circle : Icons.play_circle_outline),
+        played
+            ? Icons.check_circle
+            : (pos > 0 ? Icons.play_circle : Icons.play_circle_outline),
       ),
       onTap: onTap,
     );
@@ -395,7 +431,8 @@ class _Title extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
     child: Text(
       text,
-      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+      style: Theme.of(context).textTheme.titleLarge
+          ?.copyWith(fontWeight: FontWeight.bold),
     ),
   );
 }
@@ -420,8 +457,8 @@ class _Logo extends StatelessWidget {
     if (url == null) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: Image.network(
-        url!,
+      child: Image(
+        image: CachedNetImage.of(url!),
         width: size,
         height: size,
         fit: BoxFit.cover,

@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/image_cache.dart';
+
+import 'artist_page.dart';
 import 'playlists_page.dart' show addToPlaylistSheet;
 
 import '../core/downloads.dart';
@@ -11,38 +14,82 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 
+/// Color estable para una canción o artista sin portada (placeholder).
+Color placeholderColor(String seed, Brightness b) {
+  var h = 0;
+  for (final c in seed.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return HSLColor.fromAHSL(
+    1,
+    (h % 360).toDouble(),
+    0.45,
+    b == Brightness.dark ? 0.28 : 0.78,
+  ).toColor();
+}
+
 class Artwork extends StatelessWidget {
-  const Artwork(this.track, {super.key, this.size = 48, this.high = false});
+  const Artwork(
+    this.track, {
+    super.key,
+    this.size = 48,
+    this.high = false,
+    this.heroTag,
+  });
   final Track track;
   final double size;
   final bool high;
 
+  /// Si se da, la portada "vuela" entre pantallas (mini → completo).
+  final Object? heroTag;
+
   @override
   Widget build(BuildContext context) {
+    final bg = placeholderColor(
+      track.artist.isEmpty ? track.title : track.artist,
+      Theme.of(context).brightness,
+    );
     final fallback = Container(
       width: size,
       height: size,
-      color: Colors.grey.withValues(alpha: 0.15),
-      child: Icon(Icons.music_note, size: size * 0.5, color: Colors.grey),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(size > 100 ? 16 : 6),
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Image.network(
-          high ? track.thumbHigh : track.thumb,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => high
-              ? Image.network(
-                  track.thumb,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => fallback,
-                )
-              : fallback,
-        ),
+      color: bg,
+      child: Icon(
+        track.isRadio
+            ? Icons.radio
+            : track.isPodcast
+            ? Icons.podcasts
+            : Icons.music_note,
+        size: size * 0.45,
+        color: Colors.white.withValues(alpha: 0.75),
       ),
     );
+    Widget img(String url, Widget onError) => Image(
+      image: CachedNetImage.of(url),
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      // Aparece con un fundido sobre el color de fondo.
+      frameBuilder: (_, child, frame, sync) => sync
+          ? child
+          : AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: const Duration(milliseconds: 250),
+              child: child,
+            ),
+      errorBuilder: (_, _, _) => onError,
+    );
+    Widget art = ClipRRect(
+      borderRadius: BorderRadius.circular(size > 100 ? 16 : 6),
+      child: Container(
+        width: size,
+        height: size,
+        color: bg,
+        child: high
+            ? img(track.thumbHigh, img(track.thumb, fallback))
+            : img(track.thumb, fallback),
+      ),
+    );
+    if (heroTag != null) art = Hero(tag: heroTag!, child: art);
+    return art;
   }
 }
 
@@ -130,6 +177,8 @@ class TrackTile extends StatelessWidget {
                   dl.remove(track);
                 case 'link':
                   copyTrackLink(context, track);
+                case 'artist':
+                  openArtist(context, track.artist);
               }
             },
             itemBuilder: (_) => [
@@ -145,6 +194,11 @@ class TrackTile extends StatelessWidget {
                 value: 'list',
                 child: Text('Añadir a una lista'),
               ),
+              if (track.isSong && track.artist.isNotEmpty)
+                const PopupMenuItem(
+                  value: 'artist',
+                  child: Text('Ir al artista'),
+                ),
               const PopupMenuItem(value: 'link', child: Text('Copiar enlace')),
               PopupMenuItem(
                 value: 'fav',
@@ -314,3 +368,75 @@ class _PlayingBarsState extends State<PlayingBars>
     );
   }
 }
+
+/// Aparición escalonada de elementos de una lista (fundido + leve subida).
+/// Solo anima los primeros 12 para no retrasar listas largas.
+class Stagger extends StatefulWidget {
+  const Stagger({super.key, required this.index, required this.child});
+  final int index;
+  final Widget child;
+
+  @override
+  State<Stagger> createState() => _StaggerState();
+}
+
+class _StaggerState extends State<Stagger> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.index >= 12) {
+      _c.value = 1;
+    } else {
+      Future.delayed(Duration(milliseconds: 35 * widget.index), () {
+        if (mounted) _c.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return widget.child;
+    }
+    final a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+    return FadeTransition(
+      opacity: a,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, 0.15),
+          end: Offset.zero,
+        ).animate(a),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Ruta que sube desde abajo (mini reproductor → pantalla completa).
+Route<T> slideUpRoute<T>(Widget page) => PageRouteBuilder<T>(
+  transitionDuration: const Duration(milliseconds: 380),
+  reverseTransitionDuration: const Duration(milliseconds: 300),
+  pageBuilder: (_, _, _) => page,
+  transitionsBuilder: (_, a, _, child) {
+    final c = CurvedAnimation(
+      parent: a,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return SlideTransition(
+      position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(c),
+      child: child,
+    );
+  },
+);

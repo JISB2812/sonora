@@ -9,9 +9,9 @@ import '../core/settings.dart';
 import 'settings_page.dart' show AssistantSettings;
 import 'widgets.dart';
 
-void openAssistant(BuildContext context) => Navigator.of(
-  context,
-).push(MaterialPageRoute(builder: (_) => const AssistantPage()));
+void openAssistant(BuildContext context) =>
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const AssistantPage()));
 
 /// "Pídele a la IA": describe lo que quieres escuchar y Gemini arma la lista.
 class AssistantPage extends StatefulWidget {
@@ -61,7 +61,9 @@ class _AssistantPageState extends State<AssistantPage> {
       if (!mounted) return;
       setState(() => _result = r);
       if (r.tracks.isEmpty) {
-        setState(() => _error = 'No encontré esas canciones. Prueba otra idea.');
+        setState(
+          () => _error = 'No encontré esas canciones. Prueba otra idea.',
+        );
       } else {
         context.read<PlayerController>().playList(r.tracks);
       }

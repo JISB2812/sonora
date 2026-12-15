@@ -18,9 +18,24 @@ class PlaylistsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
     final smart = <(IconData, String, String, List<Track>)>[
-      (Icons.local_fire_department, 'Lo más escuchado', 'Tus artistas top', lib.mostPlayed),
-      (Icons.explore, 'Descubrimientos recientes', 'Artistas nuevos para ti', lib.recentDiscoveries),
-      (Icons.favorite, 'Favoritas', '${lib.favorites.length} canciones', lib.favorites),
+      (
+        Icons.local_fire_department,
+        'Lo más escuchado',
+        'Tus artistas top',
+        lib.mostPlayed,
+      ),
+      (
+        Icons.explore,
+        'Descubrimientos recientes',
+        'Artistas nuevos para ti',
+        lib.recentDiscoveries,
+      ),
+      (
+        Icons.favorite,
+        'Favoritas',
+        '${lib.favorites.length} canciones',
+        lib.favorites,
+      ),
     ];
     return ListView(
       padding: const EdgeInsets.all(12),
@@ -38,16 +53,18 @@ class PlaylistsPage extends StatelessWidget {
               label: const Text('Nueva lista'),
             ),
             FilledButton.tonalIcon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ImportPage()),
-              ),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const ImportPage())),
               icon: const Icon(Icons.download),
               label: const Text('Importar de Spotify'),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Text('Listas inteligentes', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Listas inteligentes',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         for (final (icon, name, sub, tracks) in smart)
           ListTile(
             leading: CircleAvatar(child: Icon(icon)),
@@ -80,9 +97,8 @@ class PlaylistsPage extends StatelessWidget {
                   ? null
                   : () => context.read<PlayerController>().playList(l.tracks),
             ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => PlaylistDetailPage(l)),
-            ),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => PlaylistDetailPage(l))),
           ),
       ],
     );
@@ -230,9 +246,9 @@ Future<void> addToPlaylistSheet(BuildContext context, Track track) async {
             onTap: () {
               lib.addToPlaylist(l, track);
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Añadida a "${l.name}"')),
-              );
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text('Añadida a "${l.name}"')));
             },
           ),
       ],
@@ -336,10 +352,7 @@ class _ImportPageState extends State<ImportPage> {
           const SizedBox(height: 16),
           LinearProgressIndicator(value: _progress),
         ],
-        if (_status != null) ...[
-          const SizedBox(height: 12),
-          Text(_status!),
-        ],
+        if (_status != null) ...[const SizedBox(height: 12), Text(_status!)],
       ],
     ),
   );

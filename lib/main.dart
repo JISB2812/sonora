@@ -6,7 +6,10 @@ import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
 import 'core/connect_service.dart';
+import 'core/diag.dart';
 import 'core/downloads.dart';
+import 'core/image_cache.dart';
+import 'core/net_status.dart';
 import 'core/lyrics.dart';
 import 'core/settings.dart';
 import 'core/library.dart';
@@ -23,6 +26,17 @@ import 'ui/welcome_page.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  await Diag.attachFile();
+  // Errores no capturados: quedan en el registro técnico en vez de perderse.
+  FlutterError.onError = (d) {
+    Diag.log('error de interfaz: ${d.exceptionAsString()}');
+    FlutterError.presentError(d);
+  };
+  PlatformDispatcher.instance.onError = (e, st) {
+    Diag.log('error no capturado: $e');
+    return true;
+  };
+  await ImageDiskCache.init();
 
   final library = Library();
   await library.load();
@@ -36,6 +50,7 @@ Future<void> main() async {
   final connect = ConnectService(player);
   if (!kIsWeb) await connect.start();
   final updater = Updater()..start();
+  final net = NetStatus()..start();
 
   if (isAndroid) {
     await AudioService.init(
@@ -59,6 +74,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),
         ChangeNotifierProvider.value(value: updater),
+        ChangeNotifierProvider.value(value: net),
         ChangeNotifierProvider(create: (_) => WebShare()),
       ],
       child: const SonoraApp(),

@@ -6,6 +6,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'package:flutter/services.dart';
 
+import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'diag.dart';
 import 'models.dart';
@@ -90,7 +91,8 @@ class MusicSource {
       for (final t in list)
         if (t.id.isNotEmpty &&
             t.title.isNotEmpty &&
-            (t.durationSec == 0 || (t.durationSec > 30 && t.durationSec < 15 * 60)) &&
+            (t.durationSec == 0 ||
+                (t.durationSec > 30 && t.durationSec < 15 * 60)) &&
             seen.add(t.id))
           t,
     ];
@@ -108,7 +110,11 @@ class MusicSource {
     final errors = <String>[];
     if (isAndroid) {
       try {
-        final r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query}).timeout(_t)));
+        final r = _clean(
+          _fromMaps(
+            await _ch.invokeListMethod('search', {'q': query}).timeout(_t),
+          ),
+        );
         if (r.isNotEmpty) {
           _backend = _Backend.newpipe;
           lastSearchInfo = 'NewPipe (YouTube Music) · ${r.length} resultados';
@@ -123,7 +129,8 @@ class MusicSource {
       final r = _clean(await _ytm.search(query).timeout(_t));
       if (r.isNotEmpty) {
         _backend = _Backend.ytmusic;
-        lastSearchInfo = 'YouTube Music · ${r.length} resultados'
+        lastSearchInfo =
+            'YouTube Music · ${r.length} resultados'
             '${errors.isEmpty ? '' : '\nFallos previos: ${errors.join(' | ')}'}';
         return r;
       }
@@ -136,7 +143,8 @@ class MusicSource {
         if (r.isNotEmpty) {
           _backend = _Backend.ytdlp;
           _ytdlpNext = 31;
-          lastSearchInfo = 'yt-dlp · ${r.length} resultados\nFallos previos: ${errors.join(' | ')}';
+          lastSearchInfo =
+              'yt-dlp · ${r.length} resultados\nFallos previos: ${errors.join(' | ')}';
           return r;
         }
       } catch (e) {
@@ -146,7 +154,8 @@ class MusicSource {
     try {
       _lastPage = await _yt.search.search(query).timeout(_t);
       _backend = _Backend.explode;
-      lastSearchInfo = 'youtube_explode (respaldo)\nFallos previos: ${errors.join(' | ')}';
+      lastSearchInfo =
+          'youtube_explode (respaldo)\nFallos previos: ${errors.join(' | ')}';
       return _clean(_lastPage!.where(_isMusicLike).map(_toTrack).toList());
     } catch (e) {
       errors.add('$e');
@@ -169,7 +178,11 @@ class MusicSource {
     } else {
       if (isAndroid) {
         try {
-          r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query}).timeout(_t)));
+          r = _clean(
+            _fromMaps(
+              await _ch.invokeListMethod('search', {'q': query}).timeout(_t),
+            ),
+          );
         } catch (_) {}
       }
       if (r.isEmpty) {
@@ -179,13 +192,18 @@ class MusicSource {
       }
       if (r.isEmpty && isWindows) {
         try {
-          r = _clean(_fromMaps(await YtDlp.search(query, count: 20).timeout(_t)));
+          r = _clean(
+            _fromMaps(await YtDlp.search(query, count: 20).timeout(_t)),
+          );
         } catch (_) {}
       }
       if (r.isEmpty) {
         try {
           r = _clean(
-            (await _yt.search.search(query).timeout(_t)).where(_isMusicLike).map(_toTrack).toList(),
+            (await _yt.search.search(query).timeout(_t))
+                .where(_isMusicLike)
+                .map(_toTrack)
+                .toList(),
           );
         } catch (_) {}
       }
@@ -205,7 +223,11 @@ class MusicSource {
       switch (_backend) {
         case _Backend.newpipe:
           return _clean(
-            _fromMaps(await _ch.invokeListMethod('search', {'q': q, 'more': true}).timeout(_t)),
+            _fromMaps(
+              await _ch
+                  .invokeListMethod('search', {'q': q, 'more': true})
+                  .timeout(_t),
+            ),
           );
         case _Backend.ytmusic:
           return _clean(await _ytm.search(q, more: true));
@@ -244,7 +266,9 @@ class MusicSource {
     } catch (_) {}
     if (isAndroid) {
       try {
-        final r = _clean(_fromMaps(await _ch.invokeListMethod('related', {'id': t.id})));
+        final r = _clean(
+          _fromMaps(await _ch.invokeListMethod('related', {'id': t.id})),
+        );
         if (r.isNotEmpty) return r.take(20).toList();
       } catch (_) {}
     }
@@ -252,7 +276,9 @@ class MusicSource {
       final video = await _yt.videos.get(t.id);
       final rel = await _yt.videos.getRelatedVideos(video);
       if (rel != null && rel.isNotEmpty) {
-        return _clean(rel.where(_isMusicLike).map(_toTrack).toList()).take(15).toList();
+        return _clean(rel.where(_isMusicLike).map(_toTrack).toList())
+            .take(15)
+            .toList();
       }
     } catch (_) {}
     // Último recurso: más canciones del mismo artista.
@@ -278,8 +304,9 @@ class MusicSource {
     final key = '$id:${quality.name}';
     final hit = _urlCache[key];
     AudioSource r;
-    if (!skipNative && hit != null &&
-        DateTime.now().difference(hit.$2) < const Duration(minutes: 30)) {
+    if (!skipNative &&
+        hit != null &&
+        AudioMath.urlStillValid(hit.$1.url, hit.$2)) {
       r = hit.$1;
     } else {
       _urlCache.remove(key);
@@ -331,7 +358,10 @@ class MusicSource {
       try {
         return AudioSource(
           Uri.parse(
-            await YtDlp.audioUrl(id, quality).timeout(const Duration(seconds: 25)),
+            await YtDlp.audioUrl(
+              id,
+              quality,
+            ).timeout(const Duration(seconds: 25)),
           ),
         );
       } catch (e) {
@@ -343,7 +373,9 @@ class MusicSource {
     final blocked = _explodeBlockedUntil;
     if (blocked != null && DateTime.now().isBefore(blocked)) {
       throw Exception(
-        errors.isEmpty ? 'Respaldo bloqueado por YouTube (anti-bot)' : errors.first,
+        errors.isEmpty
+            ? 'Respaldo bloqueado por YouTube (anti-bot)'
+            : errors.first,
       );
     }
     for (final client in _clients) {
@@ -371,7 +403,9 @@ class MusicSource {
       } catch (e) {
         errors.add('$e');
         if ('$e'.contains('not a bot')) {
-          _explodeBlockedUntil = DateTime.now().add(const Duration(minutes: 20));
+          _explodeBlockedUntil = DateTime.now().add(
+            const Duration(minutes: 20),
+          );
           Diag.log('youtube_explode bloqueado (anti-bot): se omite por 20 min');
           break;
         }
@@ -379,6 +413,20 @@ class MusicSource {
     }
     throw Exception(errors.isEmpty ? 'Sin audio para $id' : errors.first);
   }
+
+  /// Volumen relativo según YouTube (para normalizar). Null si no hay dato.
+  Future<double?> loudness(String id) async {
+    if (kIsWeb) return null;
+    try {
+      return await _ytm.loudness(id).timeout(const Duration(seconds: 5));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Olvida la URL guardada (p. ej. si el reproductor la rechazó).
+  void forgetUrl(String id) =>
+      _urlCache.removeWhere((k, _) => k.startsWith('$id:'));
 
   void dispose() {
     _yt.close();

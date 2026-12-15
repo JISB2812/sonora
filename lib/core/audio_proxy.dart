@@ -50,18 +50,27 @@ class AudioProxy {
 
   /// Plan B: descarga el audio completo a un archivo temporal (mismos modos y
   /// validaciones) para que mpv lo abra como archivo local.
-  Future<String> toFile(Uri local, {Duration timeout = const Duration(seconds: 60)}) async {
-    final e = _entries[local.pathSegments.length == 2 ? local.pathSegments[1] : ''];
+  Future<String> toFile(
+    Uri local, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final e =
+        _entries[local.pathSegments.length == 2 ? local.pathSegments[1] : ''];
     if (e == null) throw Exception('entrada del proxy vencida');
     final dir = await getTemporaryDirectory();
     // Conservar solo los últimos archivos temporales.
     try {
-      final old = dir
-          .listSync()
-          .whereType<File>()
-          .where((f) => f.path.contains('sonora_') && f.path.endsWith('.m4a'))
-          .toList()
-        ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      final old =
+          dir
+              .listSync()
+              .whereType<File>()
+              .where(
+                (f) => f.path.contains('sonora_') && f.path.endsWith('.m4a'),
+              )
+              .toList()
+            ..sort(
+              (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+            );
       for (final f in old.skip(8)) {
         f.deleteSync();
       }
@@ -75,8 +84,12 @@ class AudioProxy {
       var first = true;
       while (clen == null ? first : pos < clen) {
         if (sw.elapsed > timeout) throw TimeoutException('descarga lenta');
-        final to = clen == null ? pos + _chunk - 1 : (pos + _chunk - 1).clamp(0, clen - 1);
-        final b = first ? await _firstBlock(e, pos, to) : await _block(e, pos, to);
+        final to = clen == null
+            ? pos + _chunk - 1
+            : (pos + _chunk - 1).clamp(0, clen - 1);
+        final b = first
+            ? await _firstBlock(e, pos, to)
+            : await _block(e, pos, to);
         if (b.isEmpty) break;
         sink.add(b);
         pos += b.length;
@@ -86,7 +99,9 @@ class AudioProxy {
     } finally {
       await sink.close();
     }
-    Diag.log('proxy: archivo listo ${(await f.length()) ~/ 1024} KB en ${sw.elapsedMilliseconds} ms');
+    Diag.log(
+      'proxy: archivo listo ${(await f.length()) ~/ 1024} KB en ${sw.elapsedMilliseconds} ms',
+    );
     return f.path;
   }
 
@@ -94,7 +109,9 @@ class AudioProxy {
     final res = req.response;
     _Entry? e;
     try {
-      final key = req.uri.pathSegments.length == 2 ? req.uri.pathSegments[1] : '';
+      final key = req.uri.pathSegments.length == 2
+          ? req.uri.pathSegments[1]
+          : '';
       e = _entries[key];
       if (e == null) {
         res.statusCode = 404;
@@ -107,7 +124,9 @@ class AudioProxy {
       var start = int.tryParse(range?[1] ?? '') ?? 0;
       int? end = int.tryParse(range?[2] ?? '');
       if (e.requests++ < 3) {
-        Diag.log('proxy: mpv ${req.method} Range=${rangeHdr ?? '-'} clen=${clen ?? '?'}');
+        Diag.log(
+          'proxy: mpv ${req.method} Range=${rangeHdr ?? '-'} clen=${clen ?? '?'}',
+        );
       }
       if (clen != null) {
         end = (end == null || end >= clen) ? clen - 1 : end;
@@ -126,10 +145,15 @@ class AudioProxy {
       res.headers.contentType = ContentType.parse(e.mime);
       res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       if (clen != null) {
-        res.statusCode = range != null ? HttpStatus.partialContent : HttpStatus.ok;
+        res.statusCode = range != null
+            ? HttpStatus.partialContent
+            : HttpStatus.ok;
         res.contentLength = end! - start + 1;
         if (range != null) {
-          res.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$clen');
+          res.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes $start-$end/$clen',
+          );
         }
       } else {
         res.statusCode = HttpStatus.ok;
@@ -139,7 +163,9 @@ class AudioProxy {
         return;
       }
       if (e.requests <= 3) {
-        Diag.log('proxy: → mpv ${res.statusCode} ${res.contentLength} B (${e.mime}), primer bloque ${first.length} B');
+        Diag.log(
+          'proxy: → mpv ${res.statusCode} ${res.contentLength} B (${e.mime}), primer bloque ${first.length} B',
+        );
       }
       res.add(first);
       if (clen == null) {
@@ -164,7 +190,8 @@ class AudioProxy {
       } catch (_) {}
     } catch (err) {
       // El reproductor cerró la conexión (salto, seek) o se cortó un bloque.
-      if (e != null && e.requests <= 3) Diag.log('proxy: conexión cerrada: $err');
+      if (e != null && e.requests <= 3)
+        Diag.log('proxy: conexión cerrada: $err');
       try {
         await res.close();
       } catch (_) {}
@@ -179,7 +206,9 @@ class AudioProxy {
         final b = await _block(e, from, to, check: from == 0);
         if (!e.logged) {
           e.logged = true;
-          Diag.log('proxy: OK modo ${e.mode.name}${e.ump ? ' (UMP)' : ''} ${e.url}');
+          Diag.log(
+            'proxy: OK modo ${e.mode.name}${e.ump ? ' (UMP)' : ''} ${e.url}',
+          );
         }
         return b;
       } catch (err) {
@@ -192,7 +221,12 @@ class AudioProxy {
   }
 
   /// Pide un bloque [from, to] y devuelve sus bytes de audio ya validados.
-  Future<Uint8List> _block(_Entry e, int from, int to, {bool check = false}) async {
+  Future<Uint8List> _block(
+    _Entry e,
+    int from,
+    int to, {
+    bool check = false,
+  }) async {
     var url = e.url;
     for (var hop = 0; hop < 5; hop++) {
       final r = await _fetch(e, url, from, to);
@@ -225,11 +259,15 @@ class AudioProxy {
         bytes = decodeUmp(bytes);
       }
       if (bytes.isEmpty) throw Exception('HTTP $status vacío ($ctype)');
-      if (ctype == 'text/html' || ctype.contains('json') || ctype.contains('xml')) {
+      if (ctype == 'text/html' ||
+          ctype.contains('json') ||
+          ctype.contains('xml')) {
         throw Exception('HTTP $status devolvió $ctype, no audio');
       }
       if (check && !looksLikeMedia(bytes)) {
-        throw Exception('HTTP $status no parece audio ($ctype): ${_hex(bytes)}');
+        throw Exception(
+          'HTTP $status no parece audio ($ctype): ${_hex(bytes)}',
+        );
       }
       // Si el servidor ignoró el rango y mandó más, recortar a lo pedido.
       final want = to - from + 1;
@@ -269,19 +307,29 @@ class AudioProxy {
   static const _defaultUa =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0';
 
-  static String _hex(List<int> b) => b
-      .take(12)
-      .map((x) => x.toRadixString(16).padLeft(2, '0'))
-      .join(' ');
+  static String _hex(List<int> b) =>
+      b.take(12).map((x) => x.toRadixString(16).padLeft(2, '0')).join(' ');
 
   /// ¿Empieza como un archivo de audio (MP4/M4A o WebM)?
   static bool looksLikeMedia(List<int> b) {
-    if (b.length >= 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3) {
+    if (b.length >= 4 &&
+        b[0] == 0x1A &&
+        b[1] == 0x45 &&
+        b[2] == 0xDF &&
+        b[3] == 0xA3) {
       return true; // WebM/Matroska
     }
     if (b.length >= 8) {
       final box = String.fromCharCodes(b.sublist(4, 8));
-      return const {'ftyp', 'styp', 'sidx', 'moov', 'moof', 'free', 'mdat'}.contains(box);
+      return const {
+        'ftyp',
+        'styp',
+        'sidx',
+        'moov',
+        'moof',
+        'free',
+        'mdat',
+      }.contains(box);
     }
     return false;
   }
@@ -314,9 +362,13 @@ class AudioProxy {
         case 3:
           v = (b0 & 0x1F) + 32 * (data[i + 1] + 256 * data[i + 2]);
         case 4:
-          v = (b0 & 0x0F) + 16 * (data[i + 1] + 256 * (data[i + 2] + 256 * data[i + 3]));
+          v =
+              (b0 & 0x0F) +
+              16 * (data[i + 1] + 256 * (data[i + 2] + 256 * data[i + 3]));
         default:
-          v = data[i + 1] + 256 * (data[i + 2] + 256 * (data[i + 3] + 256 * data[i + 4]));
+          v =
+              data[i + 1] +
+              256 * (data[i + 2] + 256 * (data[i + 3] + 256 * data[i + 4]));
       }
       i += size;
       return (v, size);

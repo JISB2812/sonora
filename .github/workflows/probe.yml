@@ -2,6 +2,9 @@ name: Probe streams
 
 on:
   workflow_dispatch:
+  # Sonda diaria (06:00 hora de Argentina): avisa si YouTube cambió algo.
+  schedule:
+    - cron: '0 9 * * *'
 
 jobs:
   probe:

@@ -56,6 +56,31 @@ class ConnectService extends ChangeNotifier {
   String? _lastSent;
   String? connectingTo;
 
+  /// Equipos a los que ya se dio permiso para controlar este.
+  final Set<String> trusted = {};
+
+  /// Pedido de permiso en curso (lo muestra la interfaz como diálogo).
+  final ValueNotifier<ConnectRequest?> pending = ValueNotifier(null);
+
+  /// Solo se aceptan conexiones de la red local.
+  static bool isLocalAddress(InternetAddress a) {
+    if (a.isLoopback || a.isLinkLocal) return true;
+    if (a.type != InternetAddressType.IPv4) {
+      // IPv6 de red local única (fc00::/7).
+      return a.rawAddress.isNotEmpty && (a.rawAddress[0] & 0xfe) == 0xfc;
+    }
+    final b = a.rawAddress;
+    return b[0] == 10 ||
+        (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+        (b[0] == 192 && b[1] == 168);
+  }
+
+  void forgetTrusted() {
+    trusted.clear();
+    _prefs.setStringList('connectTrusted', const []);
+    notifyListeners();
+  }
+
   List<RemoteDevice> get visibleDevices =>
       devices.values.toList()..sort((a, b) => a.name.compareTo(b.name));
 
@@ -68,6 +93,7 @@ class ConnectService extends ChangeNotifier {
         List.generate(8, (_) => Random().nextInt(16).toRadixString(16)).join();
     await _prefs.setString('deviceId', deviceId);
     deviceName = _prefs.getString('deviceName') ?? _defaultName();
+    trusted.addAll(_prefs.getStringList('connectTrusted') ?? const []);
 
     try {
       await acquireMulticastLock();
@@ -174,6 +200,29 @@ class ConnectService extends ChangeNotifier {
         ..close();
       return;
     }
+    // Seguridad: solo red local y con permiso del dueño de este equipo.
+    final ip = req.connectionInfo?.remoteAddress;
+    if (ip == null || !isLocalAddress(ip)) {
+      req.response
+        ..statusCode = HttpStatus.forbidden
+        ..close();
+      return;
+    }
+    final from = req.uri.queryParameters['id'] ?? '';
+    final who = req.uri.queryParameters['name'] ?? ip.address;
+    if (from.isEmpty || !trusted.contains(from)) {
+      final ok = await _askPermission(from, who);
+      if (!ok) {
+        req.response
+          ..statusCode = HttpStatus.forbidden
+          ..close();
+        return;
+      }
+      if (from.isNotEmpty) {
+        trusted.add(from);
+        await _prefs.setStringList('connectTrusted', trusted.toList());
+      }
+    }
     final ws = await WebSocketTransformer.upgrade(req);
     ws.pingInterval = const Duration(seconds: 5);
     _clients.add(ws);
@@ -188,6 +237,17 @@ class ConnectService extends ChangeNotifier {
       },
       cancelOnError: true,
     );
+  }
+
+  Future<bool> _askPermission(String id, String name) async {
+    if (pending.value != null) return false; // ya hay otro pedido abierto
+    final r = ConnectRequest(id, name);
+    pending.value = r;
+    final t = Timer(const Duration(seconds: 30), () => r.reply(false));
+    final ok = await r.answer.future;
+    t.cancel();
+    if (pending.value == r) pending.value = null;
+    return ok;
   }
 
   List<Track> _tracks(Object? raw) => (raw as List)
@@ -255,9 +315,21 @@ class ConnectService extends ChangeNotifier {
     connectingTo = d.id;
     notifyListeners();
     try {
-      final ws = await WebSocket.connect(
-        'ws://${d.address.address}:${d.port}/ws',
-      ).timeout(const Duration(seconds: 5));
+      final uri = Uri(
+        scheme: 'ws',
+        host: d.address.address,
+        port: d.port,
+        path: '/ws',
+        queryParameters: {'id': deviceId, 'name': deviceName},
+      );
+      // Hasta 35 s: el otro equipo puede estar preguntando si acepta.
+      final WebSocket ws;
+      try {
+        ws = await WebSocket.connect(uri.toString())
+            .timeout(const Duration(seconds: 35));
+      } on WebSocketException {
+        throw Exception('el otro equipo no dio permiso');
+      }
       ws.pingInterval = const Duration(seconds: 5);
       final link = _WsLink(d.name, ws);
       ws.listen(
@@ -288,5 +360,17 @@ class ConnectService extends ChangeNotifier {
     _udp?.close();
     _server?.close(force: true);
     super.dispose();
+  }
+}
+
+/// Pedido de otro equipo para controlar este.
+class ConnectRequest {
+  ConnectRequest(this.id, this.name);
+  final String id;
+  final String name;
+  final Completer<bool> answer = Completer();
+
+  void reply(bool ok) {
+    if (!answer.isCompleted) answer.complete(ok);
   }
 }

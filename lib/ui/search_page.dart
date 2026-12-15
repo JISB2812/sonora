@@ -156,11 +156,15 @@ class _SearchPageState extends State<SearchPage> {
                   controller: _scroll,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   itemCount: list.length,
-                  itemBuilder: (_, i) => TrackTile(
-                    track: list[i],
-                    onTap: () => context.read<PlayerController>().playList(
-                      list,
-                      start: i,
+                  itemBuilder: (_, i) => Stagger(
+                    key: ValueKey('s-${list[i].id}'),
+                    index: i,
+                    child: TrackTile(
+                      track: list[i],
+                      onTap: () => context.read<PlayerController>().playList(
+                        list,
+                        start: i,
+                      ),
                     ),
                   ),
                 ),

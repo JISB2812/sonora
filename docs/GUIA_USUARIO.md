@@ -20,6 +20,12 @@
 - **Radio y podcasts:** pestaña Radio.
 - **Controlar otro equipo:** Ajustes › Dispositivo y conexión (misma Wi-Fi).
 - **Teclado (PC):** pulsa F1 para ver los atajos.
+- **Gestos:** desliza la portada para cambiar de canción; desliza hacia abajo para cerrar el reproductor.
+- **Artistas:** toca un artista (o ⋮ › Ir al artista) para ver sus populares, su radio y seguirlo.
+- **Volumen uniforme y fundido:** en el panel de sonido.
+- **PIN por perfil:** ¿Quién escucha? › Administrar perfiles › Poner PIN.
+- **Copia de seguridad:** Ajustes › Perfiles › Guardar copia / Restaurar una copia.
+- **Permiso de Connect:** la primera vez que otro equipo quiere controlar este, Sonora pregunta.
 
 ## Si algo falla
 Ajustes › Actualizaciones y acerca de › Registro técnico › copiar y enviar.

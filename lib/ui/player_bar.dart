@@ -21,46 +21,74 @@ class PlayerBar extends StatelessWidget {
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
     void openFull() =>
-        Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const NowPlayingPage()));
+        Navigator.of(context).push(slideUpRoute(const NowPlayingPage()));
 
-    final info = InkWell(
-      onTap: openFull,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Row(
-          children: [
-            Artwork(t, size: 52),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    t.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    p.error ??
-                        (p.isRemote
-                            ? 'En ${p.remoteName} · ${t.artist}'
-                            : t.artist),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: p.error != null
-                          ? Colors.redAccent
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+    final info = GestureDetector(
+      // Gestos: deslizar a los lados cambia de canción; hacia arriba abre.
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v < -250) p.next();
+        if (v > 250) p.previous();
+      },
+      onVerticalDragEnd: (d) {
+        if ((d.primaryVelocity ?? 0) < -250) openFull();
+      },
+      child: InkWell(
+        onTap: openFull,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            children: [
+              Artwork(t, size: 52, heroTag: 'np-art'),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  transitionBuilder: (c, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(
+                      position: Tween(
+                        begin: const Offset(0.08, 0),
+                        end: Offset.zero,
+                      ).animate(a),
+                      child: c,
                     ),
                   ),
-                ],
+                  layoutBuilder: (cur, prev) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [...prev, ?cur],
+                  ),
+                  child: Column(
+                    key: ValueKey(t.id),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        t.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        p.error ??
+                            (p.isRemote
+                                ? 'En ${p.remoteName} · ${t.artist}'
+                                : t.artist),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: p.error != null
+                              ? Colors.redAccent
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -71,11 +99,17 @@ class PlayerBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (!wide)
-            LinearProgressIndicator(
-              minHeight: 2,
-              value: p.duration.inMilliseconds > 0
-                  ? p.position.inMilliseconds / p.duration.inMilliseconds
-                  : 0,
+            // Progreso suave: interpola entre las actualizaciones del reproductor.
+            TweenAnimationBuilder<double>(
+              tween: Tween(
+                end: p.duration.inMilliseconds > 0
+                    ? (p.position.inMilliseconds / p.duration.inMilliseconds)
+                          .clamp(0.0, 1.0)
+                    : 0,
+              ),
+              duration: const Duration(milliseconds: 300),
+              builder: (_, v, _) =>
+                  LinearProgressIndicator(minHeight: 2, value: v),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

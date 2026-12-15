@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'haptics.dart';
+import 'secrets.dart';
 
 enum AudioQuality { high, normal, low }
 
@@ -140,11 +141,17 @@ class Settings extends ChangeNotifier {
   /// Tamaño de tarjetas del Inicio: 0 compacto, 1 normal, 2 grande.
   int homeDensity = 1;
 
+  /// Segundos de fundido entre canciones (0 = desactivado).
+  double crossfadeSec = 0;
+
   /// Vibración corta al dar favorito, encolar o cambiar de pista.
   bool haptics = true;
 
   /// Token de ListenBrainz (vacío = no se envían escuchas).
   String listenBrainzToken = '';
+
+  /// Última compilación cuyas novedades ya se mostraron.
+  int lastSeenBuild = 0;
 
   /// Primer uso (ms) y respuesta de la encuesta (-1 = sin responder).
   int firstRun = 0;
@@ -157,7 +164,7 @@ class Settings extends ChangeNotifier {
     themeMode = ThemeMode.values[_p.getInt('theme') ?? ThemeMode.dark.index];
     eqPreset = _p.getString('eq') ?? 'Automático';
     if (!eqPresets.containsKey(eqPreset)) eqPreset = 'Plano';
-    normalize = _p.getBool('normalize') ?? false;
+    normalize = _p.getBool('normalize') ?? true;
     showLyrics = _p.getBool('lyrics') ?? true;
     onboarded = _p.getBool('onboarded') ?? false;
     accent = _p.getInt('accent') ?? accent;
@@ -166,7 +173,7 @@ class Settings extends ChangeNotifier {
     boostDb = (_p.getDouble('boostDb') ?? 0).clamp(0, 6).toDouble();
     nightMode = _p.getBool('nightMode') ?? false;
     genres = _p.getStringList('genres') ?? [];
-    geminiKey = _p.getString('geminiKey') ?? '';
+    geminiKey = await Secrets.load(_p, 'geminiKey');
     enhance = _p.getBool('enhance') ?? false;
     autoEqAi = _p.getBool('autoEqAi') ?? true;
     output = _p.getString('output') ?? 'auto';
@@ -185,9 +192,11 @@ class Settings extends ChangeNotifier {
     homeHidden = (_p.getStringList('homeHidden') ?? const []).toSet();
     homeDensity = (_p.getInt('homeDensity') ?? 1).clamp(0, 2);
     haptics = _p.getBool('haptics') ?? true;
+    crossfadeSec = (_p.getDouble('crossfade') ?? 0).clamp(0, 12).toDouble();
     Haptics.enabled = haptics;
-    listenBrainzToken = _p.getString('lbToken') ?? '';
+    listenBrainzToken = await Secrets.load(_p, 'lbToken');
     survey = _p.getInt('survey') ?? -1;
+    lastSeenBuild = _p.getInt('lastSeenBuild') ?? 0;
     firstRun = _p.getInt('firstRun') ?? 0;
     if (firstRun == 0) {
       firstRun = DateTime.now().millisecondsSinceEpoch;
@@ -230,7 +239,7 @@ class Settings extends ChangeNotifier {
 
   void setGeminiKey(String v) => _set(() {
     geminiKey = v.trim();
-    _p.setString('geminiKey', geminiKey);
+    Secrets.save(_p, 'geminiKey', geminiKey);
   });
   void setSpeed(double v) => _set(() {
     speed = v;
@@ -279,6 +288,10 @@ class Settings extends ChangeNotifier {
     homeDensity = v;
     _p.setInt('homeDensity', v);
   });
+  void setCrossfade(double v) => _set(() {
+    crossfadeSec = v;
+    _p.setDouble('crossfade', v);
+  });
   void setHaptics(bool v) => _set(() {
     haptics = v;
     Haptics.enabled = v;
@@ -286,8 +299,13 @@ class Settings extends ChangeNotifier {
   });
   void setListenBrainzToken(String v) => _set(() {
     listenBrainzToken = v.trim();
-    _p.setString('lbToken', listenBrainzToken);
+    Secrets.save(_p, 'lbToken', listenBrainzToken);
   });
+  void markBuildSeen(int b) {
+    lastSeenBuild = b;
+    _p.setInt('lastSeenBuild', b);
+  }
+
   void answerSurvey(int v) => _set(() {
     survey = v;
     _p.setInt('survey', v);

@@ -47,6 +47,25 @@ class YtMusic {
     return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 
+  final Map<String, double?> _loudness = {};
+
+  /// Volumen relativo de la canción según YouTube (dB respecto de -14 LUFS),
+  /// para la normalización. Null si no se pudo obtener.
+  Future<double?> loudness(String videoId) async {
+    if (_loudness.containsKey(videoId)) return _loudness[videoId];
+    double? v;
+    try {
+      final data = await _post('player', {'videoId': videoId});
+      final cfg = _dig(data, ['playerConfig', 'audioConfig']);
+      if (cfg is Map) {
+        v = ((cfg['loudnessDb'] ?? cfg['perceptualLoudnessDb']) as num?)
+            ?.toDouble();
+      }
+    } catch (_) {}
+    _loudness[videoId] = v;
+    return v;
+  }
+
   /// Canciones para [query]. Con [more] devuelve la página siguiente.
   Future<List<Track>> search(String query, {bool more = false}) async {
     Map<String, dynamic> shelf;
@@ -69,12 +88,18 @@ class YtMusic {
               as Map<String, dynamic>? ??
           const {};
     }
-    _continuation[query] =
-        _dig(shelf, ['continuations', 0, 'nextContinuationData', 'continuation'])
-            as String?;
+    _continuation[query] = _dig(shelf, [
+      'continuations',
+      0,
+      'nextContinuationData',
+      'continuation',
+    ]) as String?;
     final items = (shelf['contents'] as List?) ?? const [];
     return items
-        .map((e) => _songFromListItem(_dig(e, ['musicResponsiveListItemRenderer'])))
+        .map(
+          (e) =>
+              _songFromListItem(_dig(e, ['musicResponsiveListItemRenderer'])),
+        )
         .whereType<Track>()
         .toList();
   }
@@ -89,25 +114,23 @@ class YtMusic {
     });
     final tabs =
         _dig(data, [
-              'contents',
-              'singleColumnMusicWatchNextResultsRenderer',
-              'tabbedRenderer',
-              'watchNextTabbedResultsRenderer',
-              'tabs',
-            ])
-            as List? ??
+          'contents',
+          'singleColumnMusicWatchNextResultsRenderer',
+          'tabbedRenderer',
+          'watchNextTabbedResultsRenderer',
+          'tabs',
+        ]) as List? ??
         const [];
     if (tabs.isEmpty) return [];
     final items =
         _dig(tabs.first, [
-              'tabRenderer',
-              'content',
-              'musicQueueRenderer',
-              'content',
-              'playlistPanelRenderer',
-              'contents',
-            ])
-            as List? ??
+          'tabRenderer',
+          'content',
+          'musicQueueRenderer',
+          'content',
+          'playlistPanelRenderer',
+          'contents',
+        ]) as List? ??
         const [];
     final out = <Track>[];
     for (final e in items) {
@@ -137,8 +160,12 @@ class YtMusic {
         const [];
     for (final tab in tabs) {
       final sections =
-          _dig(tab, ['tabRenderer', 'content', 'sectionListRenderer', 'contents'])
-              as List? ??
+          _dig(tab, [
+            'tabRenderer',
+            'content',
+            'sectionListRenderer',
+            'contents',
+          ]) as List? ??
           const [];
       for (final s in sections) {
         final shelf = _dig(s, ['musicShelfRenderer']);
@@ -165,12 +192,18 @@ class YtMusic {
     final cols = (r['flexColumns'] as List?) ?? const [];
     String colText(int i) => i < cols.length
         ? _runs(
-            _dig(cols[i], ['musicResponsiveListItemFlexColumnRenderer', 'text']),
+            _dig(cols[i], [
+              'musicResponsiveListItemFlexColumnRenderer',
+              'text',
+            ]),
           ).map((x) => x.text).join()
         : '';
     final meta = cols.length > 1
         ? _runs(
-            _dig(cols[1], ['musicResponsiveListItemFlexColumnRenderer', 'text']),
+            _dig(cols[1], [
+              'musicResponsiveListItemFlexColumnRenderer',
+              'text',
+            ]),
           )
         : <_Run>[];
     var duration = 0;

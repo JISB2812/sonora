@@ -9,6 +9,7 @@ import 'downloads.dart';
 import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
+import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
@@ -40,9 +41,12 @@ class PlayerController extends ChangeNotifier {
       _player.stream.position.listen((v) {
         if (isRemote) return;
         position = v;
+        _updateFade(v);
         // Guardar por dónde va el episodio de podcast (cada ~10 s).
         final c = current;
-        if (c != null && !c.isRadio && (v.inSeconds - _lastSessionSave).abs() >= 10) {
+        if (c != null &&
+            !c.isRadio &&
+            (v.inSeconds - _lastSessionSave).abs() >= 10) {
           _lastSessionSave = v.inSeconds;
           library.saveSession(queue, index, v.inSeconds);
         }
@@ -307,6 +311,15 @@ class PlayerController extends ChangeNotifier {
     }
     _proxyUrl = null;
     _watchdog?.cancel();
+    final song = queue[i].isSong;
+    // Normalización: el dato de volumen se pide en paralelo a la URL.
+    _norm = 1;
+    final loud = settings.normalize && song && !settings.pureMode
+        ? source.loudness(queue[i].id)
+        : null;
+    _fade = settings.crossfadeSec > 0 && song && startAt == Duration.zero
+        ? 0
+        : 1;
     index = i;
     error = null;
     loading = true;
@@ -352,6 +365,12 @@ class PlayerController extends ChangeNotifier {
       await _autoEq(queue[i]);
       await _applyFilters();
       await _player.open(media, play: autoplay);
+      loud?.then((db) {
+        if (token != _loadToken) return;
+        _norm = AudioMath.normalizeFactor(db);
+        if (db != null) Diag.log('normalización: ${db.toStringAsFixed(1)} dB');
+        _applyVolume();
+      });
       // Vigilante: si en 15 s no empezó a sonar, se considera fallo.
       if (autoplay && !t.isRadio) {
         _watchdog = Timer(const Duration(seconds: 15), () {
@@ -386,6 +405,7 @@ class PlayerController extends ChangeNotifier {
         if (nx.isSong && downloads.localPath(nx.id) == null) {
           source.prefetch(nx.id, settings.quality);
         }
+        if (nx.isSong && settings.normalize) source.loudness(nx.id);
       }
     } catch (e) {
       if (token == _loadToken) {
@@ -599,7 +619,30 @@ class PlayerController extends ChangeNotifier {
       } catch (_) {}
     }
     final gain = _fxFailed ? 100.0 : settings.mpvVolume;
-    await _player.setVolume((volume * gain / 100).clamp(0, 200).toDouble());
+    await _player.setVolume(
+      (volume * gain / 100 * _norm * _fade).clamp(0, 200).toDouble(),
+    );
+  }
+
+  /// Factor de normalización (1 = sin cambio) y de fundido actual.
+  double _norm = 1, _fade = 1;
+
+  /// Fundido de entrada y salida entre canciones (Ajustes › Sonido).
+  void _updateFade(Duration pos) {
+    final sec = settings.crossfadeSec;
+    final c = current;
+    if (sec <= 0 || c == null || !c.isSong) {
+      if (_fade != 1) {
+        _fade = 1;
+        _applyVolume();
+      }
+      return;
+    }
+    final f = AudioMath.fadeFactor(pos, duration, sec);
+    if ((f - _fade).abs() >= 0.03 || (f == 1 && _fade != 1)) {
+      _fade = f;
+      _applyVolume();
+    }
   }
 
   /// Ecualizador automático: reglas al instante y, si hay clave, la IA afina.
@@ -661,6 +704,7 @@ class PlayerController extends ChangeNotifier {
     final n = (_attempts[i] ?? 0) + 1;
     _attempts[i] = n;
     final t = queue[i];
+    source.forgetUrl(t.id);
     Diag.log('fallo carga "${t.title}" (${t.id}) intento $n: $e');
     if (n == 1 && t.url == null) {
       error = 'Probando otra fuente…';

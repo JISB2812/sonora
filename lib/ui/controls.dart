@@ -119,20 +119,49 @@ class _SeekBarState extends State<SeekBar> {
   }
 }
 
-class FavoriteButton extends StatelessWidget {
+class FavoriteButton extends StatefulWidget {
   const FavoriteButton(this.track, {super.key});
   final Track track;
 
   @override
+  State<FavoriteButton> createState() => _FavoriteButtonState();
+}
+
+/// Corazón con rebote al marcar favorito.
+class _FavoriteButtonState extends State<FavoriteButton>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  late final _scale = TweenSequence([
+    TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.4), weight: 35),
+    TweenSequenceItem(tween: Tween(begin: 1.4, end: 0.9), weight: 30),
+    TweenSequenceItem(tween: Tween(begin: 0.9, end: 1.0), weight: 35),
+  ]).animate(CurvedAnimation(parent: _c, curve: Curves.easeOut));
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final fav = lib.isFavorite(track);
+    final fav = lib.isFavorite(widget.track);
     return IconButton(
       tooltip: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
-      onPressed: () => lib.toggleFavorite(track),
-      icon: Icon(
-        fav ? Icons.favorite : Icons.favorite_border,
-        color: fav ? Theme.of(context).colorScheme.primary : null,
+      onPressed: () {
+        lib.toggleFavorite(widget.track);
+        if (!fav) _c.forward(from: 0);
+      },
+      icon: ScaleTransition(
+        scale: _scale,
+        child: Icon(
+          fav ? Icons.favorite : Icons.favorite_border,
+          color: fav ? Theme.of(context).colorScheme.primary : null,
+        ),
       ),
     );
   }
