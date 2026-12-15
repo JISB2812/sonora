@@ -25,6 +25,7 @@ class _AssistantPageState extends State<AssistantPage> {
   final _ctrl = TextEditingController();
   bool _busy = false;
   String? _error;
+  String _status = 'Armando tu lista…';
   AssistantResult? _result;
 
   static const _ideas = [
@@ -53,6 +54,9 @@ class _AssistantPageState extends State<AssistantPage> {
         topArtists: lib.topArtists,
         genres: s.genres,
         recent: lib.history.take(10).toList(),
+        onStatus: (st) {
+          if (mounted) setState(() => _status = st);
+        },
       );
       if (!mounted) return;
       setState(() => _result = r);
@@ -127,7 +131,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 ),
                 if (_busy) ...[
                   const SizedBox(height: 24),
-                  const Center(child: Text('Armando tu lista…')),
+                  Center(child: Text(_status)),
                 ],
                 if (_error != null) ...[
                   const SizedBox(height: 16),

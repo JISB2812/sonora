@@ -12,6 +12,12 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
 
+## Funciones de la v1.7
+- Proxy local de audio: pide el audio a YouTube como NewPipe (POST + &range + &rn, User-Agent del cliente, por bloques de 1 MB) con modos de respaldo. Test: test/audio_proxy_test.dart.
+- Límites de tiempo en búsquedas y en el asistente IA (con progreso).
+- Registro técnico copiable (Ajustes › Actualizaciones y acerca de).
+- Sonda de CI (tools/probe, manual): los runners de GitHub están bloqueados por YouTube ("confirm you're not a bot"), así que solo sirve para la búsqueda.
+
 ## Funciones de la v1.6
 - Carga robusta: límites de tiempo, vigilante de reproducción, otra fuente → otra versión → saltar; precarga de la siguiente.
 - Sonido inteligente: EQ automático por canción y salida (auriculares/parlante/TV), afinado opcional con Gemini; panel de sonido rediseñado.

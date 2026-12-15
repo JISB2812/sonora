@@ -6,6 +6,8 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'package:flutter/services.dart';
 
+import 'audio_proxy.dart';
+import 'diag.dart';
 import 'models.dart';
 import 'platform.dart';
 import 'settings.dart';
@@ -61,6 +63,7 @@ class MusicSource {
     return d > 30 && d < 15 * 60;
   }
 
+  static const _t = Duration(seconds: 10);
   final YtMusic _ytm = YtMusic();
 
   /// Diagnóstico de la última búsqueda (se muestra en Ajustes › Acerca de).
@@ -105,7 +108,7 @@ class MusicSource {
     final errors = <String>[];
     if (isAndroid) {
       try {
-        final r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query})));
+        final r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query}).timeout(_t)));
         if (r.isNotEmpty) {
           _backend = _Backend.newpipe;
           lastSearchInfo = 'NewPipe (YouTube Music) · ${r.length} resultados';
@@ -113,10 +116,11 @@ class MusicSource {
         }
       } catch (e) {
         errors.add('NewPipe: $e');
+        Diag.log('NewPipe falló: $e');
       }
     }
     try {
-      final r = _clean(await _ytm.search(query));
+      final r = _clean(await _ytm.search(query).timeout(_t));
       if (r.isNotEmpty) {
         _backend = _Backend.ytmusic;
         lastSearchInfo = 'YouTube Music · ${r.length} resultados'
@@ -128,7 +132,7 @@ class MusicSource {
     }
     if (isWindows) {
       try {
-        final r = _clean(_fromMaps(await YtDlp.search(query)));
+        final r = _clean(_fromMaps(await YtDlp.search(query).timeout(_t)));
         if (r.isNotEmpty) {
           _backend = _Backend.ytdlp;
           _ytdlpNext = 31;
@@ -140,7 +144,7 @@ class MusicSource {
       }
     }
     try {
-      _lastPage = await _yt.search.search(query);
+      _lastPage = await _yt.search.search(query).timeout(_t);
       _backend = _Backend.explode;
       lastSearchInfo = 'youtube_explode (respaldo)\nFallos previos: ${errors.join(' | ')}';
       return _clean(_lastPage!.where(_isMusicLike).map(_toTrack).toList());
@@ -149,6 +153,7 @@ class MusicSource {
     }
     _backend = _Backend.none;
     lastSearchInfo = 'Todo falló: ${errors.join(' | ')}';
+    Diag.log('búsqueda "$query": $lastSearchInfo');
     throw Exception('No se pudo buscar. ${errors.first}');
   }
 
@@ -164,23 +169,23 @@ class MusicSource {
     } else {
       if (isAndroid) {
         try {
-          r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query})));
+          r = _clean(_fromMaps(await _ch.invokeListMethod('search', {'q': query}).timeout(_t)));
         } catch (_) {}
       }
       if (r.isEmpty) {
         try {
-          r = _clean(await _ytm.search(query));
+          r = _clean(await _ytm.search(query).timeout(_t));
         } catch (_) {}
       }
       if (r.isEmpty && isWindows) {
         try {
-          r = _clean(_fromMaps(await YtDlp.search(query, count: 20)));
+          r = _clean(_fromMaps(await YtDlp.search(query, count: 20).timeout(_t)));
         } catch (_) {}
       }
       if (r.isEmpty) {
         try {
           r = _clean(
-            (await _yt.search.search(query)).where(_isMusicLike).map(_toTrack).toList(),
+            (await _yt.search.search(query).timeout(_t)).where(_isMusicLike).map(_toTrack).toList(),
           );
         } catch (_) {}
       }
@@ -200,7 +205,7 @@ class MusicSource {
       switch (_backend) {
         case _Backend.newpipe:
           return _clean(
-            _fromMaps(await _ch.invokeListMethod('search', {'q': q, 'more': true})),
+            _fromMaps(await _ch.invokeListMethod('search', {'q': q, 'more': true}).timeout(_t)),
           );
         case _Backend.ytmusic:
           return _clean(await _ytm.search(q, more: true));
@@ -272,13 +277,25 @@ class MusicSource {
     if (kIsWeb) return AudioSource(_api.resolve('stream/$id'));
     final key = '$id:${quality.name}';
     final hit = _urlCache[key];
+    AudioSource r;
     if (!skipNative && hit != null &&
         DateTime.now().difference(hit.$2) < const Duration(minutes: 30)) {
-      return hit.$1;
+      r = hit.$1;
+    } else {
+      _urlCache.remove(key);
+      final sw = Stopwatch()..start();
+      try {
+        r = await _resolveAudio(id, quality: quality, skipNative: skipNative);
+      } catch (e) {
+        Diag.log('audio $id: sin URL (${sw.elapsedMilliseconds} ms): $e');
+        rethrow;
+      }
+      Diag.log('audio $id: URL en ${sw.elapsedMilliseconds} ms ${r.url}');
+      if (!skipNative) _urlCache[key] = (r, DateTime.now());
     }
-    _urlCache.remove(key);
-    final r = await _resolveAudio(id, quality: quality, skipNative: skipNative);
-    if (!skipNative) _urlCache[key] = (r, DateTime.now());
+    if (AudioProxy.shouldProxy(r.url)) {
+      return AudioSource(await AudioProxy.instance.wrap(r.url, r.headers));
+    }
     return r;
   }
 

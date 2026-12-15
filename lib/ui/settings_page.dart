@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/diag.dart';
 import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/music_source.dart';
@@ -548,6 +549,16 @@ class _AboutSection extends StatelessWidget {
             ClipboardData(text: context.read<MusicSource>().lastSearchInfo),
           ),
         ),
+        ListTile(
+          leading: const Icon(Icons.receipt_long),
+          title: const Text('Registro técnico'),
+          subtitle: const Text(
+            'Qué pasó al cargar cada canción. Cópialo y envíamelo si algo falla.',
+          ),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const _DiagPage()),
+          ),
+        ),
         const _Header('Privacidad'),
         const ListTile(
           leading: Icon(Icons.shield_outlined),
@@ -792,4 +803,44 @@ class _AssistantSettingsState extends State<AssistantSettings> {
       ],
     );
   }
+}
+
+class _DiagPage extends StatelessWidget {
+  const _DiagPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Registro técnico'),
+      actions: [
+        IconButton(
+          tooltip: 'Copiar',
+          icon: const Icon(Icons.copy),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: Diag.dump()));
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Registro copiado')),
+            );
+          },
+        ),
+      ],
+    ),
+    body: ValueListenableBuilder<int>(
+      valueListenable: Diag.changes,
+      builder: (_, _, _) => Diag.lines.isEmpty
+          ? const Center(child: Text('Sin eventos todavía'))
+          : ListView.builder(
+              padding: const EdgeInsets.all(12),
+              reverse: true,
+              itemCount: Diag.lines.length,
+              itemBuilder: (_, i) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: SelectableText(
+                  Diag.lines[Diag.lines.length - 1 - i],
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ),
+            ),
+    ),
+  );
 }

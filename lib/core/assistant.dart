@@ -72,7 +72,7 @@ class MusicAssistant {
             },
           }),
         )
-        .timeout(const Duration(seconds: 40));
+        .timeout(const Duration(seconds: 25));
     final body = jsonDecode(utf8.decode(res.bodyBytes));
     if (res.statusCode != 200) {
       final err = body is Map ? body['error'] : null;
@@ -100,7 +100,9 @@ class MusicAssistant {
     List<String> genres = const [],
     List<Track> recent = const [],
     int count = 20,
+    void Function(String status)? onStatus,
   }) async {
+    onStatus?.call('Pensando tu lista…');
     final prompt =
         '''
 Eres el asistente musical de la app Sonora. El usuario pide: "$request".
@@ -132,15 +134,20 @@ Elige $count canciones reales que existan en YouTube Music y encajen con la peti
         .toList();
     // Buscamos en paralelo, en grupos de 5 para no saturar.
     final found = List<Track?>.filled(songs.length, null);
+    var done = 0;
     for (var i = 0; i < songs.length; i += 5) {
+      onStatus?.call('Buscando canciones $done/${songs.length}…');
       await Future.wait([
         for (var j = i; j < songs.length && j < i + 5; j++)
           () async {
             final s = songs[j];
             try {
-              final r = await source.shelf('${s['title']} ${s['artist']}');
+              final r = await source
+                  .shelf('${s['title']} ${s['artist']}')
+                  .timeout(const Duration(seconds: 12));
               if (r.isNotEmpty) found[j] = r.first;
             } catch (_) {}
+            done++;
           }(),
       ]);
     }

@@ -10,6 +10,7 @@ import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
 import 'auto_eq.dart';
+import 'diag.dart';
 import 'platform.dart';
 import 'settings.dart';
 
@@ -65,6 +66,7 @@ class PlayerController extends ChangeNotifier {
           return;
         }
         // Fallo al abrir el stream (URL rechazada, caducada, etc.).
+        Diag.log('mpv: $e');
         if (index >= 0) _onLoadFailure(index, e);
       }),
     ]);
@@ -549,6 +551,7 @@ class PlayerController extends ChangeNotifier {
     final n = (_attempts[i] ?? 0) + 1;
     _attempts[i] = n;
     final t = queue[i];
+    Diag.log('fallo carga "${t.title}" (${t.id}) intento $n: $e');
     if (n == 1 && t.url == null) {
       error = 'Probando otra fuente…';
       notifyListeners();
