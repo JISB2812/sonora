@@ -9,6 +9,7 @@ import 'downloads.dart';
 import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
+import 'audio_proxy.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
 import 'haptics.dart';
@@ -284,7 +285,11 @@ class PlayerController extends ChangeNotifier {
     bool retry = false,
   }) async {
     if (i < 0 || i >= queue.length) return;
-    if (!retry) _attempts.remove(i);
+    if (!retry) {
+      _attempts.remove(i);
+      _fileTried.remove(queue[i].id);
+    }
+    _proxyUrl = null;
     _watchdog?.cancel();
     index = i;
     error = null;
@@ -324,6 +329,7 @@ class PlayerController extends ChangeNotifier {
             await (p as dynamic).setProperty('user-agent', ua ?? 'Mozilla/5.0');
           } catch (_) {}
         }
+        _proxyUrl = AudioProxy.isLocal(src.url) ? src.url : null;
         media = Media(src.url.toString(), httpHeaders: src.headers);
       }
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
@@ -573,9 +579,31 @@ class PlayerController extends ChangeNotifier {
 
   /// Escalera de recuperación: 1) otro extractor, 2) otra versión de la
   /// misma canción, 3) aviso corto y pasar a la siguiente.
+  Uri? _proxyUrl;
+  final Set<String> _fileTried = {};
+
   Future<void> _onLoadFailure(int i, Object e) async {
     if (i != index || i >= queue.length) return;
     _watchdog?.cancel();
+    // Plan B del proxy: bajar el audio completo y abrirlo como archivo.
+    final pu = _proxyUrl;
+    final tr = queue[i];
+    if (pu != null && _fileTried.add(tr.id)) {
+      Diag.log('fallo con proxy "${tr.title}": $e → descargo a archivo');
+      error = 'Preparando la canción…';
+      loading = true;
+      notifyListeners();
+      try {
+        final path = await AudioProxy.instance.toFile(pu);
+        if (i != index) return;
+        error = null;
+        await _player.open(Media(Uri.file(path).toString()), play: true);
+        return;
+      } catch (e2) {
+        Diag.log('archivo temporal falló: $e2');
+        if (i != index) return;
+      }
+    }
     final n = (_attempts[i] ?? 0) + 1;
     _attempts[i] = n;
     final t = queue[i];

@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path_provider/path_provider.dart';
 
 import 'diag.dart';
 
@@ -8,6 +11,11 @@ import 'diag.dart';
 /// "x\0", rango como parámetro (&range=a-b), número de petición (&rn=) y el
 /// User-Agent del cliente que generó la URL. Lo hace por bloques para evitar
 /// la limitación de velocidad de googlevideo.
+///
+/// Cada bloque se valida antes de enviarlo a mpv: se siguen redirecciones a
+/// mano, se rechazan respuestas que no son audio (HTML, JSON, vacías), se
+/// decodifica el formato UMP de googlevideo y, si un modo no sirve, se prueba
+/// el siguiente (POST → GET con &range → GET con cabecera Range).
 class AudioProxy {
   AudioProxy._();
   static final AudioProxy instance = AudioProxy._();
@@ -17,7 +25,8 @@ class AudioProxy {
   final Map<String, _Entry> _entries = {};
   final HttpClient _client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 10)
-    ..idleTimeout = const Duration(seconds: 15);
+    ..idleTimeout = const Duration(seconds: 15)
+    ..autoUncompress = false;
   int _seq = 0;
 
   Future<void> _ensure() async {
@@ -26,6 +35,9 @@ class AudioProxy {
   }
 
   static bool shouldProxy(Uri u) => u.host.endsWith('googlevideo.com');
+
+  static bool isLocal(Uri u) =>
+      u.host == '127.0.0.1' && u.pathSegments.firstOrNull == 'a';
 
   /// Registra una URL de googlevideo y devuelve la URL local equivalente.
   Future<Uri> wrap(Uri url, Map<String, String> headers) async {
@@ -36,23 +48,67 @@ class AudioProxy {
     return Uri.parse('http://127.0.0.1:${_server!.port}/a/$key');
   }
 
+  /// Plan B: descarga el audio completo a un archivo temporal (mismos modos y
+  /// validaciones) para que mpv lo abra como archivo local.
+  Future<String> toFile(Uri local, {Duration timeout = const Duration(seconds: 60)}) async {
+    final e = _entries[local.pathSegments.length == 2 ? local.pathSegments[1] : ''];
+    if (e == null) throw Exception('entrada del proxy vencida');
+    final dir = await getTemporaryDirectory();
+    // Conservar solo los últimos archivos temporales.
+    try {
+      final old = dir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.contains('sonora_') && f.path.endsWith('.m4a'))
+          .toList()
+        ..sort((a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      for (final f in old.skip(8)) {
+        f.deleteSync();
+      }
+    } catch (_) {}
+    final f = File('${dir.path}/sonora_${local.pathSegments[1]}.m4a');
+    final sw = Stopwatch()..start();
+    final sink = f.openWrite();
+    try {
+      var pos = 0;
+      final clen = e.clen;
+      var first = true;
+      while (clen == null ? first : pos < clen) {
+        if (sw.elapsed > timeout) throw TimeoutException('descarga lenta');
+        final to = clen == null ? pos + _chunk - 1 : (pos + _chunk - 1).clamp(0, clen - 1);
+        final b = first ? await _firstBlock(e, pos, to) : await _block(e, pos, to);
+        if (b.isEmpty) break;
+        sink.add(b);
+        pos += b.length;
+        first = false;
+        if (clen == null && b.length < _chunk) break;
+      }
+    } finally {
+      await sink.close();
+    }
+    Diag.log('proxy: archivo listo ${(await f.length()) ~/ 1024} KB en ${sw.elapsedMilliseconds} ms');
+    return f.path;
+  }
+
   Future<void> _handle(HttpRequest req) async {
     final res = req.response;
+    _Entry? e;
     try {
       final key = req.uri.pathSegments.length == 2 ? req.uri.pathSegments[1] : '';
-      final e = _entries[key];
+      e = _entries[key];
       if (e == null) {
         res.statusCode = 404;
         await res.close();
         return;
       }
-      final clen = int.tryParse(e.url.queryParameters['clen'] ?? '');
-      final mime = e.url.queryParameters['mime'] ?? 'audio/mp4';
-      final range = RegExp(r'bytes=(\d*)-(\d*)').firstMatch(
-        req.headers.value(HttpHeaders.rangeHeader) ?? '',
-      );
+      final clen = e.clen;
+      final rangeHdr = req.headers.value(HttpHeaders.rangeHeader);
+      final range = RegExp(r'bytes=(\d*)-(\d*)').firstMatch(rangeHdr ?? '');
       var start = int.tryParse(range?[1] ?? '') ?? 0;
       int? end = int.tryParse(range?[2] ?? '');
+      if (e.requests++ < 3) {
+        Diag.log('proxy: mpv ${req.method} Range=${rangeHdr ?? '-'} clen=${clen ?? '?'}');
+      }
       if (clen != null) {
         end = (end == null || end >= clen) ? clen - 1 : end;
         if (start >= clen) {
@@ -62,36 +118,12 @@ class AudioProxy {
           return;
         }
       }
-
-      // Primer bloque: decide el modo que acepta el servidor.
       final firstEnd = clen == null
           ? start + _chunk - 1
           : (start + _chunk - 1 < end! ? start + _chunk - 1 : end);
-      var first = await _fetch(e, start, firstEnd);
-      if (first.statusCode >= 400) {
-        Diag.log('proxy: ${e.mode} → HTTP ${first.statusCode}; pruebo otro modo');
-        await first.drain<void>();
-        e.mode = e.mode == _Mode.post ? _Mode.getParam : _Mode.getHeader;
-        first = await _fetch(e, start, firstEnd);
-        if (first.statusCode >= 400 && e.mode != _Mode.getHeader) {
-          await first.drain<void>();
-          e.mode = _Mode.getHeader;
-          first = await _fetch(e, start, firstEnd);
-        }
-      }
-      if (first.statusCode >= 400) {
-        Diag.log('proxy: falló con todos los modos (HTTP ${first.statusCode}) ${e.url}');
-        await first.drain<void>();
-        res.statusCode = first.statusCode;
-        await res.close();
-        return;
-      }
-      if (!e.logged) {
-        e.logged = true;
-        Diag.log('proxy: OK modo ${e.mode.name} ${e.url}');
-      }
+      final first = await _firstBlock(e, start, firstEnd);
 
-      res.headers.contentType = ContentType.parse(mime);
+      res.headers.contentType = ContentType.parse(e.mime);
       res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
       if (clen != null) {
         res.statusCode = range != null ? HttpStatus.partialContent : HttpStatus.ok;
@@ -99,41 +131,117 @@ class AudioProxy {
         if (range != null) {
           res.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$clen');
         }
+      } else {
+        res.statusCode = HttpStatus.ok;
       }
       if (req.method == 'HEAD') {
-        await first.drain<void>();
         await res.close();
         return;
       }
-      await res.addStream(first);
+      if (e.requests <= 3) {
+        Diag.log('proxy: → mpv ${res.statusCode} ${res.contentLength} B (${e.mime}), primer bloque ${first.length} B');
+      }
+      res.add(first);
       if (clen == null) {
         await res.close();
         return;
       }
-      var pos = firstEnd + 1;
+      var pos = start + first.length;
       while (pos <= end!) {
         final to = pos + _chunk - 1 < end ? pos + _chunk - 1 : end;
-        final r = await _fetch(e, pos, to);
-        if (r.statusCode >= 400) {
-          Diag.log('proxy: bloque $pos falló HTTP ${r.statusCode}');
-          await r.drain<void>();
-          break;
-        }
-        await res.addStream(r);
-        pos = to + 1;
+        final b = await _block(e, pos, to);
+        if (b.isEmpty) throw Exception('bloque vacío en $pos');
+        res.add(b);
+        await res.flush();
+        pos += b.length;
       }
       await res.close();
+    } on _ProxyFail catch (err) {
+      Diag.log('proxy: $err');
+      try {
+        res.statusCode = HttpStatus.badGateway;
+        await res.close();
+      } catch (_) {}
     } catch (err) {
-      // El reproductor cerró la conexión (salto, seek): es normal.
+      // El reproductor cerró la conexión (salto, seek) o se cortó un bloque.
+      if (e != null && e.requests <= 3) Diag.log('proxy: conexión cerrada: $err');
       try {
         await res.close();
       } catch (_) {}
     }
   }
 
-  Future<HttpClientResponse> _fetch(_Entry e, int from, int to) async {
+  /// Primer bloque de una petición: elige el modo que funcione.
+  Future<Uint8List> _firstBlock(_Entry e, int from, int to) async {
+    final errors = <String>[];
+    for (var attempt = 0; attempt < _Mode.values.length; attempt++) {
+      try {
+        final b = await _block(e, from, to, check: from == 0);
+        if (!e.logged) {
+          e.logged = true;
+          Diag.log('proxy: OK modo ${e.mode.name}${e.ump ? ' (UMP)' : ''} ${e.url}');
+        }
+        return b;
+      } catch (err) {
+        errors.add('${e.mode.name}: $err');
+        if (e.mode == _Mode.values.last) break;
+        e.mode = _Mode.values[e.mode.index + 1];
+      }
+    }
+    throw _ProxyFail('falló con todos los modos → ${errors.join(' | ')}');
+  }
+
+  /// Pide un bloque [from, to] y devuelve sus bytes de audio ya validados.
+  Future<Uint8List> _block(_Entry e, int from, int to, {bool check = false}) async {
+    var url = e.url;
+    for (var hop = 0; hop < 5; hop++) {
+      final r = await _fetch(e, url, from, to);
+      final status = r.statusCode;
+      final ctype = r.headers.contentType?.mimeType ?? '';
+      if (status >= 300 && status < 400) {
+        final loc = r.headers.value(HttpHeaders.locationHeader);
+        await r.drain<void>();
+        if (loc == null) throw Exception('HTTP $status sin Location');
+        final to = url.resolve(loc);
+        // Quitar range/rn que añadimos nosotros; se vuelven a poner por bloque.
+        url = to.replace(
+          queryParameters: Map.of(to.queryParameters)
+            ..remove('range')
+            ..remove('rn'),
+        );
+        e.url = url; // las siguientes peticiones van directo al destino
+        Diag.log('proxy: redirección $status → ${url.host}');
+        continue;
+      }
+      final body = await r
+          .fold<BytesBuilder>(BytesBuilder(copy: false), (b, d) => b..add(d))
+          .timeout(const Duration(seconds: 30));
+      var bytes = body.takeBytes();
+      if (status < 200 || status >= 300) {
+        throw Exception('HTTP $status $ctype ${bytes.length} B');
+      }
+      if (ctype.contains('vnd.yt-ump')) {
+        e.ump = true;
+        bytes = decodeUmp(bytes);
+      }
+      if (bytes.isEmpty) throw Exception('HTTP $status vacío ($ctype)');
+      if (ctype == 'text/html' || ctype.contains('json') || ctype.contains('xml')) {
+        throw Exception('HTTP $status devolvió $ctype, no audio');
+      }
+      if (check && !looksLikeMedia(bytes)) {
+        throw Exception('HTTP $status no parece audio ($ctype): ${_hex(bytes)}');
+      }
+      // Si el servidor ignoró el rango y mandó más, recortar a lo pedido.
+      final want = to - from + 1;
+      if (bytes.length > want) bytes = Uint8List.sublistView(bytes, 0, want);
+      return bytes;
+    }
+    throw Exception('demasiadas redirecciones');
+  }
+
+  Future<HttpClientResponse> _fetch(_Entry e, Uri url, int from, int to) async {
     final rn = ++e.rn;
-    final base = e.url.toString();
+    final base = url.toString();
     final HttpClientRequest req;
     switch (e.mode) {
       case _Mode.post:
@@ -141,12 +249,13 @@ class AudioProxy {
       case _Mode.getParam:
         req = await _client.getUrl(Uri.parse('$base&range=$from-$to&rn=$rn'));
       case _Mode.getHeader:
-        req = await _client.getUrl(e.url);
+        req = await _client.getUrl(url);
         req.headers.set(HttpHeaders.rangeHeader, 'bytes=$from-$to');
     }
+    req.followRedirects = false;
     req.headers.set(HttpHeaders.userAgentHeader, e.ua ?? _defaultUa);
     req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-    if (e.url.queryParameters['c']?.startsWith('WEB') ?? false) {
+    if (url.queryParameters['c']?.startsWith('WEB') ?? false) {
       req.headers.set('Origin', 'https://www.youtube.com');
       req.headers.set('Referer', 'https://www.youtube.com/');
     }
@@ -159,15 +268,93 @@ class AudioProxy {
 
   static const _defaultUa =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0';
+
+  static String _hex(List<int> b) => b
+      .take(12)
+      .map((x) => x.toRadixString(16).padLeft(2, '0'))
+      .join(' ');
+
+  /// ¿Empieza como un archivo de audio (MP4/M4A o WebM)?
+  static bool looksLikeMedia(List<int> b) {
+    if (b.length >= 4 && b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3) {
+      return true; // WebM/Matroska
+    }
+    if (b.length >= 8) {
+      final box = String.fromCharCodes(b.sublist(4, 8));
+      return const {'ftyp', 'styp', 'sidx', 'moov', 'moof', 'free', 'mdat'}.contains(box);
+    }
+    return false;
+  }
+
+  /// Formato UMP de googlevideo: secuencia de partes [tipo][tamaño][datos]
+  /// con enteros de longitud variable. Las partes MEDIA (21) llevan un byte
+  /// de cabecera y luego el audio.
+  static Uint8List decodeUmp(Uint8List data) {
+    final out = BytesBuilder(copy: false);
+    var i = 0;
+    (int, int)? varint() {
+      if (i >= data.length) return null;
+      final b0 = data[i];
+      final size = b0 < 0x80
+          ? 1
+          : b0 < 0xC0
+          ? 2
+          : b0 < 0xE0
+          ? 3
+          : b0 < 0xF0
+          ? 4
+          : 5;
+      if (i + size > data.length) return null;
+      int v;
+      switch (size) {
+        case 1:
+          v = b0;
+        case 2:
+          v = (b0 & 0x3F) + 64 * data[i + 1];
+        case 3:
+          v = (b0 & 0x1F) + 32 * (data[i + 1] + 256 * data[i + 2]);
+        case 4:
+          v = (b0 & 0x0F) + 16 * (data[i + 1] + 256 * (data[i + 2] + 256 * data[i + 3]));
+        default:
+          v = data[i + 1] + 256 * (data[i + 2] + 256 * (data[i + 3] + 256 * data[i + 4]));
+      }
+      i += size;
+      return (v, size);
+    }
+
+    while (i < data.length) {
+      final type = varint();
+      final len = varint();
+      if (type == null || len == null || i + len.$1 > data.length) break;
+      if (type.$1 == 21 && len.$1 > 1) {
+        out.add(Uint8List.sublistView(data, i + 1, i + len.$1));
+      }
+      i += len.$1;
+    }
+    return out.takeBytes();
+  }
+}
+
+class _ProxyFail implements Exception {
+  _ProxyFail(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }
 
 enum _Mode { post, getParam, getHeader }
 
 class _Entry {
-  _Entry(this.url, this.ua);
-  final Uri url;
+  _Entry(this.url, this.ua)
+    : clen = int.tryParse(url.queryParameters['clen'] ?? ''),
+      mime = (url.queryParameters['mime'] ?? 'audio/mp4').split(';').first;
+  Uri url;
   final String? ua;
+  final int? clen;
+  final String mime;
   _Mode mode = _Mode.post;
   int rn = 0;
+  int requests = 0;
   bool logged = false;
+  bool ump = false;
 }
