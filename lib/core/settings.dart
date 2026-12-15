@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'haptics.dart';
+
 enum AudioQuality { high, normal, low }
 
 extension AudioQualityLabel on AudioQuality {
@@ -124,6 +126,7 @@ class Settings extends ChangeNotifier {
   String geminiKey = '';
   bool enhance = false;
   bool autoEqAi = true;
+
   /// Salida elegida: auto (detectar), headphones, speaker o tv.
   String output = 'auto';
   // Estado del ecualizador automático (no se guarda).
@@ -133,8 +136,19 @@ class Settings extends ChangeNotifier {
   // Inicio personalizable.
   List<String> homeOrder = List.of(homeSectionIds);
   Set<String> homeHidden = {};
+
   /// Tamaño de tarjetas del Inicio: 0 compacto, 1 normal, 2 grande.
   int homeDensity = 1;
+
+  /// Vibración corta al dar favorito, encolar o cambiar de pista.
+  bool haptics = true;
+
+  /// Token de ListenBrainz (vacío = no se envían escuchas).
+  String listenBrainzToken = '';
+
+  /// Primer uso (ms) y respuesta de la encuesta (-1 = sin responder).
+  int firstRun = 0;
+  int survey = -1;
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -170,7 +184,17 @@ class Settings extends ChangeNotifier {
     ];
     homeHidden = (_p.getStringList('homeHidden') ?? const []).toSet();
     homeDensity = (_p.getInt('homeDensity') ?? 1).clamp(0, 2);
-    style = AppStyle.values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
+    haptics = _p.getBool('haptics') ?? true;
+    Haptics.enabled = haptics;
+    listenBrainzToken = _p.getString('lbToken') ?? '';
+    survey = _p.getInt('survey') ?? -1;
+    firstRun = _p.getInt('firstRun') ?? 0;
+    if (firstRun == 0) {
+      firstRun = DateTime.now().millisecondsSinceEpoch;
+      _p.setInt('firstRun', firstRun);
+    }
+    style = AppStyle
+        .values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
   }
 
   void setAutoEqAi(bool v) => _set(() {
@@ -198,12 +222,11 @@ class Settings extends ChangeNotifier {
   });
 
   /// Ganancias activas del ecualizador.
-  List<double> get eqGains =>
-      eqPreset == 'Personalizado'
-          ? customEq
-          : eqPreset == 'Automático'
-          ? autoGains
-          : eqPresets[eqPreset]!;
+  List<double> get eqGains => eqPreset == 'Personalizado'
+      ? customEq
+      : eqPreset == 'Automático'
+      ? autoGains
+      : eqPresets[eqPreset]!;
 
   void setGeminiKey(String v) => _set(() {
     geminiKey = v.trim();
@@ -256,6 +279,26 @@ class Settings extends ChangeNotifier {
     homeDensity = v;
     _p.setInt('homeDensity', v);
   });
+  void setHaptics(bool v) => _set(() {
+    haptics = v;
+    Haptics.enabled = v;
+    _p.setBool('haptics', v);
+  });
+  void setListenBrainzToken(String v) => _set(() {
+    listenBrainzToken = v.trim();
+    _p.setString('lbToken', listenBrainzToken);
+  });
+  void answerSurvey(int v) => _set(() {
+    survey = v;
+    _p.setInt('survey', v);
+  });
+
+  /// La encuesta aparece una sola vez, tras 7 días de uso.
+  bool get showSurvey =>
+      survey < 0 &&
+      DateTime.now().millisecondsSinceEpoch - firstRun >
+          const Duration(days: 7).inMilliseconds;
+
   void resetHome() => _set(() {
     homeOrder = List.of(homeSectionIds);
     homeHidden = {};

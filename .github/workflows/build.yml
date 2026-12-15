@@ -45,7 +45,12 @@ jobs:
           fi
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter build apk --release --split-per-abi --build-number=$BUILD --dart-define=BUILD=$BUILD
+      - run: flutter test
+      - run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols --build-number=$BUILD --dart-define=BUILD=$BUILD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-symbols
+          path: build/symbols
       - name: Renombrar APKs
         run: |
           mkdir out

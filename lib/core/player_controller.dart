@@ -11,6 +11,8 @@ import 'models.dart';
 import 'music_source.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
+import 'haptics.dart';
+import 'listenbrainz.dart';
 import 'platform.dart';
 import 'settings.dart';
 
@@ -37,7 +39,9 @@ class PlayerController extends ChangeNotifier {
         position = v;
         // Guardar por dónde va el episodio de podcast (cada ~10 s).
         final c = current;
-        if (c != null && c.isPodcast && (v.inSeconds - _lastPodSave).abs() >= 10) {
+        if (c != null &&
+            c.isPodcast &&
+            (v.inSeconds - _lastPodSave).abs() >= 10) {
           _lastPodSave = v.inSeconds;
           library.savePodcastPosition(c.id, v.inSeconds, duration.inSeconds);
         }
@@ -225,6 +229,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> playTrack(Track t) => playList([t]);
 
   void addToQueue(Track t) {
+    Haptics.tap();
     queue.add(t);
     if (isRemote) {
       if (index < 0) index = 0;
@@ -238,6 +243,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   void playNext(Track t) {
+    Haptics.tap();
     queue.insert(index + 1, t);
     if (isRemote) {
       if (index < 0) index = 0;
@@ -327,7 +333,10 @@ class PlayerController extends ChangeNotifier {
       // Vigilante: si en 15 s no empezó a sonar, se considera fallo.
       if (autoplay && !t.isRadio) {
         _watchdog = Timer(const Duration(seconds: 15), () {
-          if (index == i && token == _loadToken && position == Duration.zero && !playing) {
+          if (index == i &&
+              token == _loadToken &&
+              position == Duration.zero &&
+              !playing) {
             _onLoadFailure(i, 'tiempo de espera agotado');
           }
         });
@@ -341,7 +350,10 @@ class PlayerController extends ChangeNotifier {
             );
         await _player.seek(startAt);
       }
-      if (t.isSong) library.addToHistory(t);
+      if (t.isSong) {
+        library.addToHistory(t);
+        _scheduleScrobble(t, token);
+      }
       // Precarga la URL de la siguiente para que el cambio sea inmediato.
       if (i + 1 < queue.length) {
         final nx = queue[i + 1];
@@ -441,6 +453,22 @@ class PlayerController extends ChangeNotifier {
         await _playAt(index + 1);
       }
     }
+  }
+
+  /// ListenBrainz: se envía si la canción sigue sonando tras 30 s
+  /// (o la mitad, si es más corta).
+  void _scheduleScrobble(Track t, int token) {
+    final key = settings.listenBrainzToken;
+    if (key.isEmpty) return;
+    final started = DateTime.now();
+    final wait = t.durationSec > 0 && t.durationSec < 60
+        ? Duration(seconds: t.durationSec ~/ 2)
+        : const Duration(seconds: 30);
+    Timer(wait, () {
+      if (token == _loadToken && current == t) {
+        ListenBrainz.submit(key, t, started);
+      }
+    });
   }
 
   Future<void> togglePlay() async {
@@ -564,7 +592,9 @@ class PlayerController extends ChangeNotifier {
         final alts = await source
             .shelf('${t.title} ${t.artist}')
             .timeout(const Duration(seconds: 10));
-        final alt = alts.where((x) => x.id != t.id && !queue.contains(x)).firstOrNull;
+        final alt = alts
+            .where((x) => x.id != t.id && !queue.contains(x))
+            .firstOrNull;
         if (alt != null && i == index) {
           queue[i] = alt;
           await _playAt(i, retry: true);
@@ -590,6 +620,7 @@ class PlayerController extends ChangeNotifier {
     }
     return m.length > 120 ? '${m.substring(0, 120)}…' : m;
   }
+
   bool _fxFailed = false;
 
   Future<void> _recoverFromFilterError() async {

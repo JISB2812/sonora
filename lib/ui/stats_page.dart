@@ -25,6 +25,8 @@ class StatsPage extends StatelessWidget {
             _Stat('Favoritas', '${lib.favorites.length}'),
           ],
         ),
+        const SizedBox(height: 16),
+        _Achievements(lib.totalPlays),
         const SizedBox(height: 24),
         Text(
           'Tus artistas más escuchados',
@@ -100,4 +102,65 @@ class _Stat extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Logros por cantidad de canciones escuchadas.
+class _Achievements extends StatelessWidget {
+  const _Achievements(this.plays);
+  final int plays;
+
+  static const _goals = [
+    (10, '🎧', 'Primeros pasos'),
+    (100, '🎶', 'Oído fino'),
+    (500, '🔥', 'Fan de verdad'),
+    (1000, '🏆', 'Mil canciones'),
+    (5000, '💎', 'Leyenda de Sonora'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final next = _goals.where((g) => plays < g.$1).firstOrNull;
+    final got = _goals.where((g) => plays >= g.$1).toList();
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              got.isEmpty
+                  ? 'Tu primer logro llega a las 10 canciones'
+                  : '¡Ya escuchaste ${got.last.$1 >= 1000 ? '${got.last.$1 ~/ 1000}.000' : got.last.$1} canciones! ${got.last.$2}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final g in _goals)
+                  Chip(
+                    avatar: Text(plays >= g.$1 ? g.$2 : '🔒'),
+                    label: Text(g.$3),
+                    backgroundColor: plays >= g.$1
+                        ? scheme.primaryContainer
+                        : null,
+                  ),
+              ],
+            ),
+            if (next != null) ...[
+              const SizedBox(height: 10),
+              LinearProgressIndicator(value: plays / next.$1),
+              const SizedBox(height: 4),
+              Text(
+                'Faltan ${next.$1 - plays} para "${next.$3}"',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

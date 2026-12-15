@@ -7,6 +7,7 @@ import '../core/connect_service.dart';
 import '../core/diag.dart';
 import '../core/downloads.dart';
 import '../core/library.dart';
+import '../core/listenbrainz.dart';
 import '../core/music_source.dart';
 import '../core/platform.dart';
 import '../core/settings.dart';
@@ -243,6 +244,13 @@ class _AppearanceSection extends StatelessWidget {
           subtitle: const Text('El fondo toma el color de la carátula'),
           value: s.dynamicColor,
           onChanged: s.setDynamicColor,
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.vibration),
+          title: const Text('Vibración al tocar'),
+          subtitle: const Text('Al dar favorito o añadir a la cola (Android)'),
+          value: s.haptics,
+          onChanged: s.setHaptics,
         ),
         const _Header('Letras'),
         SwitchListTile(
@@ -491,6 +499,37 @@ class _ProfilesSection extends StatelessWidget {
             lib.signOut();
           },
         ),
+        if (lib.current case final p?)
+          ListTile(
+            leading: const Icon(Icons.delete_sweep_outlined),
+            title: Text('Borrar los datos de ${p.name}'),
+            subtitle: const Text(
+              'Historial, favoritos, listas, estadísticas y podcasts',
+            ),
+            onTap: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text('¿Borrar los datos de ${p.name}?'),
+                  content: const Text(
+                    'Se borran su historial, favoritos, listas y estadísticas '
+                    'de este equipo. No se puede deshacer.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Borrar datos'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok == true) lib.clearProfileData();
+            },
+          ),
       ],
     );
   }
@@ -555,10 +594,26 @@ class _AboutSection extends StatelessWidget {
           subtitle: const Text(
             'Qué pasó al cargar cada canción. Cópialo y envíamelo si algo falla.',
           ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const _DiagPage()),
-          ),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const _DiagPage())),
         ),
+        const _Header('Ayuda'),
+        ListTile(
+          leading: const Icon(Icons.help_outline),
+          title: const Text('Preguntas frecuentes'),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const _FaqPage())),
+        ),
+        if (!isAndroid)
+          ListTile(
+            leading: const Icon(Icons.keyboard),
+            title: const Text('Atajos de teclado'),
+            subtitle: const Text('Pulsa F1 o ? en cualquier pantalla'),
+          ),
+        const _Header('Integraciones'),
+        const _ListenBrainzTile(),
         const _Header('Privacidad'),
         const ListTile(
           leading: Icon(Icons.shield_outlined),
@@ -698,7 +753,10 @@ class _StyleCard extends StatelessWidget {
                 style: TextStyle(color: fg, fontWeight: FontWeight.bold),
               ),
               if (selected)
-                Text('Activo', style: TextStyle(color: fg.withValues(alpha: 0.7))),
+                Text(
+                  'Activo',
+                  style: TextStyle(color: fg.withValues(alpha: 0.7)),
+                ),
             ],
           ),
         ),
@@ -754,9 +812,8 @@ class _AssistantSettingsState extends State<AssistantSettings> {
           subtitle: const Text(_url),
           onTap: () {
             Clipboard.setData(const ClipboardData(text: _url));
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Enlace copiado')));
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('Enlace copiado')));
           },
         ),
         Padding(
@@ -818,9 +875,9 @@ class _DiagPage extends StatelessWidget {
           icon: const Icon(Icons.copy),
           onPressed: () {
             Clipboard.setData(ClipboardData(text: Diag.dump()));
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Registro copiado')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Registro copiado')));
           },
         ),
       ],
@@ -841,6 +898,138 @@ class _DiagPage extends StatelessWidget {
                 ),
               ),
             ),
+    ),
+  );
+}
+
+class _ListenBrainzTile extends StatelessWidget {
+  const _ListenBrainzTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final on = s.listenBrainzToken.isNotEmpty;
+    return ListTile(
+      leading: const Icon(Icons.podcasts),
+      title: const Text('ListenBrainz (historial de escuchas)'),
+      subtitle: Text(
+        on
+            ? 'Conectado: se envía cada canción tras 30 s de escucha'
+            : 'Opcional y gratis. Pega tu token de listenbrainz.org/settings',
+      ),
+      trailing: on
+          ? TextButton(
+              onPressed: () => s.setListenBrainzToken(''),
+              child: const Text('Desconectar'),
+            )
+          : null,
+      onTap: () async {
+        final ctrl = TextEditingController(text: s.listenBrainzToken);
+        final token = await showDialog<String>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Token de ListenBrainz'),
+            content: TextField(
+              controller: ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(hintText: 'Pega tu token'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                child: const Text('Guardar'),
+              ),
+            ],
+          ),
+        );
+        if (token == null || !context.mounted) return;
+        final messenger = ScaffoldMessenger.of(context);
+        if (token.isEmpty) return s.setListenBrainzToken('');
+        final user = await ListenBrainz.validate(token);
+        if (user == null) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Ese token no es válido. Revísalo.')),
+          );
+          return;
+        }
+        s.setListenBrainzToken(token);
+        messenger.showSnackBar(SnackBar(content: Text('Conectado como $user')));
+      },
+    );
+  }
+}
+
+class _FaqPage extends StatelessWidget {
+  const _FaqPage();
+
+  static const _faq = [
+    (
+      '¿Sonora es gratis?',
+      'Sí. No tiene anuncios, cuentas ni suscripciones. La música viene de '
+          'fuentes públicas como YouTube Music.',
+    ),
+    (
+      '¿Cómo descargo música para escuchar sin internet?',
+      'Toca ⋮ en una canción y elige "Descargar". Verás la etiqueta '
+          '"Offline" y la encontrarás en Biblioteca › Descargas.',
+    ),
+    (
+      'Una canción no carga, ¿qué hago?',
+      'Sonora prueba otra fuente y otra versión sola. Si sigue fallando, '
+          'abre Ajustes › Actualizaciones y acerca de › Registro técnico, '
+          'cópialo y envíalo.',
+    ),
+    (
+      '¿Cómo personalizo el Inicio?',
+      'Toca el botón de controles deslizantes arriba a la derecha del Inicio: puedes '
+          'ordenar u ocultar secciones, cambiar el tamaño y elegir géneros.',
+    ),
+    (
+      '¿Para qué sirven los perfiles?',
+      'Cada persona de la familia tiene su historial, favoritos y listas. '
+          'Toca tu avatar en Inicio para cambiar rápido.',
+    ),
+    (
+      '¿Cómo uso Sonora en la TV o en otro equipo?',
+      'Instala Sonora en ambos equipos en la misma Wi-Fi y usa '
+          'Ajustes › Dispositivo y conexión para controlar uno desde el otro.',
+    ),
+    (
+      '¿Cómo se actualiza?',
+      'En Android se actualiza sola cada 6 horas (o con "Buscar ahora"). '
+          'En Windows, descarga la última versión desde GitHub.',
+    ),
+    (
+      '¿Qué datos guarda Sonora?',
+      'Todo queda en tu equipo. Solo se envían las búsquedas a las fuentes '
+          'de música y, si lo activas, tus pedidos a Gemini o tus escuchas a '
+          'ListenBrainz.',
+    ),
+    (
+      '¿Cómo traduzco una letra?',
+      'Con la clave de Gemini guardada (Ajustes › Asistente IA), abre la '
+          'letra y toca "Traducir".',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Preguntas frecuentes')),
+    body: ListView(
+      padding: const EdgeInsets.all(8),
+      children: [
+        for (final (q, a) in _faq)
+          ExpansionTile(
+            title: Text(q, style: const TextStyle(fontWeight: FontWeight.w600)),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [Text(a)],
+          ),
+      ],
     ),
   );
 }

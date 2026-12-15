@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/lyrics.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
+import '../core/settings.dart';
 
 /// Letras que siguen la canción línea por línea (si hay versión sincronizada).
 class LyricsView extends StatefulWidget {
@@ -19,6 +20,57 @@ class _LyricsViewState extends State<LyricsView> {
   final _scroll = ScrollController();
   final _keys = <GlobalKey>[];
   int _lastIndex = -1;
+  List<String>? _tr;
+  bool _translating = false;
+
+  Future<void> _translate(Lyrics l) async {
+    if (_tr != null) return setState(() => _tr = null);
+    final key = context.read<Settings>().geminiKey;
+    final svc = context.read<LyricsService>();
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _translating = true);
+    try {
+      final lines = l.synced.isNotEmpty
+          ? l.synced.map((e) => e.text).toList()
+          : l.plain!.split('\n');
+      final tr = await svc.translate(key, widget.track.id, lines);
+      if (mounted) setState(() => _tr = tr);
+    } catch (e) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo traducir ahora. Prueba más tarde.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _translating = false);
+    }
+  }
+
+  Widget _withTranslate(Lyrics l, Widget child) {
+    final key = context.select<Settings, String>((s) => s.geminiKey);
+    if (key.isEmpty) return child;
+    return Stack(
+      children: [
+        Positioned.fill(child: child),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: FilterChip(
+            avatar: _translating
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.translate, size: 16),
+            label: const Text('Traducir'),
+            selected: _tr != null,
+            onSelected: _translating ? null : (_) => _translate(l),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   void initState() {
@@ -32,6 +84,7 @@ class _LyricsViewState extends State<LyricsView> {
     if (old.track != widget.track) {
       _future = context.read<LyricsService>().get(widget.track);
       _lastIndex = -1;
+      _tr = null;
     }
   }
 
@@ -65,11 +118,15 @@ class _LyricsViewState extends State<LyricsView> {
           );
         }
         if (l.synced.isEmpty) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              l.plain!,
-              style: const TextStyle(fontSize: 20, height: 1.6),
+          final tr = _tr;
+          return _withTranslate(
+            l,
+            SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Text(
+                tr == null ? l.plain! : tr.join('\n'),
+                style: const TextStyle(fontSize: 20, height: 1.6),
+              ),
             ),
           );
         }
@@ -85,34 +142,55 @@ class _LyricsViewState extends State<LyricsView> {
         }
         _follow(current);
         final accent = Theme.of(context).colorScheme.primary;
-        return ListView.builder(
-          controller: _scroll,
-          padding: const EdgeInsets.symmetric(vertical: 120),
-          itemCount: l.synced.length,
-          itemBuilder: (_, i) {
-            final line = l.synced[i];
-            final active = i == current;
-            return InkWell(
-              key: _keys[i],
-              onTap: () => context.read<PlayerController>().seek(line.time),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 250),
-                  style: TextStyle(
-                    fontSize: active ? 28 : 22,
-                    fontWeight: active ? FontWeight.bold : FontWeight.w500,
-                    color: active
-                        ? accent
-                        : Colors.white.withValues(
-                            alpha: i < current ? 0.45 : 0.7,
+        final tr = _tr;
+        return _withTranslate(
+          l,
+          ListView.builder(
+            controller: _scroll,
+            padding: const EdgeInsets.symmetric(vertical: 120),
+            itemCount: l.synced.length,
+            itemBuilder: (_, i) {
+              final line = l.synced[i];
+              final active = i == current;
+              return InkWell(
+                key: _keys[i],
+                onTap: () => context.read<PlayerController>().seek(line.time),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 250),
+                    style: TextStyle(
+                      fontSize: active ? 28 : 22,
+                      fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                      color: active
+                          ? accent
+                          : Colors.white.withValues(
+                              alpha: i < current ? 0.45 : 0.7,
+                            ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(line.text.isEmpty ? '♪' : line.text),
+                        if (tr != null &&
+                            i < tr.length &&
+                            tr[i].isNotEmpty &&
+                            tr[i] != line.text)
+                          Text(
+                            tr[i],
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w400,
+                              color: Colors.white.withValues(alpha: 0.55),
+                            ),
                           ),
+                      ],
+                    ),
                   ),
-                  child: Text(line.text.isEmpty ? '♪' : line.text),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );

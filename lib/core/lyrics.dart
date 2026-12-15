@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
@@ -21,6 +22,92 @@ class Lyrics {
 /// Letras desde LRCLIB (gratis, sin clave ni cuenta).
 class LyricsService {
   final Map<String, Lyrics> _cache = {};
+  static const _maxDisk = 300;
+
+  /// Caché en disco: letras disponibles sin conexión al repetir canciones.
+  Future<Lyrics?> _fromDisk(String id) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final raw = p.getString('lyr:$id');
+      if (raw == null) return null;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      return Lyrics(
+        synced: _parse(j['s'] as String?),
+        plain: j['p'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _toDisk(String id, String? lrc, String? plain) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final index = p.getStringList('lyr:index') ?? [];
+      index
+        ..remove(id)
+        ..add(id);
+      while (index.length > _maxDisk) {
+        p.remove('lyr:${index.removeAt(0)}');
+      }
+      await p.setString('lyr:$id', jsonEncode({'s': lrc, 'p': plain}));
+      await p.setStringList('lyr:index', index);
+    } catch (_) {}
+  }
+
+  final Map<String, List<String>> _translations = {};
+
+  /// Traduce líneas al español con Gemini (clave del usuario).
+  Future<List<String>> translate(
+    String key,
+    String id,
+    List<String> lines,
+  ) async {
+    final hit = _translations[id];
+    if (hit != null) return hit;
+    final res = await http
+        .post(
+          Uri.parse(
+            'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
+          ),
+          headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+          body: jsonEncode({
+            'contents': [
+              {
+                'role': 'user',
+                'parts': [
+                  {
+                    'text':
+                        'Traduce al español cada línea de esta letra de canción. '
+                        'Devuelve exactamente ${lines.length} elementos, en el mismo orden; '
+                        'si una línea ya está en español o está vacía, devuélvela igual.\n\n'
+                        '${jsonEncode(lines)}',
+                  },
+                ],
+              },
+            ],
+            'generationConfig': {
+              'temperature': 0.2,
+              'responseMimeType': 'application/json',
+              'responseSchema': {
+                'type': 'ARRAY',
+                'items': {'type': 'STRING'},
+              },
+            },
+          }),
+        )
+        .timeout(const Duration(seconds: 40));
+    if (res.statusCode != 200) {
+      throw Exception('Gemini respondió ${res.statusCode}');
+    }
+    final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    final text = body['candidates'][0]['content']['parts'][0]['text'] as String;
+    final out = (jsonDecode(text) as List).map((e) => '$e').toList();
+    while (out.length < lines.length) {
+      out.add('');
+    }
+    return _translations[id] = out;
+  }
 
   static final _noise = RegExp(
     r'\s*[\(\[][^\)\]]*(official|oficial|video|videoclip|audio|lyric|letra|visualizer|hd|4k|remaster)[^\)\]]*[\)\]]',
@@ -45,6 +132,8 @@ class LyricsService {
   Future<Lyrics> get(Track t) async {
     final hit = _cache[t.id];
     if (hit != null) return hit;
+    final disk = await _fromDisk(t.id);
+    if (disk != null && !disk.isEmpty) return _cache[t.id] = disk;
     final (artist, title) = _clean(t);
     Lyrics result = const Lyrics();
     try {
@@ -75,6 +164,13 @@ class LyricsService {
             synced: _parse(best['syncedLyrics'] as String?),
             plain: best['plainLyrics'] as String?,
           );
+          if (!result.isEmpty) {
+            _toDisk(
+              t.id,
+              best['syncedLyrics'] as String?,
+              best['plainLyrics'] as String?,
+            );
+          }
         }
       }
     } catch (_) {}

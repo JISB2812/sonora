@@ -79,12 +79,14 @@ class SonoraApp extends StatelessWidget {
         Brightness.light,
         seed: Color(settings.accent),
         style: settings.style,
+        density: settings.homeDensity,
       ),
       darkTheme: buildTheme(
         Brightness.dark,
         seed: Color(settings.accent),
         pureBlack: settings.pureBlack,
         style: settings.style,
+        density: settings.homeDensity,
       ),
       themeMode: settings.themeMode,
       home: !settings.onboarded

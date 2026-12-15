@@ -9,6 +9,7 @@ ThemeData buildTheme(
   Color seed = accent,
   bool pureBlack = false,
   AppStyle style = AppStyle.clasico,
+  int density = 1,
 }) {
   final dark = brightness == Brightness.dark;
   final neon = style == AppStyle.neon;
@@ -33,8 +34,29 @@ ThemeData buildTheme(
               : const Color(0xFF121214))
         : (style == AppStyle.minimal ? const Color(0xFFF7F7F9) : null),
   );
+  // Superficies flotantes en negro puro cuando se elige AMOLED.
+  final amoled = dark && pureBlack;
   return ThemeData(
     useMaterial3: true,
+    // Densidad elegida en "Personalizar Inicio" (compacto/normal/grande).
+    visualDensity: switch (density) {
+      0 => VisualDensity.compact,
+      2 => const VisualDensity(horizontal: 0.5, vertical: 0.5),
+      _ => VisualDensity.standard,
+    },
+    bottomSheetTheme: amoled
+        ? const BottomSheetThemeData(
+            backgroundColor: Colors.black,
+            modalBackgroundColor: Colors.black,
+          )
+        : null,
+    dialogTheme: amoled
+        ? const DialogThemeData(backgroundColor: Colors.black)
+        : null,
+    popupMenuTheme: amoled
+        ? const PopupMenuThemeData(color: Color(0xFF0A0A0A))
+        : null,
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     colorScheme: scheme,
     scaffoldBackgroundColor: dark ? bg : null,
     // Foco muy visible para el control remoto de TV.

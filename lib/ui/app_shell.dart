@@ -71,6 +71,31 @@ class _AppShellState extends State<AppShell> {
           player.seekRelative(10),
       const SingleActivator(LogicalKeyboardKey.mediaRewind): () =>
           player.seekRelative(-10),
+      // Teclado de PC.
+      const SingleActivator(LogicalKeyboardKey.space): player.togglePlay,
+      const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
+          player.next,
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true):
+          player.previous,
+      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): () =>
+          player.seekRelative(10),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
+          player.seekRelative(-10),
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+          shellTab.value = 1,
+      const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
+          shellTab.value = 2,
+      const SingleActivator(LogicalKeyboardKey.f1): () =>
+          _shortcutsHelp(context),
+      const CharacterActivator('?'): () => _shortcutsHelp(context),
+      for (final (i, k) in const [
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.digit3,
+        LogicalKeyboardKey.digit4,
+        LogicalKeyboardKey.digit5,
+      ].indexed)
+        SingleActivator(k, alt: true): () => shellTab.value = i,
     };
 
     final body = Column(
@@ -123,4 +148,46 @@ class _AppShellState extends State<AppShell> {
       ),
     );
   }
+}
+
+void _shortcutsHelp(BuildContext context) {
+  const keys = [
+    ('Espacio', 'Reproducir / pausar'),
+    ('Ctrl + → / ←', 'Siguiente / anterior'),
+    ('Shift + → / ←', 'Adelantar / retroceder 10 s'),
+    ('Ctrl + F', 'Buscar'),
+    ('Ctrl + L', 'Biblioteca'),
+    ('Alt + 1…5', 'Ir a cada pestaña'),
+    ('F1 o ?', 'Ver esta ayuda'),
+  ];
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Atajos de teclado'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (k, v) in keys)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: SizedBox(
+                width: 110,
+                child: Text(
+                  k,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+              title: Text(v),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Listo'),
+        ),
+      ],
+    ),
+  );
 }

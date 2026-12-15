@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'playlists_page.dart' show addToPlaylistSheet;
@@ -74,23 +75,35 @@ class TrackTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (dl.isDownloading(track))
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  value: dl.progress[track.id],
-                ),
-              ),
-            )
-          else if (dl.isDownloaded(track))
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Icon(Icons.download_done, size: 18),
-            ),
+          // Anillo de progreso que se convierte en check al terminar.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+            child: dl.isDownloading(track)
+                ? Padding(
+                    key: const ValueKey('dl'),
+                    padding: const EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        value: dl.progress[track.id],
+                      ),
+                    ),
+                  )
+                : dl.isDownloaded(track)
+                ? const Padding(
+                    key: ValueKey('ok'),
+                    padding: EdgeInsets.only(right: 8),
+                    child: Icon(
+                      Icons.download_done,
+                      size: 18,
+                      semanticLabel: 'Descargada',
+                    ),
+                  )
+                : const SizedBox(key: ValueKey('none')),
+          ),
           if (track.durationSec > 0)
             Text(
               fmtDuration(track.duration),
@@ -113,6 +126,8 @@ class TrackTile extends StatelessWidget {
                   dl.download(track);
                 case 'undl':
                   dl.remove(track);
+                case 'link':
+                  copyTrackLink(context, track);
               }
             },
             itemBuilder: (_) => [
@@ -128,6 +143,7 @@ class TrackTile extends StatelessWidget {
                 value: 'list',
                 child: Text('Añadir a una lista'),
               ),
+              const PopupMenuItem(value: 'link', child: Text('Copiar enlace')),
               PopupMenuItem(
                 value: 'fav',
                 child: Text(
@@ -175,4 +191,52 @@ class EmptyState extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Copia el enlace de YouTube Music de la canción.
+void copyTrackLink(BuildContext context, Track t) {
+  final url = t.isSong
+      ? 'https://music.youtube.com/watch?v=${t.id}'
+      : (t.url ?? '');
+  if (url.isEmpty) return;
+  Clipboard.setData(ClipboardData(text: url));
+  ScaffoldMessenger.of(context)
+      .showSnackBar(const SnackBar(content: Text('Enlace copiado')));
+}
+
+/// Envoltura que encoge un poco al presionar y crece al recibir foco (TV),
+/// respetando "Quitar animaciones" del sistema.
+class Pressable extends StatefulWidget {
+  const Pressable({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _down = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final scale = still ? 1.0 : (_down ? 0.96 : (_focus ? 1.04 : 1.0));
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (f) => setState(() => _focus = f),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _down = true),
+        onPointerUp: (_) => setState(() => _down = false),
+        onPointerCancel: (_) => setState(() => _down = false),
+        child: AnimatedScale(
+          scale: scale,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }

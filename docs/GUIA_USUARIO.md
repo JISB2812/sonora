@@ -1,0 +1,25 @@
+# Guía rápida de Sonora
+
+## Instalar
+- **Android / TV:** descarga `sonora-arm64-v8a.apk` (teléfonos modernos) o `sonora-armeabi-v7a.apk` (TV y equipos antiguos) desde la [última versión](https://github.com/JISB2812/sonora/releases/latest) y ábrelo. Acepta "instalar apps desconocidas".
+- **Windows:** descarga `sonora-windows-x64.zip`, descomprime y abre `sonora.exe`.
+
+## Actualizar
+- Android se actualiza solo (cada 6 h) o en Ajustes › Actualizaciones › Buscar ahora.
+- Windows: reemplaza la carpeta con el ZIP nuevo (tus datos se conservan).
+
+## Primeros pasos
+1. Elige quién escucha (perfil). Cada familiar tiene su música.
+2. En **Inicio**, toca el botón de controles (arriba a la derecha) para elegir géneros y ordenar secciones.
+3. Toca una tarjeta para reproducir; mantén pulsado para más opciones.
+
+## Funciones útiles
+- **Descargar:** ⋮ › Descargar. Verás "Offline".
+- **Letras:** abre el reproductor; con clave Gemini puedes traducirlas.
+- **Sonido:** botón de sonido en el reproductor (ecualizador, realce, modo noche).
+- **Radio y podcasts:** pestaña Radio.
+- **Controlar otro equipo:** Ajustes › Dispositivo y conexión (misma Wi-Fi).
+- **Teclado (PC):** pulsa F1 para ver los atajos.
+
+## Si algo falla
+Ajustes › Actualizaciones y acerca de › Registro técnico › copiar y enviar.

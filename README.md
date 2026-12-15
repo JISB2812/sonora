@@ -1,5 +1,10 @@
 # Sonora
 
+[![Build](https://github.com/JISB2812/sonora/actions/workflows/build.yml/badge.svg)](https://github.com/JISB2812/sonora/actions/workflows/build.yml)
+[![Última versión](https://img.shields.io/github/v/release/JISB2812/sonora?label=versi%C3%B3n)](https://github.com/JISB2812/sonora/releases/latest)
+
+Guía de uso: [docs/GUIA_USUARIO.md](docs/GUIA_USUARIO.md) · Producto: [docs/PRODUCTO.md](docs/PRODUCTO.md) · Textos: [docs/ESTILO_TEXTOS.md](docs/ESTILO_TEXTOS.md)
+
 Reproductor de música ligero para **Android**, **Android TV / Google TV** y **Windows 10/11**, hecho en Flutter con `media_kit` (libmpv). Sin WebView.
 
 ## Funciones
@@ -11,6 +16,20 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android: notificación, pantalla de bloqueo y segundo plano (`audio_service`).
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
+
+## Funciones de la v1.9
+- Atajos de teclado (Espacio, Ctrl+←/→, Shift+←/→, Ctrl+F, Ctrl+L, Alt+1…5, ayuda con F1 o ?).
+- Cambio rápido de perfil desde el avatar del Inicio; "Borrar los datos" por perfil.
+- Vibración de confirmación (desactivable), negro puro también en hojas, diálogos y menús, densidad global.
+- Tarjetas con rebote al tocar y foco ampliado en TV; respeta "Quitar animaciones" del sistema.
+- Insignia "Offline" en canciones descargadas y animación de descarga.
+- Letras guardadas en el equipo (300 últimas) y traducción con Gemini.
+- ListenBrainz opcional (historial de escuchas abierto, solo token).
+- Copiar enlace de YouTube Music, logros en Estadísticas, preguntas frecuentes y encuesta de 1 toque.
+- Splash nativo oscuro; APK ofuscado; tests en CI (parser con fuzz, ajustes del Inicio, proxy).
+
+## Funciones de la v1.8
+- Inicio rediseñado y personalizable: filtros, "Seguir escuchando", accesos rápidos, mixes, moods, estanterías con esqueleto/reintento y hoja "Personalizar Inicio" (orden, visibilidad, tamaño, géneros).
 
 ## Funciones de la v1.7
 - Proxy local de audio: pide el audio a YouTube como NewPipe (POST + &range + &rn, User-Agent del cliente, por bloques de 1 MB) con modos de respaldo. Test: test/audio_proxy_test.dart.
@@ -76,6 +95,13 @@ flutter build apk --release --split-per-abi   # Android y Android TV
 flutter build windows --release                # Windows (desde Windows)
 ```
 GitHub Actions (`.github/workflows/build.yml`) genera los APK y el ZIP de Windows en cada push y publica la Release.
+
+## Despliegue (cómo se publica)
+1. Cambios en una rama → Pull Request (plantilla en `.github/pull_request_template.md`). El CI corre `flutter analyze`, `flutter test` y compila.
+2. Al unir a `main`, el CI firma los APK con los secretos `KEYSTORE_BASE64` y `KEYSTORE_PASSWORD` (alias `sonora`) y publica la Release `bN` (N = número de ejecución).
+3. Android detecta la Release y se autoactualiza (misma firma = instala encima). Windows: descargar el ZIP.
+4. Sin los secretos, el CI compila con firma debug y **no** publica Release.
+5. Símbolos de depuración del APK ofuscado: artefacto `sonora-symbols` de cada ejecución (para leer errores).
 
 ## Instalar en Android TV
 Copia `app-armeabi-v7a-release.apk` (la mayoría de TV) o `app-arm64-v8a-release.apk` y ábrelo con un gestor de archivos, o: `adb connect <IP_TV> && adb install app-arm64-v8a-release.apk`.

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'haptics.dart';
 import 'models.dart';
 
 /// Lista de reproducción del usuario.
@@ -13,6 +14,7 @@ class Playlist {
   final String id;
   String name;
   final List<Track> tracks;
+
   /// Origen (por ejemplo "Spotify"), solo informativo.
   final String? source;
 
@@ -22,15 +24,11 @@ class Playlist {
     'src': source,
     'tracks': tracks.map((t) => t.toJson()).toList(),
   };
-  factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
-    j['id'] as String,
-    j['name'] as String,
-    [
-      for (final t in (j['tracks'] as List? ?? const []))
-        Track.fromJson(t as Map<String, dynamic>),
-    ],
-    j['src'] as String?,
-  );
+  factory Playlist.fromJson(Map<String, dynamic> j) =>
+      Playlist(j['id'] as String, j['name'] as String, [
+        for (final t in (j['tracks'] as List? ?? const []))
+          Track.fromJson(t as Map<String, dynamic>),
+      ], j['src'] as String?);
 }
 
 class Profile {
@@ -116,9 +114,9 @@ class Library extends ChangeNotifier {
     playlists
       ..clear()
       ..addAll([
-        for (final e
-            in (jsonDecode(_prefs.getString('playlists:${p.id}') ?? '[]')
-                as List))
+        for (final e in (jsonDecode(
+          _prefs.getString('playlists:${p.id}') ?? '[]',
+        ) as List))
           Playlist.fromJson(e as Map<String, dynamic>),
       ]);
     _loadPlays(p);
@@ -215,6 +213,7 @@ class Library extends ChangeNotifier {
   bool isFavorite(Track t) => favorites.contains(t);
 
   void toggleFavorite(Track t) {
+    Haptics.success();
     isFavorite(t) ? favorites.remove(t) : favorites.insert(0, t);
     _write('favorites', favorites);
     notifyListeners();
@@ -230,6 +229,22 @@ class Library extends ChangeNotifier {
     totalPlays++;
     _prefs.setString('plays:${current!.id}', jsonEncode(artistPlays));
     _prefs.setInt('total:${current!.id}', totalPlays);
+    notifyListeners();
+  }
+
+  /// Borra todo lo del perfil actual (historial, favoritos, listas,
+  /// estadísticas, podcasts y radios) sin borrar el perfil.
+  void clearProfileData() {
+    final p = current;
+    if (p == null) return;
+    for (final k in _prefs.getKeys().toList()) {
+      if (k.endsWith(':${p.id}') || k.contains(':${p.id}:')) _prefs.remove(k);
+    }
+    favorites.clear();
+    history.clear();
+    playlists.clear();
+    artistPlays.clear();
+    totalPlays = 0;
     notifyListeners();
   }
 
@@ -318,17 +333,21 @@ class Library extends ChangeNotifier {
     _prefs.setInt('podpos:${current?.id}:$id', done ? 0 : sec);
     if (done) {
       final l = _prefs.getStringList('podplayed:${current?.id}') ?? [];
-      if (!l.contains(id)) _prefs.setStringList('podplayed:${current?.id}', [...l, id]);
+      if (!l.contains(id))
+        _prefs.setStringList('podplayed:${current?.id}', [...l, id]);
     }
   }
 
   bool podcastPlayed(String id) =>
-      (_prefs.getStringList('podplayed:${current?.id}') ?? const []).contains(id);
+      (_prefs.getStringList('podplayed:${current?.id}') ?? const []).contains(
+        id,
+      );
 
   /// Suscripciones: JSON {title, author, feed, art}.
   List<Map<String, dynamic>> get podcastSubs => [
-    for (final e
-        in (jsonDecode(_prefs.getString('podsubs:${current?.id}') ?? '[]') as List))
+    for (final e in (jsonDecode(
+      _prefs.getString('podsubs:${current?.id}') ?? '[]',
+    ) as List))
       e as Map<String, dynamic>,
   ];
 
