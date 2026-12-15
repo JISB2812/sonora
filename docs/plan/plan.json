@@ -1,0 +1,1834 @@
+{
+ "areas": [
+  {
+   "n": "01",
+   "name": "Diseño UX (Experiencia de Usuario)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Reanudar donde quedó",
+     "status": "Hecho",
+     "desc": "Al abrir la app, restaurar cola, canción y posición exacta del último uso (por perfil)."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Reproducción en 1 toque",
+     "status": "Hecho",
+     "desc": "Toda tarjeta del Inicio reproduce al tocar; mantener pulsado abre acciones (ya en v1.8)."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Búsqueda unificada",
+     "status": "Parcial",
+     "desc": "Una sola barra con pestañas Canciones / Artistas / Álbumes / Radios / Podcasts y resultados mezclados por relevancia."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Historial de búsquedas",
+     "status": "Hecho",
+     "desc": "Mostrar últimas 10 búsquedas y sugerencias mientras se escribe (autocompletar YTM)."
+    },
+    {
+     "n": 5,
+     "prio": "Alta",
+     "title": "Error recuperable visible",
+     "status": "Parcial",
+     "desc": "Cuando una canción falla, avisar en el mini reproductor 'Probando otra fuente…' en vez de quedarse cargando."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Página de artista",
+     "status": "Parcial",
+     "desc": "Pantalla propia con top canciones, álbumes, radio del artista y botón seguir, en lugar de una búsqueda.",
+     "v111": true,
+     "note": "v1.11: populares, lo tuyo, radio y Seguir; faltan álbumes."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Página de álbum",
+     "status": "Pendiente",
+     "desc": "Lista ordenada del álbum con 'Reproducir todo' y aleatorio."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Gestos en el reproductor",
+     "status": "Hecho",
+     "desc": "Deslizar portada para siguiente/anterior y deslizar abajo para cerrar.",
+     "v111": true
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Cola editable con deshacer",
+     "status": "Hecho",
+     "desc": "Quitar canción de la cola con deslizamiento y SnackBar 'Deshacer'."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Modo sin conexión claro",
+     "status": "Hecho",
+     "desc": "Detectar falta de red y mostrar solo descargas con un aviso fijo y botón 'Reintentar'.",
+     "v111": true
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Onboarding de 3 pasos",
+     "status": "Parcial",
+     "desc": "Perfil → géneros → 3 artistas favoritos; saltable y editable luego desde Personalizar Inicio."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Accesos de TV",
+     "status": "Parcial",
+     "desc": "Navegación D-pad completa: foco visible en cada tarjeta y orden lógico de recorrido."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Temporizador visible",
+     "status": "Hecho",
+     "desc": "Mostrar tiempo restante del temporizador de sueño en el reproductor."
+    },
+    {
+     "n": 14,
+     "prio": "Media",
+     "title": "Mini reproductor Windows",
+     "status": "Pendiente",
+     "desc": "Ventana compacta siempre visible con controles y portada."
+    },
+    {
+     "n": 15,
+     "prio": "Media",
+     "title": "Widget Android",
+     "status": "Pendiente",
+     "desc": "Widget de pantalla de inicio con portada, play/pausa y siguiente."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Accesibilidad",
+     "status": "Parcial",
+     "desc": "Etiquetas semánticas en todos los botones, soporte de texto grande y contraste AA."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Atajos de teclado Windows",
+     "status": "Hecho",
+     "desc": "Espacio, flechas, Ctrl+F, Ctrl+L (letras) y ayuda con '?'."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Cambio rápido de perfil",
+     "status": "Hecho",
+     "desc": "Mantener pulsado el avatar para elegir perfil sin pasar por la pantalla de selección."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Feedback háptico",
+     "status": "Hecho",
+     "desc": "Vibración corta al dar favorito, añadir a cola o cambiar de pista (Android)."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Encuesta de satisfacción",
+     "status": "Hecho",
+     "desc": "Pregunta de 1 toque tras 7 días de uso para medir satisfacción."
+    }
+   ]
+  },
+  {
+   "n": "02",
+   "name": "Diseño UI (Interfaz de Usuario y estilo visual)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Sistema de diseño",
+     "status": "Parcial",
+     "desc": "Tokens únicos de espaciado (4/8/12/16/24), radios (8/12/16) y tipografía en theme.dart."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Color desde la portada",
+     "status": "Parcial",
+     "desc": "Fondo del reproductor y del Inicio teñido con el color dominante de la canción actual (palette_generator)."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Tarjetas consistentes",
+     "status": "Parcial",
+     "desc": "Un solo componente de tarjeta (portada + título + artista) reutilizado en Inicio, Buscar y Biblioteca."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Iconografía coherente",
+     "status": "Pendiente",
+     "desc": "Usar solo Material Symbols Rounded, mismo grosor y tamaño 24/20."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Tipografía propia",
+     "status": "Pendiente",
+     "desc": "Fuente variable (Inter o Figtree) incluida en la app para títulos y cuerpo."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Portadas en alta",
+     "status": "Parcial",
+     "desc": "Usar thumbHigh en tarjetas grandes y caché en disco (cached_network_image)."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Placeholders con color",
+     "status": "Hecho",
+     "desc": "Fallback de portada con degradado generado del nombre del artista en vez de icono gris.",
+     "v111": true
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Modo claro pulido",
+     "status": "Pendiente",
+     "desc": "Revisar contraste y superficies del estilo Minimal claro en todas las pantallas."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Reproductor a pantalla completa",
+     "status": "Parcial",
+     "desc": "Portada grande, barra de progreso gruesa, controles centrados y fondo difuminado."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Indicador 'sonando'",
+     "status": "Hecho",
+     "desc": "Ecualizador animado sobre la tarjeta y fila de la canción actual."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Barra de navegación translúcida",
+     "status": "Pendiente",
+     "desc": "NavigationBar con desenfoque (BackdropFilter) sobre el contenido."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Diseño adaptable",
+     "status": "Parcial",
+     "desc": "Rejillas que cambian de columnas por ancho: móvil, tablet, escritorio y TV."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Iconos de app adaptativos",
+     "status": "Pendiente",
+     "desc": "Icono adaptable Android 13 (monocromo) y .ico de alta resolución en Windows."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Temas de temporada",
+     "status": "Pendiente",
+     "desc": "Paletas opcionales (Navidad, verano) seleccionables en Estilos."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Densidad elegible",
+     "status": "Hecho",
+     "desc": "Compacto / Normal / Grande en todas las listas, no solo en Inicio."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Insignias de calidad",
+     "status": "Hecho",
+     "desc": "Etiqueta 'HQ' u 'Offline' sobre portadas cuando aplique."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Estados vacíos ilustrados",
+     "status": "Pendiente",
+     "desc": "Ilustraciones simples para Favoritos, Listas e Historial vacíos."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Splash nativo",
+     "status": "Hecho",
+     "desc": "Pantalla de carga nativa con logo (flutter_native_splash) sin parpadeo blanco."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Letras con estilo",
+     "status": "Parcial",
+     "desc": "Letras sincronizadas con línea activa resaltada y fondo del color de la portada."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Modo AMOLED total",
+     "status": "Hecho",
+     "desc": "Negro puro también en hojas inferiores, diálogos y menús."
+    }
+   ]
+  },
+  {
+   "n": "03",
+   "name": "Animaciones y Microinteracciones",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Transición mini → completo",
+     "status": "Hecho",
+     "desc": "Hero de la portada entre mini reproductor y reproductor completo.",
+     "v111": true
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Esqueletos de carga",
+     "status": "Parcial",
+     "desc": "Placeholders animados en todas las listas remotas (ya en estanterías del Inicio)."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Play/pausa animado",
+     "status": "Hecho",
+     "desc": "AnimatedIcon play_pause en todos los botones de reproducción."
+    },
+    {
+     "n": 4,
+     "prio": "Media",
+     "title": "Corazón con rebote",
+     "status": "Hecho",
+     "desc": "Escala + partículas al marcar favorito.",
+     "v111": true
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Lista escalonada",
+     "status": "Hecho",
+     "desc": "Entrada escalonada (staggered) de tarjetas al cargar una sección.",
+     "v111": true
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Barra de progreso suave",
+     "status": "Hecho",
+     "desc": "Interpolar posición cada frame en lugar de saltos por segundo.",
+     "v111": true
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Cambio de pista",
+     "status": "Hecho",
+     "desc": "Fundido cruzado de portada y título al pasar de canción.",
+     "v111": true
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Fondo animado",
+     "status": "Parcial",
+     "desc": "Degradado del Inicio que cambia lentamente según la hora del día.",
+     "v111": true,
+     "note": "v1.11: fondo animado en el reproductor; falta el del Inicio por hora."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Arrastrar para reordenar",
+     "status": "Parcial",
+     "desc": "Elevación y sombra al arrastrar en cola y listas.",
+     "v111": true,
+     "note": "Cola reordenable con arrastre; faltan las listas."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Pull-to-refresh propio",
+     "status": "Pendiente",
+     "desc": "Indicador con ondas de audio al refrescar Inicio."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "SnackBars con acción",
+     "status": "Parcial",
+     "desc": "Confirmaciones breves con 'Deshacer' animadas desde abajo."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Visualizador",
+     "status": "Pendiente",
+     "desc": "Barras de espectro simuladas con la envolvente de volumen (sin filtros mpv extra)."
+    },
+    {
+     "n": 13,
+     "prio": "Baja",
+     "title": "Chips con morph",
+     "status": "Hecho",
+     "desc": "Transición de color y ancho al seleccionar filtros del Inicio."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Rebote al tocar tarjetas",
+     "status": "Hecho",
+     "desc": "Escala 0.97 al presionar (feedback táctil visual)."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Carátula girando",
+     "status": "Pendiente",
+     "desc": "Opción de vinilo girando en el reproductor."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Confeti de logros",
+     "status": "Pendiente",
+     "desc": "Animación al llegar a 100 canciones escuchadas o crear la primera lista."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Animación de descarga",
+     "status": "Hecho",
+     "desc": "Anillo de progreso que se convierte en check al terminar."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Reducción de movimiento",
+     "status": "Hecho",
+     "desc": "Respetar 'Quitar animaciones' del sistema (MediaQuery.disableAnimations)."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Lottie en vacíos",
+     "status": "Pendiente",
+     "desc": "Animaciones ligeras en estados vacíos y errores."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Foco animado en TV",
+     "status": "Hecho",
+     "desc": "Escala y brillo al enfocar una tarjeta con el control remoto."
+    }
+   ]
+  },
+  {
+   "n": "04",
+   "name": "Frontend (Código visual / lado del cliente)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Dividir archivos grandes",
+     "status": "Pendiente",
+     "desc": "settings_page.dart (846 líneas) y player_controller.dart (659) en módulos por responsabilidad."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Caché de imágenes",
+     "status": "Hecho",
+     "desc": "cached_network_image con límite de memoria para evitar recargas y saltos.",
+     "v111": true
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Evitar reconstrucciones",
+     "status": "Parcial",
+     "desc": "Usar context.select en vez de watch en tarjetas; Library y Player notifican demasiado."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Estado de carga tipado",
+     "status": "Parcial",
+     "desc": "Clase AsyncValue (cargando/datos/error) común para todas las secciones remotas."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Router declarativo",
+     "status": "Pendiente",
+     "desc": "go_router con rutas para artista, álbum, lista y enlaces profundos."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Paginación infinita",
+     "status": "Parcial",
+     "desc": "Cargar más resultados al llegar al final de Buscar y 'Ver todo'."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Precarga de portadas",
+     "status": "Parcial",
+     "desc": "precacheImage de la siguiente canción de la cola."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Internacionalización",
+     "status": "Pendiente",
+     "desc": "Mover textos a ARB (intl) para habilitar inglés y portugués."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Lints estrictos",
+     "status": "Pendiente",
+     "desc": "Activar flutter_lints recomendado + reglas extra y corregir los 10 avisos actuales."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Widgets const",
+     "status": "Parcial",
+     "desc": "Marcar const donde sea posible para reducir trabajo del framework."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Aislar parsing",
+     "status": "Pendiente",
+     "desc": "Decodificar JSON grande (historial, listas) en compute()/Isolate."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Listas virtualizadas",
+     "status": "Parcial",
+     "desc": "ListView.builder en todas las listas largas (historial, favoritos)."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Manejo global de errores",
+     "status": "Hecho",
+     "desc": "FlutterError.onError + PlatformDispatcher.onError hacia diag.dart.",
+     "v111": true
+    },
+    {
+     "n": 14,
+     "prio": "Media",
+     "title": "Tamaño del APK",
+     "status": "Parcial",
+     "desc": "Revisar assets y ofuscar (--obfuscate --split-debug-info) para reducir peso."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Tema centralizado",
+     "status": "Parcial",
+     "desc": "Eliminar colores fijos en widgets y usar siempre ColorScheme."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Inyección de dependencias",
+     "status": "Pendiente",
+     "desc": "Registrar servicios con Provider en un solo lugar y facilitar mocks."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Modo debug visual",
+     "status": "Parcial",
+     "desc": "Pantalla oculta con estado del reproductor, fuente activa y tiempos."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Web responsive",
+     "status": "Pendiente",
+     "desc": "Ajustar la versión web 'Compartir por link' para móvil."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Impeller en Android",
+     "status": "Pendiente",
+     "desc": "Verificar rendimiento con Impeller y medir jank con DevTools."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Documentar widgets",
+     "status": "Parcial",
+     "desc": "Comentarios de uso en componentes reutilizables (Artwork, TrackTile, Shelf)."
+    }
+   ]
+  },
+  {
+   "n": "05",
+   "name": "Backend (Código del servidor / lógica interna)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Reproductor ExoPlayer en Android",
+     "status": "Pendiente",
+     "desc": "Para YouTube usar ExoPlayer/YoutubeHttpDataSource como NewPipe; mpv solo para EQ y otras fuentes."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Escalera de fuentes medida",
+     "status": "Parcial",
+     "desc": "Registrar éxito/fallo por extractor y ordenar dinámicamente el más fiable."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Caché de URLs de stream",
+     "status": "Hecho",
+     "desc": "Guardar URLs válidas con su expiración y reutilizarlas al repetir canciones.",
+     "v111": true
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Precarga de la siguiente",
+     "status": "Hecho",
+     "desc": "Resolver el stream de la próxima pista 20 s antes de terminar la actual."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Gapless y crossfade",
+     "status": "Parcial",
+     "desc": "Doble instancia de reproductor para transición sin silencio y fundido configurable.",
+     "v111": true,
+     "note": "v1.11: fundido de 0 a 12 s; gapless real requiere doble reproductor."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Recomendaciones mejoradas",
+     "status": "Parcial",
+     "desc": "Puntuar sugerencias por saltos, repeticiones y favoritos, no solo por radio."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Normalización de volumen",
+     "status": "Hecho",
+     "desc": "Usar loudness de YouTube (loudnessDb) para igualar volumen entre pistas.",
+     "v111": true
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Servidor web estable",
+     "status": "Parcial",
+     "desc": "server/ (shelf) con proxy de audio igual a audio_proxy.dart para la versión web."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Cola persistente",
+     "status": "Hecho",
+     "desc": "Guardar cola y modo aleatorio/repetir al cerrar la app."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Descargas en segundo plano",
+     "status": "Pendiente",
+     "desc": "WorkManager (Android) para descargas que siguen con la app cerrada."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Reintentos con backoff",
+     "status": "Parcial",
+     "desc": "Reintentos exponenciales con jitter en red y extractores."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Detección de bloqueo",
+     "status": "Parcial",
+     "desc": "Reconocer 'not a bot'/403 y cambiar a fuente alternativa sin esperar al timeout."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Connect más robusto",
+     "status": "Parcial",
+     "desc": "Reconexión automática del modo LAN y sincronía de posición cada 5 s."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Letras con caché",
+     "status": "Hecho",
+     "desc": "Guardar letras descargadas por canción para uso offline."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Scrobbling",
+     "status": "Hecho",
+     "desc": "Envío opcional a Last.fm / ListenBrainz."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Traducción de letras",
+     "status": "Hecho",
+     "desc": "Traducir letras con Gemini bajo demanda."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "AutoEQ por auriculares",
+     "status": "Pendiente",
+     "desc": "Perfiles AutoEQ convertidos a bandas 'equalizer' compatibles con libmpv."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Programación de alarmas",
+     "status": "Pendiente",
+     "desc": "Despertador con canción o lista elegida."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Estadísticas anuales",
+     "status": "Pendiente",
+     "desc": "Resumen tipo 'Tu año en Sonora' calculado localmente."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Colas compartidas",
+     "status": "Pendiente",
+     "desc": "Sesión de grupo vía Connect donde varios agregan canciones."
+    }
+   ]
+  },
+  {
+   "n": "06",
+   "name": "Base de Datos",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Migrar a SQLite",
+     "status": "Pendiente",
+     "desc": "Pasar historial, favoritos y listas de SharedPreferences (JSON) a drift/sqflite."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Esquema por perfil",
+     "status": "Pendiente",
+     "desc": "Tablas tracks, plays, favorites, playlists, playlist_items con profile_id."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Migraciones versionadas",
+     "status": "Pendiente",
+     "desc": "Migración automática desde las claves actuales 'history:' sin pérdida."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Índices",
+     "status": "Pendiente",
+     "desc": "Índices por profile_id + fecha en plays para estadísticas rápidas."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Historial ilimitado",
+     "status": "Pendiente",
+     "desc": "Guardar cada reproducción con fecha, duración escuchada y si se saltó."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Tabla de canciones única",
+     "status": "Pendiente",
+     "desc": "Deduplicar metadatos de canciones referenciadas por todas las tablas."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Consultas reactivas",
+     "status": "Pendiente",
+     "desc": "Streams de drift para que la UI se actualice sola."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Respaldo y restauración",
+     "status": "Hecho",
+     "desc": "Exportar/importar base completa a archivo (.sonora) por perfil.",
+     "v111": true,
+     "note": "v1.11: copia completa del equipo (todos los perfiles) en .json."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Sincronización opcional",
+     "status": "Pendiente",
+     "desc": "Copia en Google Drive del usuario (appDataFolder) gratis."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Limpieza automática",
+     "status": "Pendiente",
+     "desc": "Purgar caché de streams y portadas antiguas por tamaño/edad."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Transacciones",
+     "status": "Pendiente",
+     "desc": "Operaciones de listas en transacción para evitar corrupción al cerrar."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Búsqueda local",
+     "status": "Pendiente",
+     "desc": "Índice FTS5 para buscar en biblioteca y descargas sin red."
+    },
+    {
+     "n": 13,
+     "prio": "Baja",
+     "title": "Ajustes por perfil",
+     "status": "Pendiente",
+     "desc": "Mover EQ, estilo y géneros a tabla por perfil (hoy son del dispositivo)."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Registro técnico rotativo",
+     "status": "Hecho",
+     "desc": "Guardar diag en tabla con rotación de 1.000 entradas.",
+     "v111": true
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Métricas de fuentes",
+     "status": "Pendiente",
+     "desc": "Tabla de éxito/fallo por extractor para la escalera de recuperación."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Metadatos de descargas",
+     "status": "Pendiente",
+     "desc": "Ruta, tamaño, calidad y fecha de cada archivo descargado."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Integridad",
+     "status": "Pendiente",
+     "desc": "Verificación de base al iniciar (PRAGMA integrity_check) con recuperación."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Encriptación opcional",
+     "status": "Pendiente",
+     "desc": "sqlcipher para perfiles con PIN."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Datos de podcasts",
+     "status": "Pendiente",
+     "desc": "Episodios, progreso y suscripciones en tablas propias."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Pruebas de migración",
+     "status": "Pendiente",
+     "desc": "Tests que cargan datos v1.7 y verifican el resultado migrado."
+    }
+   ]
+  },
+  {
+   "n": "07",
+   "name": "APIs e Integraciones",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Capa de fuentes única",
+     "status": "Parcial",
+     "desc": "Interfaz MusicProvider (search/stream/related) implementada por NewPipe, YTM, yt-dlp y explode."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Actualizar NewPipeExtractor",
+     "status": "Parcial",
+     "desc": "Seguir la última versión y probarla en CI con la sonda tools/probe."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Timeouts uniformes",
+     "status": "Parcial",
+     "desc": "Límite por llamada y cancelación al cambiar de canción."
+    },
+    {
+     "n": 4,
+     "prio": "Media",
+     "title": "YouTube Music completo",
+     "status": "Parcial",
+     "desc": "Álbumes, artistas, letras y 'Charts' desde innertube WEB_REMIX."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Importar de más servicios",
+     "status": "Pendiente",
+     "desc": "Listas de Deezer, Apple Music y YouTube por enlace."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Letras sincronizadas",
+     "status": "Hecho",
+     "desc": "LRCLIB como fuente principal y respaldo actual."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Radio Browser ampliado",
+     "status": "Parcial",
+     "desc": "Filtros por país, género y calidad; estaciones cercanas."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Podcasts con capítulos",
+     "status": "Pendiente",
+     "desc": "Leer capítulos (Podcasting 2.0) y velocidad por podcast."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Android Auto",
+     "status": "Pendiente",
+     "desc": "MediaBrowserService con Inicio, Biblioteca y búsqueda por voz."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Google Cast",
+     "status": "Pendiente",
+     "desc": "Enviar audio a Chromecast/Google TV desde el móvil."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Controles de sistema",
+     "status": "Pendiente",
+     "desc": "Media Session completa en Windows (SMTC) con portada y botones."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Gemini con herramientas",
+     "status": "Pendiente",
+     "desc": "Asistente que llama funciones (buscar, crear lista, reproducir) en lugar de texto libre."
+    },
+    {
+     "n": 13,
+     "prio": "Baja",
+     "title": "Last.fm",
+     "status": "Pendiente",
+     "desc": "Scrobbling y artistas similares para recomendaciones."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "MusicBrainz",
+     "status": "Pendiente",
+     "desc": "Completar metadatos (año, álbum) de canciones."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Discord Rich Presence",
+     "status": "Pendiente",
+     "desc": "Mostrar 'Escuchando' en Discord (Windows)."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Asistente de voz",
+     "status": "Pendiente",
+     "desc": "Intents de Google Assistant 'Reproduce X en Sonora'."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Compartir enlaces",
+     "status": "Parcial",
+     "desc": "Compartir canción como enlace YouTube Music y abrir enlaces entrantes."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Webhooks de CI",
+     "status": "Pendiente",
+     "desc": "Notificación al usuario cuando hay nueva Release."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Wear OS",
+     "status": "Pendiente",
+     "desc": "Control básico desde el reloj."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "API local",
+     "status": "Parcial",
+     "desc": "Endpoint LAN documentado para controlar Sonora desde otros dispositivos."
+    }
+   ]
+  },
+  {
+   "n": "08",
+   "name": "Testing y QA (Control de Calidad)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Tests de widgets del Inicio",
+     "status": "Parcial",
+     "desc": "Probar secciones, filtros, personalización y estados vacío/error."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Tests del reproductor",
+     "status": "Pendiente",
+     "desc": "Cola, aleatorio, repetir, siguiente/anterior con un backend falso."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Sonda diaria de fuentes",
+     "status": "Parcial",
+     "desc": "Workflow programado que prueba búsqueda y streams y avisa si fallan.",
+     "note": "Sonda diaria programada; falta aviso automático (issue)."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Smoke test en emulador",
+     "status": "Pendiente",
+     "desc": "Integration test en CI con emulador Android: abrir, buscar, reproducir."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Tests de settings",
+     "status": "Hecho",
+     "desc": "Carga/guardado de preferencias y migración de claves."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Tests de library",
+     "status": "Hecho",
+     "desc": "Favoritos, historial, listas y estadísticas por perfil."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Golden tests",
+     "status": "Pendiente",
+     "desc": "Capturas de referencia del Inicio en móvil, tablet y escritorio."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Cobertura mínima",
+     "status": "Parcial",
+     "desc": "Objetivo 60% en lib/core con reporte en cada PR.",
+     "v111": true,
+     "note": "v1.11: cobertura medida en cada build; falta exigir el 60%."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Matriz de dispositivos",
+     "status": "Pendiente",
+     "desc": "Probar en Android 8, 11, 14, Android TV y Windows 10/11."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Checklist de release",
+     "status": "Parcial",
+     "desc": "Lista manual de 15 puntos antes de cada build."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Pruebas de red mala",
+     "status": "Parcial",
+     "desc": "Simular 3G, pérdida y cortes para validar la escalera de recuperación."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Monitoreo de crashes",
+     "status": "Pendiente",
+     "desc": "Registro de fallos opt-in (Sentry gratuito o archivo local exportable)."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Rendimiento",
+     "status": "Pendiente",
+     "desc": "Medir tiempo de arranque y de 'tocar → suena' en cada versión."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Beta cerrada",
+     "status": "Pendiente",
+     "desc": "Canal 'beta' de autoactualización para probar antes que la familia."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Tests de accesibilidad",
+     "status": "Pendiente",
+     "desc": "Guideline tests (tamaño de toque, contraste, etiquetas)."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Tests de TV",
+     "status": "Pendiente",
+     "desc": "Navegación D-pad automatizada en Android TV."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Fuzz de parsers",
+     "status": "Hecho",
+     "desc": "Entradas aleatorias a importación Spotify/CSV y RSS."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Reporte de errores en la app",
+     "status": "Parcial",
+     "desc": "Botón 'Reportar problema' que adjunta registro técnico."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Pruebas de memoria",
+     "status": "Pendiente",
+     "desc": "Detectar fugas en sesiones largas (8 h de radio)."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Revisión de PR",
+     "status": "Hecho",
+     "desc": "Plantilla de PR con pasos de prueba y capturas."
+    }
+   ]
+  },
+  {
+   "n": "09",
+   "name": "Ciberseguridad y Privacidad",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Clave Gemini cifrada",
+     "status": "Hecho",
+     "desc": "Guardar la API key en flutter_secure_storage (Keystore/DPAPI), no en SharedPreferences.",
+     "v111": true
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Keystore protegido",
+     "status": "Pendiente",
+     "desc": "Rotar contraseña de firma, no guardar copia en carpetas compartidas y respaldarla offline."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Proxy local solo loopback",
+     "status": "Parcial",
+     "desc": "audio_proxy escucha solo en 127.0.0.1 con token aleatorio por sesión."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Connect autenticado",
+     "status": "Hecho",
+     "desc": "Emparejar dispositivos LAN con código de 4 dígitos antes de aceptar órdenes.",
+     "v111": true,
+     "note": "v1.11: permiso en pantalla la primera vez + solo red local (en vez de código)."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Verificar actualizaciones",
+     "status": "Hecho",
+     "desc": "Comprobar firma/SHA-256 del APK descargado antes de instalar.",
+     "v111": true
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Binarios descargados",
+     "status": "Pendiente",
+     "desc": "Validar hash de yt-dlp y deno descargados en Windows."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "HTTPS obligatorio",
+     "status": "Hecho",
+     "desc": "Bloquear tráfico en claro salvo radios que lo requieran (lista explícita)."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "PIN por perfil",
+     "status": "Parcial",
+     "desc": "Perfiles protegidos opcionalmente y modo niños con filtro explícito.",
+     "v111": true,
+     "note": "v1.11: PIN de 4 dígitos; falta modo niños."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Política de privacidad",
+     "status": "Parcial",
+     "desc": "Página simple: qué se guarda (todo local) y qué se envía (búsquedas, Gemini)."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Minimizar permisos",
+     "status": "Pendiente",
+     "desc": "Revisar AndroidManifest y quitar permisos no usados."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Dependencias auditadas",
+     "status": "Pendiente",
+     "desc": "Dependabot + revisión de licencias y vulnerabilidades."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Secretos en CI",
+     "status": "Pendiente",
+     "desc": "Usar environments protegidos para KEYSTORE_* y revisar logs."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Compartir por link",
+     "status": "Pendiente",
+     "desc": "Túnel cloudflared con contraseña y caducidad."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Ofuscación",
+     "status": "Hecho",
+     "desc": "--obfuscate en Android y Windows."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Borrar datos",
+     "status": "Hecho",
+     "desc": "Botón 'Borrar todos mis datos' por perfil."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Sin telemetría oculta",
+     "status": "Hecho",
+     "desc": "Toda métrica opt-in y visible en Ajustes."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Sanitizar entradas",
+     "status": "Pendiente",
+     "desc": "Validar URLs de importación y RSS para evitar SSRF en server/."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Límite de peticiones",
+     "status": "Pendiente",
+     "desc": "Rate limit en server/ de Render."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Registro sin datos sensibles",
+     "status": "Hecho",
+     "desc": "Diag no debe guardar claves ni URLs firmadas completas."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Revisión anual",
+     "status": "Pendiente",
+     "desc": "Checklist OWASP MASVS básico."
+    }
+   ]
+  },
+  {
+   "n": "10",
+   "name": "Despliegue y DevOps (Publicación y servidores)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Flujo con PR",
+     "status": "Parcial",
+     "desc": "Cambios por PR con CI verde antes de unir a main (evita builds rotos en la familia)."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Notas de versión",
+     "status": "Hecho",
+     "desc": "Generar changelog automático en cada Release y mostrarlo en la app.",
+     "v111": true
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Canales estable/beta",
+     "status": "Pendiente",
+     "desc": "Dos tags de Release; la app elige canal en Ajustes."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Rollback rápido",
+     "status": "Pendiente",
+     "desc": "Botón para reinstalar la versión anterior si la nueva falla."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Caché de CI",
+     "status": "Parcial",
+     "desc": "Cachear Gradle y pub para bajar tiempo de build."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Instalador Windows",
+     "status": "Pendiente",
+     "desc": "MSIX o Inno Setup con acceso directo y autoactualización."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Firma de Windows",
+     "status": "Pendiente",
+     "desc": "Firmar el .exe para evitar avisos de SmartScreen."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Versionado semántico",
+     "status": "Parcial",
+     "desc": "Versión desde tag + número de build automático."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Tamaño por ABI",
+     "status": "Pendiente",
+     "desc": "Publicar también APK universal para equipos raros."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Render en frío",
+     "status": "Pendiente",
+     "desc": "Ping programado o migrar server/ a Fly.io/Cloud Run gratuitos."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Artefactos verificables",
+     "status": "Hecho",
+     "desc": "Publicar SHA-256 de cada archivo en la Release.",
+     "v111": true
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Build de TV",
+     "status": "Parcial",
+     "desc": "Banner y leanback launcher verificados en cada build."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Probe programado",
+     "status": "Parcial",
+     "desc": "probe.yml diario con resultado en un issue.",
+     "note": "Programado a diario; resultado en el resumen del run, no en un issue."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "F-Droid / IzzyOnDroid",
+     "status": "Pendiente",
+     "desc": "Publicación alternativa para instalar fácil."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Dockerfile optimizado",
+     "status": "Pendiente",
+     "desc": "Imagen multi-etapa más pequeña para server/."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Entornos",
+     "status": "Parcial",
+     "desc": "Variables por entorno (dev/prod) con --dart-define."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Linux/macOS",
+     "status": "Pendiente",
+     "desc": "Builds adicionales cuando haya demanda."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Limpieza de Releases",
+     "status": "Pendiente",
+     "desc": "Borrar Releases viejas (dejar últimas 10)."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Badges",
+     "status": "Hecho",
+     "desc": "Estado de CI y última versión en el README."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Documentar despliegue",
+     "status": "Hecho",
+     "desc": "README con pasos de firma, secretos y publicación."
+    }
+   ]
+  },
+  {
+   "n": "11",
+   "name": "UX Writing / Copywriting (Textos de la app)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Errores humanos",
+     "status": "Parcial",
+     "desc": "'No pudimos reproducir esta canción. Probamos otra versión…' en lugar de mensajes técnicos."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Tono único",
+     "status": "Parcial",
+     "desc": "Tuteo cercano, frases cortas, sin tecnicismos (mpv, extractor, 403)."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Botones con verbo",
+     "status": "Parcial",
+     "desc": "'Reproducir', 'Guardar lista', 'Descargar' en vez de 'OK' o 'Aceptar'."
+    },
+    {
+     "n": 4,
+     "prio": "Media",
+     "title": "Guía de estilo",
+     "status": "Hecho",
+     "desc": "Documento con tono, términos (canción, lista, cola) y mayúsculas."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Estados vacíos útiles",
+     "status": "Parcial",
+     "desc": "Cada vacío explica qué hacer: 'Toca ♥ en una canción para guardarla aquí'."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Microcopys del Inicio",
+     "status": "Hecho",
+     "desc": "Subtítulos por hora y por sección (ya en v1.8) y revisarlos por perfil."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Ajustes explicados",
+     "status": "Parcial",
+     "desc": "Una línea de ayuda bajo cada opción de sonido (preamp, modo noche, EQ auto)."
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Confirmaciones claras",
+     "status": "Parcial",
+     "desc": "'¿Borrar la lista \"Gym\"? No se puede deshacer.'"
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Notas de versión amigables",
+     "status": "Hecho",
+     "desc": "Explicar novedades en lenguaje de usuario al actualizar.",
+     "v111": true
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Nombres de mixes",
+     "status": "Parcial",
+     "desc": "Nombres con personalidad: 'Tus infaltables', 'Para descubrir'."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Textos de carga",
+     "status": "Parcial",
+     "desc": "'Buscando la mejor fuente…' en vez de spinner mudo."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Asistente IA",
+     "status": "Pendiente",
+     "desc": "Sugerencias de ejemplo: 'Pon algo para cocinar', 'Reggaetón 2010'."
+    },
+    {
+     "n": 13,
+     "prio": "Baja",
+     "title": "Consistencia de términos",
+     "status": "Parcial",
+     "desc": "Unificar 'Favoritos' / 'Me gusta' / 'Guardadas' en un solo término."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Accesibilidad textual",
+     "status": "Parcial",
+     "desc": "Descripciones para lectores de pantalla en iconos."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Notificaciones",
+     "status": "Parcial",
+     "desc": "Textos de notificación breves con artista – canción."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Traducciones",
+     "status": "Pendiente",
+     "desc": "Inglés y portugués revisados por hablantes."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Onboarding",
+     "status": "Parcial",
+     "desc": "Pantallas de bienvenida con beneficio claro en 1 frase."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Ayuda",
+     "status": "Hecho",
+     "desc": "Sección 'Preguntas frecuentes' (descargas, Connect, perfiles)."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Mensajes de logros",
+     "status": "Hecho",
+     "desc": "'¡Ya escuchaste 1.000 canciones!' en estadísticas."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Revisión ortográfica",
+     "status": "Parcial",
+     "desc": "Pasada de ortografía y tildes en todos los textos."
+    }
+   ]
+  },
+  {
+   "n": "12",
+   "name": "Gestión de Producto (Product Management)",
+   "items": [
+    {
+     "n": 1,
+     "prio": "Alta",
+     "title": "Visión y objetivo",
+     "status": "Hecho",
+     "desc": "Sonora: música gratis, sin anuncios, para toda la familia en móvil, TV y PC."
+    },
+    {
+     "n": 2,
+     "prio": "Alta",
+     "title": "Métrica norte",
+     "status": "Hecho",
+     "desc": "'Canciones que suenan sin error al primer toque' (%), meta > 98%."
+    },
+    {
+     "n": 3,
+     "prio": "Alta",
+     "title": "Hoja de ruta trimestral",
+     "status": "Hecho",
+     "desc": "Q1: fiabilidad + SQLite; Q2: artista/álbum + Android Auto; Q3: gapless + widgets."
+    },
+    {
+     "n": 4,
+     "prio": "Alta",
+     "title": "Priorización RICE",
+     "status": "Hecho",
+     "desc": "Puntuar cada mejora por alcance, impacto, confianza y esfuerzo."
+    },
+    {
+     "n": 5,
+     "prio": "Media",
+     "title": "Backlog en GitHub Issues",
+     "status": "Pendiente",
+     "desc": "Etiquetas por frente y prioridad; tablero Projects."
+    },
+    {
+     "n": 6,
+     "prio": "Media",
+     "title": "Ciclo de releases",
+     "status": "Hecho",
+     "desc": "Build quincenal estable y betas semanales."
+    },
+    {
+     "n": 7,
+     "prio": "Media",
+     "title": "Feedback familiar",
+     "status": "Hecho",
+     "desc": "Botón 'Enviar idea' que crea un issue o mensaje.",
+     "v111": true
+    },
+    {
+     "n": 8,
+     "prio": "Media",
+     "title": "Métricas locales",
+     "status": "Parcial",
+     "desc": "Tiempo de escucha, saltos y errores visibles en Estadísticas (sin servidores)."
+    },
+    {
+     "n": 9,
+     "prio": "Media",
+     "title": "Definición de terminado",
+     "status": "Hecho",
+     "desc": "Cada función con test, texto revisado y prueba en TV y Windows."
+    },
+    {
+     "n": 10,
+     "prio": "Media",
+     "title": "Gestión de riesgos",
+     "status": "Hecho",
+     "desc": "Plan B si YouTube cambia: fuentes alternativas y monitoreo diario."
+    },
+    {
+     "n": 11,
+     "prio": "Media",
+     "title": "Personas",
+     "status": "Hecho",
+     "desc": "Usuario principal, familiar no técnico, uso en TV y uso en PC."
+    },
+    {
+     "n": 12,
+     "prio": "Media",
+     "title": "Mapa de recorrido",
+     "status": "Hecho",
+     "desc": "Abrir → elegir perfil → reproducir en < 5 s como objetivo."
+    },
+    {
+     "n": 13,
+     "prio": "Media",
+     "title": "Experimentos",
+     "status": "Pendiente",
+     "desc": "Probar variantes del Inicio con un interruptor en Ajustes."
+    },
+    {
+     "n": 14,
+     "prio": "Baja",
+     "title": "Benchmark",
+     "status": "Hecho",
+     "desc": "Comparar con Spotify, YT Music, Rustle y ViMusic cada trimestre."
+    },
+    {
+     "n": 15,
+     "prio": "Baja",
+     "title": "Documentación de usuario",
+     "status": "Hecho",
+     "desc": "Guía corta de instalación y actualización."
+    },
+    {
+     "n": 16,
+     "prio": "Baja",
+     "title": "Accesibilidad como requisito",
+     "status": "Hecho",
+     "desc": "Ninguna función sale sin revisión de accesibilidad."
+    },
+    {
+     "n": 17,
+     "prio": "Baja",
+     "title": "Deuda técnica",
+     "status": "Hecho",
+     "desc": "20% de cada ciclo para refactor y pruebas."
+    },
+    {
+     "n": 18,
+     "prio": "Baja",
+     "title": "Legal",
+     "status": "Hecho",
+     "desc": "Revisar términos de uso de las fuentes y mantener el repo con aviso claro."
+    },
+    {
+     "n": 19,
+     "prio": "Baja",
+     "title": "Comunidad",
+     "status": "Pendiente",
+     "desc": "Página simple del proyecto y canal de novedades."
+    },
+    {
+     "n": 20,
+     "prio": "Baja",
+     "title": "Retrospectivas",
+     "status": "Hecho",
+     "desc": "Revisión breve tras cada release: qué falló y qué mejorar."
+    }
+   ]
+  }
+ ],
+ "notes": {
+  "02.14": "Requiere diseñar paletas; poco impacto frente a lo demás.",
+  "02.17": "Necesita ilustraciones propias (assets).",
+  "03.15": "Choca con el color dinámico; se hará junto al nuevo reproductor.",
+  "03.16": "Mejor tras tener historial con fechas (SQLite).",
+  "03.19": "Agrega dependencia y assets; se deja para el rediseño de vacíos.",
+  "04.16": "Conviene hacerlo al dividir los archivos grandes (refactor).",
+  "04.18": "La web es secundaria (servidor bloqueado por YouTube).",
+  "04.19": "Debe medirse en dispositivos reales.",
+  "05.17": "La base AutoEQ es grande; requiere conversión y pruebas de oído.",
+  "05.18": "Android exige permiso de alarmas exactas; se evalúa aparte.",
+  "05.19": "Necesita historial con fechas (migración a SQLite).",
+  "05.20": "Requiere ampliar el protocolo de Connect.",
+  "06.13": "Depende de migrar a SQLite.",
+  "06.15": "Depende de migrar a SQLite.",
+  "06.16": "Depende de migrar a SQLite.",
+  "06.17": "Depende de migrar a SQLite.",
+  "06.18": "Depende de migrar a SQLite.",
+  "06.19": "Depende de migrar a SQLite.",
+  "06.20": "Depende de migrar a SQLite.",
+  "07.13": "Requiere registrar una clave de API de Last.fm (ListenBrainz ya cubre).",
+  "07.14": "Útil tras SQLite (dónde guardar metadatos).",
+  "07.15": "Necesita IPC nativo en Windows.",
+  "07.16": "App Actions exige publicar en Play Store.",
+  "07.18": "Requiere un servicio externo de notificaciones.",
+  "07.19": "Es una app aparte para el reloj.",
+  "08.14": "Requiere un segundo canal de Releases y selector en la app.",
+  "08.15": "Necesita poner la app de ejemplo completa bajo test.",
+  "08.16": "Requiere emulador de TV en CI.",
+  "08.19": "Requiere sesiones largas en dispositivo real.",
+  "09.17": "Aplica al servidor web (Render), hoy secundario.",
+  "09.18": "Aplica al servidor web (Render), hoy secundario.",
+  "09.20": "Es un proceso anual, no código.",
+  "10.14": "F-Droid no acepta fácilmente apps con fuentes no oficiales.",
+  "10.15": "Servidor web secundario.",
+  "10.17": "Requiere nuevos runners y pruebas en esos sistemas.",
+  "10.18": "Borrar Releases viejas no se puede deshacer: necesita tu OK.",
+  "11.16": "Necesita revisión de hablantes nativos (y pasar textos a ARB).",
+  "12.19": "Aún no hay página pública del proyecto."
+ },
+ "version": "v1.11"
+}
