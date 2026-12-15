@@ -10,6 +10,9 @@ import 'radio_podcasts_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 
+/// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
+final shellTab = ValueNotifier<int>(0);
+
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -18,7 +21,21 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _tab = 0;
+  int get _tab => shellTab.value;
+
+  void _onTab() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    shellTab.addListener(_onTab);
+  }
+
+  @override
+  void dispose() {
+    shellTab.removeListener(_onTab);
+    super.dispose();
+  }
 
   static const _dests = [
     (Icons.home_outlined, 'Inicio'),
@@ -73,7 +90,7 @@ class _AppShellState extends State<AppShell> {
                     FocusTraversalGroup(
                       child: NavigationRail(
                         selectedIndex: _tab,
-                        onDestinationSelected: (i) => setState(() => _tab = i),
+                        onDestinationSelected: (i) => shellTab.value = i,
                         labelType: NavigationRailLabelType.all,
                         leading: const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
@@ -97,7 +114,7 @@ class _AppShellState extends State<AppShell> {
             ? null
             : NavigationBar(
                 selectedIndex: _tab,
-                onDestinationSelected: (i) => setState(() => _tab = i),
+                onDestinationSelected: (i) => shellTab.value = i,
                 destinations: [
                   for (final d in _dests)
                     NavigationDestination(icon: Icon(d.$1), label: d.$2),

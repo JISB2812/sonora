@@ -72,6 +72,20 @@ const genreChoices = [
   'Trap',
 ];
 
+/// Secciones del Inicio, en su orden por defecto.
+const homeSectionIds = [
+  'continue',
+  'quick',
+  'suggest',
+  'moods',
+  'mixes',
+  'because',
+  'artists',
+  'genres',
+  'more',
+  'ai',
+];
+
 /// Estilos visuales de la app.
 enum AppStyle { clasico, neon, minimal }
 
@@ -116,6 +130,11 @@ class Settings extends ChangeNotifier {
   List<double> autoGains = List.filled(10, 0);
   String autoLabel = '';
   List<double> customEq = List.filled(10, 0);
+  // Inicio personalizable.
+  List<String> homeOrder = List.of(homeSectionIds);
+  Set<String> homeHidden = {};
+  /// Tamaño de tarjetas del Inicio: 0 compacto, 1 normal, 2 grande.
+  int homeDensity = 1;
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -144,6 +163,13 @@ class Settings extends ChangeNotifier {
     width = _p.getDouble('width') ?? 0;
     crossfeed = _p.getBool('crossfeed') ?? false;
     pureMode = _p.getBool('pureMode') ?? false;
+    final ho = _p.getStringList('homeOrder') ?? const [];
+    homeOrder = [
+      ...ho.where(homeSectionIds.contains),
+      ...homeSectionIds.where((e) => !ho.contains(e)),
+    ];
+    homeHidden = (_p.getStringList('homeHidden') ?? const []).toSet();
+    homeDensity = (_p.getInt('homeDensity') ?? 1).clamp(0, 2);
     style = AppStyle.values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
   }
 
@@ -216,6 +242,27 @@ class Settings extends ChangeNotifier {
       themeMode = ThemeMode.dark;
     }
     _p.setInt('theme', themeMode.index);
+  });
+
+  void setHomeOrder(List<String> v) => _set(() {
+    homeOrder = v;
+    _p.setStringList('homeOrder', v);
+  });
+  void toggleHomeSection(String id, bool visible) => _set(() {
+    visible ? homeHidden.remove(id) : homeHidden.add(id);
+    _p.setStringList('homeHidden', homeHidden.toList());
+  });
+  void setHomeDensity(int v) => _set(() {
+    homeDensity = v;
+    _p.setInt('homeDensity', v);
+  });
+  void resetHome() => _set(() {
+    homeOrder = List.of(homeSectionIds);
+    homeHidden = {};
+    homeDensity = 1;
+    _p.remove('homeOrder');
+    _p.remove('homeHidden');
+    _p.remove('homeDensity');
   });
 
   void _set(void Function() f) {

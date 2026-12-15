@@ -6,10 +6,12 @@ import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
-import 'search_page.dart';
 import '../core/suggestions.dart';
+import 'app_shell.dart' show shellTab;
 import 'assistant_page.dart';
 import 'library_pages.dart' show TrackListPage;
+import 'playlists_page.dart' show PlaylistDetailPage, addToPlaylistSheet;
+import 'search_page.dart';
 import 'widgets.dart';
 
 const moods = [
@@ -23,9 +25,39 @@ const moods = [
   ('En el auto', Icons.directions_car, 'música para viajar en auto'),
 ];
 
-/// Inicio estilo Spotify, armado con el historial y gustos del perfil.
-class HomePage extends StatelessWidget {
+/// Nombre visible y categoría (filtro) de cada sección del Inicio.
+const homeSections = <String, (String, String)>{
+  'continue': ('Seguir escuchando', 'tuyo'),
+  'quick': ('Accesos rápidos', 'tuyo'),
+  'suggest': ('Sugerencias para ti', 'parati'),
+  'moods': ('Moods y momentos', 'explorar'),
+  'mixes': ('Tus mixes', 'tuyo'),
+  'because': ('Porque escuchaste…', 'parati'),
+  'artists': ('Tus artistas', 'tuyo'),
+  'genres': ('Tus géneros', 'parati'),
+  'more': ('Más de tu artista top', 'parati'),
+  'ai': ('Pídele a la IA', 'explorar'),
+};
+
+const _filters = [
+  ('todo', 'Todo'),
+  ('parati', 'Para ti'),
+  ('tuyo', 'Lo tuyo'),
+  ('explorar', 'Explorar'),
+];
+
+/// Inicio: saludo, accesos rápidos y estanterías personalizables
+/// (orden, visibilidad y tamaño se eligen en "Personalizar").
+class HomePage extends StatefulWidget {
   const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  String _filter = 'todo';
+  int _refresh = 0;
 
   String _greeting() {
     final h = DateTime.now().hour;
@@ -35,132 +67,290 @@ class HomePage extends StatelessWidget {
     return 'Buenas noches';
   }
 
+  String _subtitle() {
+    final h = DateTime.now().hour;
+    if (h < 6) return 'Algo tranquilo para la madrugada';
+    if (h < 12) return 'Arranca el día con tu música';
+    if (h < 20) return 'Tu banda sonora de la tarde';
+    return 'Música para cerrar el día';
+  }
+
+  Future<void> _onRefresh() async {
+    setState(() => _refresh++);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+  }
+
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
     final s = context.watch<Settings>();
-    final recent = lib.history.take(8).toList();
-    final last = lib.history.isNotEmpty ? lib.history.first : null;
-    final artists = lib.topArtists.take(6).toList();
     final scheme = Theme.of(context).colorScheme;
+    final size = const [118.0, 140.0, 168.0][s.homeDensity.clamp(0, 2)];
+    final fresh = lib.history.isEmpty && s.genres.isEmpty;
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  scheme.primary.withValues(alpha: 0.25),
-                  Colors.transparent,
+    final sections = <Widget>[];
+    for (final id in s.homeOrder) {
+      if (s.homeHidden.contains(id)) continue;
+      final cat = homeSections[id]?.$2;
+      if (_filter != 'todo' && cat != _filter) continue;
+      sections.addAll(_section(id, lib, s, size));
+    }
+
+    return RefreshIndicator(
+      onRefresh: _onRefresh,
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    scheme.primary.withValues(alpha: 0.28),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+              child: Row(
+                children: [
+                  _ProfileButton(lib.current),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${_greeting()}${lib.current == null ? '' : ', ${lib.current!.name}'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          _subtitle(),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Buscar',
+                    icon: const Icon(Icons.search),
+                    onPressed: () => shellTab.value = 1,
+                  ),
+                  IconButton(
+                    tooltip: 'Personalizar Inicio',
+                    icon: const Icon(Icons.tune),
+                    onPressed: () => showHomeCustomizer(context),
+                  ),
                 ],
               ),
             ),
-            child: Text(
-              '${_greeting()}, ${lib.current?.name ?? ''}',
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _ChipsHeader(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                children: [
+                  for (final (id, label) in _filters)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(label),
+                        selected: _filter == id,
+                        showCheckmark: false,
+                        shape: const StadiumBorder(),
+                        onSelected: (_) => setState(() => _filter = id),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-        if (recent.isNotEmpty)
+          if (fresh) const SliverToBoxAdapter(child: _FirstSteps()),
+          ...sections,
+          if (sections.isEmpty && !fresh)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  children: [
+                    const EmptyState(
+                      Icons.dashboard_customize_outlined,
+                      'No hay secciones visibles en este filtro',
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => showHomeCustomizer(context),
+                      icon: const Icon(Icons.tune),
+                      label: const Text('Personalizar Inicio'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SliverToBoxAdapter(child: SizedBox(height: 32)),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _section(String id, Library lib, Settings s, double size) {
+    final last = lib.history.isNotEmpty ? lib.history.first : null;
+    final artists = lib.topArtists.take(8).toList();
+    Widget box(Widget w) => SliverToBoxAdapter(child: w);
+    switch (id) {
+      case 'continue':
+        return [if (last != null) box(_ContinueCard(last))];
+      case 'quick':
+        final items = <_QuickItem>[
+          if (lib.favorites.isNotEmpty)
+            _QuickItem.icon(
+              'Tus favoritos',
+              Icons.favorite,
+              const Color(0xFF5038A0),
+              () => _openList(context, 'Tus favoritos', lib.favorites),
+            ),
+          for (final p in lib.playlists.where((p) => p.tracks.isNotEmpty).take(3))
+            _QuickItem.track(
+              p.name,
+              p.tracks.first,
+              () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => PlaylistDetailPage(p)),
+              ),
+            ),
+          for (final (i, t) in lib.history.take(8).indexed)
+            _QuickItem.track(
+              t.title,
+              t,
+              () => context.read<PlayerController>().playList(
+                lib.history.take(8).toList(),
+                start: i,
+              ),
+              track: t,
+            ),
+        ].take(8).toList();
+        if (items.isEmpty) return const [];
+        return [
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             sliver: SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 360,
-                mainAxisExtent: 64,
+                maxCrossAxisExtent: 340,
+                mainAxisExtent: 58,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
               ),
-              itemCount: recent.length,
-              itemBuilder: (context, i) => _QuickTile(
-                recent[i],
-                autofocus: i == 0,
-                onTap: () =>
-                    context.read<PlayerController>().playList(recent, start: i),
+              itemCount: items.length,
+              itemBuilder: (context, i) =>
+                  _QuickTile(items[i], autofocus: i == 0),
+            ),
+          ),
+        ];
+      case 'suggest':
+        return [
+          if (last != null)
+            box(
+              _Shelf(
+                key: ValueKey('sug-${last.id}-$_refresh'),
+                title: 'Sugerencias para ti',
+                subtitle: 'Según lo que escuchaste hoy',
+                size: size,
+                loader: (src) => buildSuggestions(src, lib),
+              ),
+            ),
+        ];
+      case 'moods':
+        return [
+          box(const _SectionTitle('Moods y momentos')),
+          box(
+            SizedBox(
+              height: 2 * 64 + 10,
+              child: GridView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisExtent: 168,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                ),
+                itemCount: moods.length,
+                itemBuilder: (context, i) {
+                  final (label, icon, query) = moods[i];
+                  final hue = (i * 45.0) % 360;
+                  return _MoodCard(
+                    label: label,
+                    icon: icon,
+                    color: HSLColor.fromAHSL(1, hue, 0.55, 0.38).toColor(),
+                    onTap: () => openSearch(context, query, title: label),
+                  );
+                },
               ),
             ),
           ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Material(
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: Ink(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF7B2FF7), Color(0xFFF107A3)],
-                  ),
-                ),
-                child: ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: Colors.white),
-                  title: const Text(
-                    'Pídele a la IA',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'Dime qué quieres escuchar y armo la lista',
-                    style: TextStyle(color: Colors.white70),
-                  ),
-                  trailing: const Icon(Icons.chevron_right, color: Colors.white),
-                  onTap: () => openAssistant(context),
-                ),
+        ];
+      case 'mixes':
+        final mixes = <(String, String, List<Track>, Color)>[
+          if (lib.mostPlayed.isNotEmpty)
+            ('Lo más escuchado', 'Tus repetidas', lib.mostPlayed, const Color(0xFFE8115B)),
+          if (lib.recentDiscoveries.isNotEmpty)
+            ('Descubrimientos', 'Artistas nuevos para ti', lib.recentDiscoveries, const Color(0xFF1E3264)),
+          if (lib.favorites.isNotEmpty)
+            ('Favoritos', '${lib.favorites.length} canciones', lib.favorites, const Color(0xFF5038A0)),
+          if (lib.history.length > 3)
+            ('Volver a escuchar', 'Tu historial', lib.history.take(50).toList(), const Color(0xFF148A08)),
+        ];
+        if (mixes.isEmpty) return const [];
+        return [
+          box(const _SectionTitle('Tus mixes', subtitle: 'Se arman solos con lo que escuchas')),
+          box(
+            SizedBox(
+              height: size + 56,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: mixes.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (context, i) {
+                  final (title, sub, tracks, color) = mixes[i];
+                  return _MixCard(
+                    title: title,
+                    subtitle: sub,
+                    tracks: tracks,
+                    color: color,
+                    size: size,
+                  );
+                },
               ),
             ),
           ),
-        ),
-        if (lib.history.isNotEmpty)
-          SliverToBoxAdapter(
-            child: _Shelf(
-              // La clave cambia al escuchar algo nuevo, así se renueva.
-              title: 'Sugerencias para ti',
-              key: ValueKey('sug-${lib.history.first.id}'),
-              seeAll: true,
-              loader: (src) => buildSuggestions(src, lib),
+        ];
+      case 'because':
+        return [
+          if (last != null)
+            box(
+              _Shelf(
+                key: ValueKey('rel-${last.id}-$_refresh'),
+                title: 'Porque escuchaste ${last.artist}',
+                size: size,
+                loader: (src) => src.relatedCached(last),
+              ),
             ),
-          ),
-        const SliverToBoxAdapter(child: _SectionTitle('Moods y momentos')),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 96,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: moods.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, i) {
-                final (label, icon, query) = moods[i];
-                final hue = (i * 45.0) % 360;
-                return _MoodCard(
-                  label: label,
-                  icon: icon,
-                  color: HSLColor.fromAHSL(1, hue, 0.55, 0.38).toColor(),
-                  onTap: () => openSearch(context, query, title: label),
-                );
-              },
-            ),
-          ),
-        ),
-        if (last != null)
-          SliverToBoxAdapter(
-            child: _Shelf(
-              title: 'Porque escuchaste ${last.artist}',
-              loader: (src) => src.relatedCached(last),
-            ),
-          ),
-        if (artists.isNotEmpty) ...[
-          const SliverToBoxAdapter(child: _SectionTitle('Tus artistas')),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 150,
+        ];
+      case 'artists':
+        if (artists.isEmpty) return const [];
+        final d = size * 0.78;
+        return [
+          box(const _SectionTitle('Tus artistas')),
+          box(
+            SizedBox(
+              height: d + 34,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -173,26 +363,31 @@ class HomePage extends StatelessWidget {
                     orElse: () => lib.history.first,
                   );
                   return InkWell(
-                    borderRadius: BorderRadius.circular(60),
+                    borderRadius: BorderRadius.circular(d),
                     onTap: () => openSearch(context, a, title: a),
                     child: SizedBox(
-                      width: 104,
+                      width: d,
                       child: Column(
                         children: [
                           ClipOval(
                             child: Image.network(
                               t.thumb,
-                              width: 104,
-                              height: 104,
+                              width: d,
+                              height: d,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const CircleAvatar(
-                                radius: 52,
-                                child: Icon(Icons.person),
+                              errorBuilder: (_, _, _) => CircleAvatar(
+                                radius: d / 2,
+                                child: const Icon(Icons.person),
                               ),
                             ),
                           ),
                           const SizedBox(height: 6),
-                          Text(a, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          Text(
+                            a,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                         ],
                       ),
                     ),
@@ -201,35 +396,47 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-        ],
-        for (final g in s.genres.take(5))
-          SliverToBoxAdapter(
-            child: _Shelf(
-              title: 'Para ti: $g',
-              loader: (src) => src.shelf('$g canciones populares'),
-            ),
-          ),
-        if (artists.isNotEmpty)
-          SliverToBoxAdapter(
-            child: _Shelf(
-              title: 'Más de ${artists.first}',
-              loader: (src) => src.shelf(artists.first),
-            ),
-          ),
-        if (recent.isEmpty && s.genres.isEmpty)
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: EmptyState(
-                Icons.explore,
-                'Reproduce algo y tu Inicio se irá armando solo',
+        ];
+      case 'genres':
+        return [
+          for (final g in s.genres.take(5))
+            box(
+              _Shelf(
+                key: ValueKey('g-$g-$_refresh'),
+                title: 'Para ti: $g',
+                size: size,
+                loader: (src) => src.shelf('$g canciones populares'),
               ),
             ),
-          ),
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-      ],
-    );
+        ];
+      case 'more':
+        return [
+          if (artists.isNotEmpty)
+            box(
+              _Shelf(
+                key: ValueKey('more-${artists.first}-$_refresh'),
+                title: 'Más de ${artists.first}',
+                size: size,
+                loader: (src) => src.shelf(artists.first),
+              ),
+            ),
+        ];
+      case 'ai':
+        return [box(const _AiBanner())];
+    }
+    return const [];
   }
+}
+
+void _openList(BuildContext context, String title, List<Track> tracks) {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(),
+        body: TrackListPage(title: title, tracks: tracks, empty: ''),
+      ),
+    ),
+  );
 }
 
 void openSearch(BuildContext context, String query, {String? title}) {
@@ -243,61 +450,532 @@ void openSearch(BuildContext context, String query, {String? title}) {
   );
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 24, 20, 10),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.bold),
+/// Opciones rápidas de una canción (mantener pulsado una tarjeta).
+void showTrackActions(BuildContext context, Track t) {
+  final lib = context.read<Library>();
+  final p = context.read<PlayerController>();
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: Artwork(t),
+            title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(t.artist, maxLines: 1),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.play_arrow),
+            title: const Text('Reproducir ahora'),
+            onTap: () {
+              Navigator.pop(ctx);
+              p.playTrack(t);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_play),
+            title: const Text('Reproducir a continuación'),
+            onTap: () {
+              Navigator.pop(ctx);
+              p.playNext(t);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.queue_music),
+            title: const Text('Añadir a la cola'),
+            onTap: () {
+              Navigator.pop(ctx);
+              p.addToQueue(t);
+            },
+          ),
+          ListTile(
+            leading: Icon(
+              lib.isFavorite(t) ? Icons.favorite : Icons.favorite_border,
+            ),
+            title: Text(
+              lib.isFavorite(t) ? 'Quitar de favoritos' : 'Añadir a favoritos',
+            ),
+            onTap: () {
+              Navigator.pop(ctx);
+              lib.toggleFavorite(t);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_add),
+            title: const Text('Añadir a una lista'),
+            onTap: () {
+              Navigator.pop(ctx);
+              addToPlaylistSheet(context, t);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.person_search),
+            title: Text('Ir a ${t.artist}'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openSearch(context, t.artist, title: t.artist);
+            },
+          ),
+        ],
+      ),
     ),
   );
 }
 
-class _QuickTile extends StatelessWidget {
-  const _QuickTile(this.track, {required this.onTap, this.autofocus = false});
+/// Hoja para ordenar, ocultar secciones y elegir el tamaño de tarjetas.
+void showHomeCustomizer(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      maxChildSize: 0.95,
+      builder: (ctx, scroll) => Consumer<Settings>(
+        builder: (ctx, s, _) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: [
+            Text(
+              'Personalizar Inicio',
+              style: Theme.of(ctx).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            const Text('Tamaño de tarjetas'),
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Compacto')),
+                ButtonSegment(value: 1, label: Text('Normal')),
+                ButtonSegment(value: 2, label: Text('Grande')),
+              ],
+              selected: {s.homeDensity},
+              onSelectionChanged: (v) => s.setHomeDensity(v.first),
+            ),
+            const SizedBox(height: 20),
+            const Text('Secciones'),
+            Text(
+              'Arrastra para ordenar. Desactiva las que no uses.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              onReorder: (from, to) {
+                final l = List.of(s.homeOrder);
+                if (to > from) to--;
+                l.insert(to, l.removeAt(from));
+                s.setHomeOrder(l);
+              },
+              children: [
+                for (final (i, id) in s.homeOrder.indexed)
+                  ListTile(
+                    key: ValueKey(id),
+                    contentPadding: EdgeInsets.zero,
+                    leading: ReorderableDragStartListener(
+                      index: i,
+                      child: const Icon(Icons.drag_indicator),
+                    ),
+                    title: Text(homeSections[id]?.$1 ?? id),
+                    trailing: Switch(
+                      value: !s.homeHidden.contains(id),
+                      onChanged: (v) => s.toggleHomeSection(id, v),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Text('Tus géneros'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final g in genreChoices)
+                  FilterChip(
+                    label: Text(g),
+                    selected: s.genres.contains(g),
+                    onSelected: (v) => s.setGenres(
+                      v ? [...s.genres, g] : (List.of(s.genres)..remove(g)),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: s.resetHome,
+                icon: const Icon(Icons.restart_alt),
+                label: const Text('Restablecer Inicio'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _ChipsHeader extends SliverPersistentHeaderDelegate {
+  _ChipsHeader({required this.child, required this.color});
+  final Widget child;
+  final Color color;
+
+  @override
+  double get minExtent => 52;
+  @override
+  double get maxExtent => 52;
+
+  @override
+  Widget build(BuildContext context, double shrink, bool overlaps) =>
+      Material(color: color, elevation: overlaps ? 2 : 0, child: child);
+
+  @override
+  bool shouldRebuild(_ChipsHeader old) =>
+      old.child != child || old.color != color;
+}
+
+class _ProfileButton extends StatelessWidget {
+  const _ProfileButton(this.profile);
+  final Profile? profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = profile;
+    final name = p?.name ?? '?';
+    return Tooltip(
+      message: 'Cambiar de perfil',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => context.read<Library>().signOut(),
+        child: CircleAvatar(
+          radius: 22,
+          backgroundColor: Color(p?.color ?? 0xFF888888),
+          child: Text(
+            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bienvenida para perfiles nuevos, sin historial ni géneros.
+class _FirstSteps extends StatelessWidget {
+  const _FirstSteps();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Card(
+        color: scheme.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.waving_hand, color: scheme.primary, size: 32),
+              const SizedBox(height: 8),
+              Text(
+                'Armemos tu Inicio',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Elige tus géneros o reproduce algo: esta pantalla se '
+                'llena sola con lo que te gusta.',
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    autofocus: true,
+                    onPressed: () => showHomeCustomizer(context),
+                    icon: const Icon(Icons.library_add_check),
+                    label: const Text('Elegir géneros'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => shellTab.value = 1,
+                    icon: const Icon(Icons.search),
+                    label: const Text('Buscar música'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta grande para retomar lo último que sonó.
+class _ContinueCard extends StatelessWidget {
+  const _ContinueCard(this.track);
   final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final player = context.watch<PlayerController>();
+    final isCurrent = player.current == track;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Material(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => isCurrent ? player.togglePlay() : player.playTrack(track),
+          onLongPress: () => showTrackActions(context, track),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Hero(
+                  tag: 'home-continue-${track.id}',
+                  child: Artwork(track, size: 84),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isCurrent ? 'SONANDO AHORA' : 'SEGUIR ESCUCHANDO',
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                      Text(
+                        track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () async {
+                              final rel = await context
+                                  .read<MusicSource>()
+                                  .relatedCached(track)
+                                  .catchError((_) => <Track>[]);
+                              await player.playList([
+                                track,
+                                ...rel.where((t) => t != track),
+                              ]);
+                            },
+                            icon: const Icon(Icons.radio, size: 18),
+                            label: const Text('Radio'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton.filled(
+                  iconSize: 30,
+                  tooltip: isCurrent && player.playing ? 'Pausar' : 'Reproducir',
+                  onPressed: () =>
+                      isCurrent ? player.togglePlay() : player.playTrack(track),
+                  icon: Icon(
+                    isCurrent && player.playing
+                        ? Icons.pause
+                        : Icons.play_arrow,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AiBanner extends StatelessWidget {
+  const _AiBanner();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+    child: Material(
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF7B2FF7), Color(0xFFF107A3)],
+          ),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          leading: const Icon(Icons.auto_awesome, color: Colors.white),
+          title: const Text(
+            'Pídele a la IA',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          ),
+          subtitle: const Text(
+            'Dime qué quieres escuchar y armo la lista',
+            style: TextStyle(color: Colors.white70),
+          ),
+          trailing: const Icon(Icons.chevron_right, color: Colors.white),
+          onTap: () => openAssistant(context),
+        ),
+      ),
+    ),
+  );
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text, {this.subtitle, this.trailing});
+  final String text;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 24, 12, 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+class _QuickItem {
+  _QuickItem.track(this.label, Track t, this.onTap, {this.track})
+    : art = t,
+      icon = null,
+      color = null;
+  _QuickItem.icon(this.label, IconData this.icon, Color this.color, this.onTap)
+    : art = null,
+      track = null;
+  final String label;
+  final Track? art;
+  final Track? track;
+  final IconData? icon;
+  final Color? color;
   final VoidCallback onTap;
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile(this.item, {this.autofocus = false});
+  final _QuickItem item;
   final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
+    final t = item.track;
     final current = context.select<PlayerController, bool>(
-      (p) => p.current == track,
+      (p) => t != null && p.current == t,
     );
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      color: scheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         autofocus: autofocus,
-        onTap: onTap,
+        onTap: item.onTap,
+        onLongPress: t == null ? null : () => showTrackActions(context, t),
         child: Row(
           children: [
-            Image.network(
-              track.thumb,
-              width: 64,
-              height: 64,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox(width: 64),
+            SizedBox(
+              width: 58,
+              height: 58,
+              child: item.art != null
+                  ? Image.network(
+                      item.art!.thumb,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(Icons.music_note),
+                    )
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [item.color!, item.color!.withValues(alpha: 0.5)],
+                        ),
+                      ),
+                      child: Icon(item.icon, color: Colors.white),
+                    ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                track.title,
+                item.label,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  color: current ? Theme.of(context).colorScheme.primary : null,
+                  fontSize: 13,
+                  color: current ? scheme.primary : null,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            if (current)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Icon(Icons.graphic_eq, size: 18, color: scheme.primary),
+              ),
+            const SizedBox(width: 6),
           ],
         ),
       ),
@@ -324,25 +1002,27 @@ class _MoodCard extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       child: Ink(
-        width: 150,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [color, color.withValues(alpha: 0.6)],
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
             children: [
               Icon(icon, color: Colors.white),
-              const Spacer(),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
                 ),
               ),
             ],
@@ -353,11 +1033,126 @@ class _MoodCard extends StatelessWidget {
   );
 }
 
-/// Fila horizontal de canciones cargada bajo demanda.
-class _Shelf extends StatefulWidget {
-  const _Shelf({super.key, required this.title, required this.loader, this.seeAll = false});
+/// Tarjeta de mix: portada en mosaico con color y botón de reproducir.
+class _MixCard extends StatelessWidget {
+  const _MixCard({
+    required this.title,
+    required this.subtitle,
+    required this.tracks,
+    required this.color,
+    required this.size,
+  });
   final String title;
-  final bool seeAll;
+  final String subtitle;
+  final List<Track> tracks;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final covers = tracks.take(4).toList();
+    return SizedBox(
+      width: size,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _openList(context, title, tracks),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: size,
+                    height: size,
+                    color: color,
+                    child: covers.length < 4
+                        ? Image.network(
+                            covers.first.thumb,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox(),
+                          )
+                        : GridView.count(
+                            crossAxisCount: 2,
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: EdgeInsets.zero,
+                            children: [
+                              for (final c in covers)
+                                Image.network(
+                                  c.thumb,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => const SizedBox(),
+                                ),
+                            ],
+                          ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, color.withValues(alpha: 0.85)],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  bottom: 8,
+                  right: 10,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: IconButton.filled(
+                    tooltip: 'Reproducir $title',
+                    onPressed: () =>
+                        context.read<PlayerController>().playList(tracks),
+                    icon: const Icon(Icons.play_arrow),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila horizontal de canciones cargada bajo demanda, con esqueleto de carga,
+/// reintento si falla y botones "Reproducir" y "Ver todo".
+class _Shelf extends StatefulWidget {
+  const _Shelf({
+    super.key,
+    required this.title,
+    required this.loader,
+    required this.size,
+    this.subtitle,
+  });
+  final String title;
+  final String? subtitle;
+  final double size;
   final Future<List<Track>> Function(MusicSource) loader;
 
   @override
@@ -365,90 +1160,201 @@ class _Shelf extends StatefulWidget {
 }
 
 class _ShelfState extends State<_Shelf> {
-  late Future<List<Track>> _future = widget.loader(context.read<MusicSource>());
+  late Future<List<Track>> _future = _load();
 
-  @override
-  void didUpdateWidget(_Shelf old) {
-    super.didUpdateWidget(old);
-    if (old.title != widget.title)
-      _future = widget.loader(context.read<MusicSource>());
-  }
+  Future<List<Track>> _load() => widget
+      .loader(context.read<MusicSource>())
+      .timeout(const Duration(seconds: 25));
 
   @override
   Widget build(BuildContext context) {
+    final size = widget.size;
     return FutureBuilder<List<Track>>(
       future: _future,
       builder: (context, snap) {
         final items = snap.data ?? const <Track>[];
-        if (snap.connectionState == ConnectionState.done && items.isEmpty)
-          return const SizedBox();
+        final done = snap.connectionState == ConnectionState.done;
+        if (done && !snap.hasError && items.isEmpty) return const SizedBox();
+        final Widget body;
+        if (snap.hasError) {
+          body = Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('No se pudo cargar esta sección'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => _future = _load()),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reintentar'),
+                ),
+              ],
+            ),
+          );
+        } else if (!done) {
+          body = ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: 6,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, _) => _Skeleton(size: size),
+          );
+        } else {
+          body = ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, i) => _TrackCard(
+              items[i],
+              size: size,
+              onTap: () =>
+                  context.read<PlayerController>().playList(items, start: i),
+            ),
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(child: _SectionTitle(widget.title)),
-                if (widget.seeAll && items.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12, top: 14),
-                    child: TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => Scaffold(
-                            appBar: AppBar(),
-                            body: TrackListPage(
-                              title: widget.title,
-                              tracks: items,
-                              empty: '',
-                            ),
-                          ),
+            _SectionTitle(
+              widget.title,
+              subtitle: widget.subtitle,
+              trailing: items.isEmpty
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Reproducir todo',
+                          onPressed: () =>
+                              context.read<PlayerController>().playList(items),
+                          icon: const Icon(Icons.play_circle_fill),
                         ),
+                        TextButton(
+                          onPressed: () =>
+                              _openList(context, widget.title, items),
+                          child: const Text('Ver todo'),
+                        ),
+                      ],
+                    ),
+            ),
+            SizedBox(height: size + 48, child: body),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _TrackCard extends StatelessWidget {
+  const _TrackCard(this.track, {required this.size, required this.onTap});
+  final Track track;
+  final double size;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = context.select<PlayerController, bool>(
+      (p) => p.current == track,
+    );
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      onLongPress: () => showTrackActions(context, track),
+      child: SizedBox(
+        width: size,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                Artwork(track, size: size),
+                if (current)
+                  Positioned(
+                    right: 6,
+                    bottom: 6,
+                    child: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: scheme.primary,
+                      child: Icon(
+                        Icons.graphic_eq,
+                        size: 16,
+                        color: scheme.onPrimary,
                       ),
-                      child: const Text('Ver todo'),
                     ),
                   ),
               ],
             ),
-            SizedBox(
-              height: 200,
-              child: items.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: items.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (context, i) => InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => context.read<PlayerController>().playList(
-                          items,
-                          start: i,
-                        ),
-                        child: SizedBox(
-                          width: 140,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Artwork(items[i], size: 140),
-                              const SizedBox(height: 6),
-                              Text(
-                                items[i].title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+            const SizedBox(height: 6),
+            Text(
+              track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                color: current ? scheme.primary : null,
+              ),
+            ),
+            Text(
+              track.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
           ],
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+/// Marcador de carga que late suavemente.
+class _Skeleton extends StatefulWidget {
+  const _Skeleton({required this.size});
+  final double size;
+
+  @override
+  State<_Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<_Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).colorScheme.onSurface;
+    return FadeTransition(
+      opacity: Tween(begin: 0.05, end: 0.14).animate(_c),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              color: base,
+              borderRadius: BorderRadius.circular(widget.size > 100 ? 16 : 6),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(width: widget.size * 0.8, height: 10, color: base),
+          const SizedBox(height: 6),
+          Container(width: widget.size * 0.5, height: 10, color: base),
+        ],
+      ),
     );
   }
 }
