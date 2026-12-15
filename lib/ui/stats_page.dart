@@ -28,6 +28,8 @@ class StatsPage extends StatelessWidget {
         const SizedBox(height: 16),
         _Achievements(lib.totalPlays),
         const SizedBox(height: 24),
+        _YearChart(lib),
+        const SizedBox(height: 24),
         Text(
           'Tus artistas más escuchados',
           style: Theme.of(context).textTheme.titleLarge,
@@ -161,6 +163,91 @@ class _Achievements extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Tu año en música: reproducciones por mes del año actual.
+class _YearChart extends StatelessWidget {
+  const _YearChart(this.lib);
+  final Library lib;
+
+  static const _m = [
+    'E',
+    'F',
+    'M',
+    'A',
+    'M',
+    'J',
+    'J',
+    'A',
+    'S',
+    'O',
+    'N',
+    'D',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final data = lib.playsByMonth(now.year);
+    final total = data.fold<int>(0, (a, b) => a + b);
+    final max = data.fold<int>(1, (a, b) => b > a ? b : a);
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Tu ${now.year} en música',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        Text(
+          total == 0
+              ? 'Desde esta versión contamos tus escuchas de cada mes.'
+              : '$total canciones este año',
+          style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 120,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, v) in data.indexed)
+                Expanded(
+                  child: Tooltip(
+                    message: '$v',
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0, end: v / max),
+                          duration: Duration(milliseconds: 500 + 40 * i),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, f, _) => Container(
+                            height: 4 + 90 * f,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            decoration: BoxDecoration(
+                              color: i == now.month - 1
+                                  ? scheme.primary
+                                  : scheme.primary.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _m[i],
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

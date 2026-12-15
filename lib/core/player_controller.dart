@@ -767,6 +767,13 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vuelve a intentar la canción actual (p. ej. al volver internet).
+  Future<void> retryCurrent() async {
+    if (isRemote || current == null || error == null) return;
+    Diag.log('reintento al volver la conexión');
+    await _playAt(index, startAt: position);
+  }
+
   void toggleShuffle() {
     if (_cmd('shuffle')) return;
     shuffle = !shuffle;

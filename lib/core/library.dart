@@ -216,7 +216,25 @@ class Library extends ChangeNotifier {
         )),
       );
     totalPlays = _prefs.getInt('total:${p.id}') ?? 0;
+    monthPlays
+      ..clear()
+      ..addAll(
+        ((jsonDecode(_prefs.getString('months:${p.id}') ?? '{}') as Map).map(
+          (k, v) => MapEntry(k as String, (v as num).toInt()),
+        )),
+      );
   }
+
+  /// Reproducciones por mes ("2026-12" → 42), para el resumen anual.
+  final Map<String, int> monthPlays = {};
+
+  static String monthKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}';
+
+  /// Reproducciones de cada mes del año [year] (12 valores).
+  List<int> playsByMonth(int year) => [
+    for (var m = 1; m <= 12; m++) monthPlays[monthKey(DateTime(year, m))] ?? 0,
+  ];
 
   List<String> get topArtists {
     final e = artistPlays.entries.toList()
@@ -300,6 +318,9 @@ class Library extends ChangeNotifier {
     _write('history', history);
     artistPlays[t.artist] = (artistPlays[t.artist] ?? 0) + 1;
     totalPlays++;
+    final mk = monthKey(DateTime.now());
+    monthPlays[mk] = (monthPlays[mk] ?? 0) + 1;
+    _prefs.setString('months:${current!.id}', jsonEncode(monthPlays));
     _prefs.setString('plays:${current!.id}', jsonEncode(artistPlays));
     _prefs.setInt('total:${current!.id}', totalPlays);
     notifyListeners();

@@ -127,6 +127,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               icon: const Icon(Icons.queue_music),
             ),
             IconButton(
+              tooltip: 'Compartir',
+              onPressed: () => shareTrack(t),
+              icon: const Icon(Icons.share_outlined),
+            ),
+            IconButton(
               tooltip: 'Añadir a una lista',
               onPressed: () => addToPlaylistSheet(context, t),
               icon: const Icon(Icons.playlist_add),

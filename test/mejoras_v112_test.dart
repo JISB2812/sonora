@@ -28,4 +28,15 @@ void main() {
     final sunset = skyColor(DateTime(2026, 1, 1, 19), day);
     expect(sunset.r, greaterThan(sunset.g));
   });
+
+  test('escuchas por mes del año actual', () async {
+    SharedPreferences.setMockInitialValues({});
+    final lib = Library();
+    await lib.load();
+    lib.addToHistory(const Track(id: 'z', title: 'T', artist: 'A'));
+    lib.addToHistory(const Track(id: 'y', title: 'U', artist: 'A'));
+    final now = DateTime.now();
+    expect(lib.playsByMonth(now.year)[now.month - 1], 2);
+    expect(lib.playsByMonth(now.year - 1).every((v) => v == 0), isTrue);
+  });
 }

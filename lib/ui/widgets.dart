@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../core/image_cache.dart';
 
@@ -177,6 +178,8 @@ class TrackTile extends StatelessWidget {
                   dl.remove(track);
                 case 'link':
                   copyTrackLink(context, track);
+                case 'share':
+                  shareTrack(track);
                 case 'artist':
                   openArtist(context, track.artist);
               }
@@ -199,6 +202,7 @@ class TrackTile extends StatelessWidget {
                   value: 'artist',
                   child: Text('Ir al artista'),
                 ),
+              const PopupMenuItem(value: 'share', child: Text('Compartir')),
               const PopupMenuItem(value: 'link', child: Text('Copiar enlace')),
               PopupMenuItem(
                 value: 'fav',
@@ -246,6 +250,17 @@ class EmptyState extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+/// Abre el menú de compartir del sistema con el enlace de la canción.
+Future<void> shareTrack(Track t) async {
+  final url = t.isSong
+      ? 'https://music.youtube.com/watch?v=${t.id}'
+      : (t.url ?? '');
+  if (url.isEmpty) return;
+  await SharePlus.instance.share(
+    ShareParams(text: '${t.title} · ${t.artist}\n$url', subject: t.title),
   );
 }
 

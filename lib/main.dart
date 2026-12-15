@@ -53,6 +53,12 @@ Future<void> main() async {
   if (!kIsWeb) await connect.start();
   final updater = Updater()..start();
   final net = NetStatus()..start();
+  // Al volver internet, reintentar la canción que había fallado.
+  var wasOnline = true;
+  net.addListener(() {
+    if (net.online && !wasOnline) player.retryCurrent();
+    wasOnline = net.online;
+  });
 
   if (isAndroid) {
     await AudioService.init(
