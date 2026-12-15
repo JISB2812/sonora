@@ -7,6 +7,22 @@ import 'widgets.dart';
 class QueuePage extends StatelessWidget {
   const QueuePage({super.key});
 
+  void _remove(BuildContext context, PlayerController p, int i) {
+    final t = p.queue[i];
+    p.removeFromQueue(i);
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        content: Text('Quitaste "${t.title}"'),
+        action: SnackBarAction(
+          label: 'Deshacer',
+          onPressed: () => p.insertAt(i, t),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.watch<PlayerController>();
@@ -40,7 +56,7 @@ class QueuePage extends StatelessWidget {
                   onReorderItem: p.reorder,
                   itemBuilder: (_, i) {
                     final t = p.queue[i];
-                    return ListTile(
+                    final tile = ListTile(
                       key: ValueKey('${t.id}-$i'),
                       selected: i == p.index,
                       leading: Artwork(t),
@@ -52,12 +68,26 @@ class QueuePage extends StatelessWidget {
                       subtitle: Text(t.artist, maxLines: 1),
                       onTap: () => p.jumpTo(i),
                       trailing: i == p.index
-                          ? const Icon(Icons.graphic_eq)
+                          ? const PlayingBars()
                           : IconButton(
                               tooltip: 'Quitar',
                               icon: const Icon(Icons.close),
-                              onPressed: () => p.removeFromQueue(i),
+                              onPressed: () => _remove(context, p, i),
                             ),
+                    );
+                    if (i == p.index) return tile;
+                    // Deslizar para quitar, con "Deshacer".
+                    return Dismissible(
+                      key: ValueKey('d-${t.id}-$i'),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 24),
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        child: const Icon(Icons.delete_outline),
+                      ),
+                      onDismissed: (_) => _remove(context, p, i),
+                      child: tile,
                     );
                   },
                 ),

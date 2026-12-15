@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -235,6 +237,78 @@ class _PressableState extends State<Pressable> {
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
           child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Indicador animado de "sonando" (tres barras). Quieto si está en pausa
+/// o si el sistema pide quitar animaciones.
+class PlayingBars extends StatefulWidget {
+  const PlayingBars({super.key, this.size = 16, this.color});
+  final double size;
+  final Color? color;
+
+  @override
+  State<PlayingBars> createState() => _PlayingBarsState();
+}
+
+class _PlayingBarsState extends State<PlayingBars>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playing = context.select<PlayerController, bool>((p) => p.playing);
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (playing && !still) {
+      if (!_c.isAnimating) _c.repeat();
+    } else {
+      _c.stop();
+    }
+    final color = widget.color ?? Theme.of(context).colorScheme.primary;
+    final s = widget.size;
+    return Semantics(
+      label: 'Sonando',
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) => SizedBox(
+          width: s,
+          height: s,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final ph in const [0.0, 0.33, 0.66])
+                Container(
+                  width: s / 4.5,
+                  height:
+                      s *
+                      (0.3 +
+                          0.7 *
+                              (0.5 +
+                                      0.5 *
+                                          math.sin(
+                                            2 * math.pi * (_c.value + ph),
+                                          ))
+                                  .abs()),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -305,6 +305,60 @@ class Library extends ChangeNotifier {
     _savePlaylists();
   }
 
+  // --- Búsquedas recientes (por perfil) ---
+  List<String> get recentSearches =>
+      _prefs.getStringList('searches:${current?.id}') ?? const [];
+
+  void addSearch(String q) {
+    q = q.trim();
+    if (q.isEmpty || current == null) return;
+    final l = [q, ...recentSearches.where((e) => e.toLowerCase() != q.toLowerCase())];
+    _prefs.setStringList('searches:${current!.id}', l.take(12).toList());
+    notifyListeners();
+  }
+
+  void removeSearch(String q) {
+    _prefs.setStringList(
+      'searches:${current?.id}',
+      recentSearches.where((e) => e != q).toList(),
+    );
+    notifyListeners();
+  }
+
+  // --- Sesión: cola, canción y posición para reanudar al abrir ---
+  void saveSession(List<Track> queue, int index, int positionSec) {
+    final p = current;
+    if (p == null || queue.isEmpty) return;
+    // Solo se guarda una ventana de la cola alrededor de la actual.
+    final from = (index - 20).clamp(0, queue.length);
+    final to = (index + 80).clamp(0, queue.length);
+    _prefs.setString(
+      'session:${p.id}',
+      jsonEncode({
+        'q': [for (final t in queue.sublist(from, to)) t.toJson()],
+        'i': index - from,
+        'pos': positionSec,
+      }),
+    );
+  }
+
+  (List<Track>, int, int)? loadSession() {
+    final p = current;
+    final raw = p == null ? null : _prefs.getString('session:${p.id}');
+    if (raw == null) return null;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final q = [
+        for (final t in j['q'] as List) Track.fromJson(t as Map<String, dynamic>),
+      ];
+      final i = (j['i'] as num).toInt();
+      if (q.isEmpty || i < 0 || i >= q.length) return null;
+      return (q, i, (j['pos'] as num?)?.toInt() ?? 0);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // --- Listas inteligentes (se arman solas con tu historial) ---
   List<Track> get mostPlayed {
     final rank = {for (final a in topArtists.take(10)) a: artistPlays[a] ?? 0};

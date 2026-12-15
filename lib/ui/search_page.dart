@@ -45,6 +45,7 @@ class _SearchPageState extends State<SearchPage> {
       _loading = true;
       _error = null;
     });
+    if (widget.showBar) context.read<Library>().addSearch(q);
     try {
       final r = await context.read<MusicSource>().search(q.trim());
       setState(() => _results = r);
@@ -77,7 +78,9 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final history = context.watch<Library>().history;
+    final lib = context.watch<Library>();
+    final history = lib.history;
+    final searches = widget.showBar ? lib.recentSearches : const <String>[];
     final showRecent = _results.isEmpty && !_loading && _error == null;
     final list = showRecent ? history.take(30).toList() : _results;
 
@@ -102,6 +105,30 @@ class _SearchPageState extends State<SearchPage> {
               ],
               onChanged: (_) => setState(() {}),
               onSubmitted: _search,
+            ),
+          ),
+        if (showRecent && searches.isNotEmpty)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final q in searches)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: InputChip(
+                      avatar: const Icon(Icons.history, size: 18),
+                      label: Text(q),
+                      onPressed: () {
+                        _ctrl.text = q;
+                        _search(q);
+                      },
+                      onDeleted: () => lib.removeSearch(q),
+                      deleteButtonTooltipMessage: 'Quitar',
+                    ),
+                  ),
+              ],
             ),
           ),
         if (showRecent && history.isNotEmpty)

@@ -1107,11 +1107,7 @@ class _QuickTile extends StatelessWidget {
               if (current)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: Icon(
-                    Icons.graphic_eq,
-                    size: 18,
-                    color: scheme.primary,
-                  ),
+                  child: const PlayingBars(),
                 ),
               const SizedBox(width: 6),
             ],
@@ -1461,11 +1457,7 @@ class _TrackCard extends StatelessWidget {
                       child: CircleAvatar(
                         radius: 14,
                         backgroundColor: scheme.primary,
-                        child: Icon(
-                          Icons.graphic_eq,
-                          size: 16,
-                          color: scheme.onPrimary,
-                        ),
+                        child: PlayingBars(size: 14, color: scheme.onPrimary),
                       ),
                     ),
                 ],

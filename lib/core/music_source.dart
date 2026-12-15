@@ -300,6 +300,7 @@ class MusicSource {
   }
 
   final Map<String, (AudioSource, DateTime)> _urlCache = {};
+  DateTime? _explodeBlockedUntil;
 
   /// Resuelve por adelantado la URL de la próxima canción.
   void prefetch(String id, AudioQuality quality) {
@@ -337,6 +338,14 @@ class MusicSource {
         errors.add('$e');
       }
     }
+    // Si YouTube ya pidió "confirmar que no eres un bot", no insistir con
+    // youtube_explode por 20 min: ahorra ~6 s por canción al recuperar.
+    final blocked = _explodeBlockedUntil;
+    if (blocked != null && DateTime.now().isBefore(blocked)) {
+      throw Exception(
+        errors.isEmpty ? 'Respaldo bloqueado por YouTube (anti-bot)' : errors.first,
+      );
+    }
     for (final client in _clients) {
       try {
         final manifest = await _yt.videos.streamsClient
@@ -361,6 +370,11 @@ class MusicSource {
         }
       } catch (e) {
         errors.add('$e');
+        if ('$e'.contains('not a bot')) {
+          _explodeBlockedUntil = DateTime.now().add(const Duration(minutes: 20));
+          Diag.log('youtube_explode bloqueado (anti-bot): se omite por 20 min');
+          break;
+        }
       }
     }
     throw Exception(errors.isEmpty ? 'Sin audio para $id' : errors.first);

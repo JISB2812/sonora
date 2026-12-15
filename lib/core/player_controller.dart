@@ -29,6 +29,8 @@ abstract class RemoteLink {
 class PlayerController extends ChangeNotifier {
   PlayerController(this.source, this.library, this.settings, this.downloads) {
     settings.addListener(_applyFilters);
+    library.addListener(_maybeRestore);
+    _maybeRestore();
     _subs.addAll([
       _player.stream.playing.listen((v) {
         if (isRemote) return;
@@ -40,6 +42,10 @@ class PlayerController extends ChangeNotifier {
         position = v;
         // Guardar por dónde va el episodio de podcast (cada ~10 s).
         final c = current;
+        if (c != null && !c.isRadio && (v.inSeconds - _lastSessionSave).abs() >= 10) {
+          _lastSessionSave = v.inSeconds;
+          library.saveSession(queue, index, v.inSeconds);
+        }
         if (c != null &&
             c.isPodcast &&
             (v.inSeconds - _lastPodSave).abs() >= 10) {
@@ -263,6 +269,15 @@ class PlayerController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vuelve a poner una canción quitada (Deshacer).
+  void insertAt(int i, Track t) {
+    i = i.clamp(0, queue.length);
+    queue.insert(i, t);
+    if (i <= index) index++;
+    _sendQueue();
+    notifyListeners();
+  }
+
   void reorder(int oldIndex, int newIndex) {
     final cur = current;
     final t = queue.removeAt(oldIndex);
@@ -285,6 +300,7 @@ class PlayerController extends ChangeNotifier {
     bool retry = false,
   }) async {
     if (i < 0 || i >= queue.length) return;
+    _needsLoad = false;
     if (!retry) {
       _attempts.remove(i);
       _fileTried.remove(queue[i].id);
@@ -355,6 +371,10 @@ class PlayerController extends ChangeNotifier {
               onTimeout: () => Duration.zero,
             );
         await _player.seek(startAt);
+      }
+      if (!t.isRadio) {
+        _lastSessionSave = startAt.inSeconds;
+        library.saveSession(queue, i, startAt.inSeconds);
       }
       if (t.isSong) {
         library.addToHistory(t);
@@ -477,14 +497,48 @@ class PlayerController extends ChangeNotifier {
     });
   }
 
+  /// Reanudar donde quedó: al entrar a un perfil con la cola vacía se
+  /// recupera su última cola y posición (en pausa, sin cargar nada aún).
+  String? _restoredFor;
+  bool _needsLoad = false;
+  int _lastSessionSave = 0;
+
+  void _maybeRestore() {
+    final id = library.current?.id;
+    if (id == null || id == _restoredFor || isRemote) return;
+    _restoredFor = id;
+    if (queue.isNotEmpty) return;
+    final s = library.loadSession();
+    if (s == null) return;
+    final (q, i, pos) = s;
+    queue
+      ..clear()
+      ..addAll(q);
+    index = i;
+    position = Duration(seconds: pos);
+    duration = q[i].duration;
+    _needsLoad = true;
+    Diag.log('sesión recuperada: "${q[i].title}" en ${pos}s');
+    Future.microtask(notifyListeners);
+  }
+
+  Future<bool> _loadIfNeeded() async {
+    if (!_needsLoad) return false;
+    _needsLoad = false;
+    await _playAt(index, startAt: position);
+    return true;
+  }
+
   Future<void> togglePlay() async {
     if (current == null) return;
     if (_cmd('toggle')) return;
+    if (await _loadIfNeeded()) return;
     await _player.playOrPause();
   }
 
   Future<void> play() async {
     if (_cmd('play')) return;
+    if (await _loadIfNeeded()) return;
     await _player.play();
   }
 

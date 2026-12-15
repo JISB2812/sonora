@@ -119,10 +119,19 @@ class PlayerBar extends StatelessWidget {
                       IconButton(
                         iconSize: 32,
                         onPressed: p.togglePlay,
-                        icon: Icon(
-                          p.playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
+                        tooltip: p.playing ? 'Pausar' : 'Reproducir',
+                        icon: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          transitionBuilder: (c, a) => RotationTransition(
+                            turns: Tween(begin: 0.75, end: 1.0).animate(a),
+                            child: ScaleTransition(scale: a, child: c),
+                          ),
+                          child: Icon(
+                            p.playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            key: ValueKey(p.playing),
+                          ),
                         ),
                       ),
                       IconButton(

@@ -16,10 +16,27 @@ class SleepTimerButton extends StatelessWidget {
                 ? 'Se detendrá al terminar la canción'
                 : 'Se detendrá a las ${TimeOfDay.fromDateTime(p.sleepAt!).format(context)}')
           : 'Temporizador para dormir',
-      icon: Icon(
-        Icons.bedtime_outlined,
-        color: active ? Theme.of(context).colorScheme.primary : null,
-      ),
+      icon: active
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.bedtime,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  p.sleepAfterTrack
+                      ? 'fin'
+                      : '${(p.sleepAt!.difference(DateTime.now()).inSeconds / 60).ceil().clamp(0, 999)} min',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            )
+          : const Icon(Icons.bedtime_outlined),
       onSelected: (m) => p.setSleepTimer(m < 0 ? null : m),
       itemBuilder: (_) => [
         for (final m in [15, 30, 45, 60, 90])
