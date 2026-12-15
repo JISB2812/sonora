@@ -12,6 +12,12 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 - Android TV: aparece en el lanzador (banner), navegación con D-pad, teclas multimedia del control.
 - Windows: control de volumen, teclas multimedia.
 
+## Funciones de la v1.6
+- Carga robusta: límites de tiempo, vigilante de reproducción, otra fuente → otra versión → saltar; precarga de la siguiente.
+- Sonido inteligente: EQ automático por canción y salida (auriculares/parlante/TV), afinado opcional con Gemini; panel de sonido rediseñado.
+- Radio en vivo (Radio Browser: Chile, géneros, búsqueda, favoritas).
+- Podcasts (directorio de Apple + RSS): populares, búsqueda, suscripciones y continuar donde quedaste.
+
 ## Funciones de la v1.5
 - Botón de sonido en el reproductor: calidad, ecualizador de 10 bandas editable (17 presets), realce, preamplificador, modo noche, velocidad y tono.
 - Listas propias (crear, ordenar, borrar) y listas inteligentes (lo más escuchado, descubrimientos).

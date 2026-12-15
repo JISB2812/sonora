@@ -6,7 +6,7 @@ import '../core/player_controller.dart';
 import 'home_page.dart';
 import 'library_tabs.dart';
 import 'player_bar.dart';
-import 'queue_page.dart';
+import 'radio_podcasts_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 
@@ -24,7 +24,7 @@ class _AppShellState extends State<AppShell> {
     (Icons.home_outlined, 'Inicio'),
     (Icons.search, 'Buscar'),
     (Icons.library_music_outlined, 'Biblioteca'),
-    (Icons.queue_music, 'Cola'),
+    (Icons.radio, 'Radio'),
     (Icons.settings_outlined, 'Ajustes'),
   ];
 
@@ -32,7 +32,7 @@ class _AppShellState extends State<AppShell> {
     0 => const HomePage(),
     1 => const SearchPage(),
     2 => const LibraryTabs(),
-    3 => const QueuePage(),
+    3 => const RadioPodcastsPage(),
     _ => const SettingsPage(),
   };
 

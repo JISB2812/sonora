@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'playlists_page.dart' show addToPlaylistSheet;
+import 'queue_page.dart';
 import 'sound_controls.dart';
 
 import 'package:flutter/foundation.dart';
@@ -106,12 +107,24 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               icon: const Icon(Icons.equalizer),
             ),
             IconButton(
+              tooltip: 'Cola',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Cola')),
+                    body: const QueuePage(),
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.queue_music),
+            ),
+            IconButton(
               tooltip: 'Añadir a una lista',
               onPressed: () => addToPlaylistSheet(context, t),
               icon: const Icon(Icons.playlist_add),
             ),
             if (!kIsWeb) const SleepTimerButton(),
-            if (dl.supported)
+            if (dl.supported && t.isSong)
               dl.isDownloading(t)
                   ? const Padding(
                       padding: EdgeInsets.all(12),
@@ -173,7 +186,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                           ? Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                if (_lyrics)
+                                if (_lyrics && t.isSong)
                                   SizedBox(
                                     width: art * 1.2,
                                     height: size.height * 0.75,
@@ -196,7 +209,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (_lyrics)
+                                  if (_lyrics && t.isSong)
                                     SizedBox(height: art, child: LyricsView(t))
                                   else
                                     Artwork(t, size: art, high: true),
