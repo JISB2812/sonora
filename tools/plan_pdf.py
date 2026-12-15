@@ -81,8 +81,8 @@ def main(src, out):
     for a in areas:
         c = Counter(i['status'] for i in a['items'])
         rows.append([Paragraph(a['name'], BODY), c['Hecho'], c['Parcial'], c['Pendiente'],
-                     sum(1 for i in a['items'] if i.get('v111'))])
-    rows.append(['Total', tot['Hecho'], tot['Parcial'], tot['Pendiente'], sum(1 for i in allit if i.get('v111'))])
+                     sum(1 for i in a['items'] if (i.get('since') == ver))])
+    rows.append(['Total', tot['Hecho'], tot['Parcial'], tot['Pendiente'], sum(1 for i in allit if (i.get('since') == ver))])
     t = Table(rows, colWidths=[85 * mm, 20 * mm, 20 * mm, 22 * mm, 27 * mm])
     t.setStyle(TableStyle([
         ('FONT', (0, 0), (-1, 0), 'DVB', 9), ('FONT', (0, 1), (-1, -1), 'DV', 9),
@@ -94,7 +94,7 @@ def main(src, out):
     ]))
     st += [t, Spacer(1, 14)]
 
-    nuevos = [(a, i) for a in areas for i in a['items'] if i.get('v111')]
+    nuevos = [(a, i) for a in areas for i in a['items'] if (i.get('since') == ver)]
     if nuevos:
         st.append(Paragraph(f'Avance en {ver} ({len(nuevos)} mejoras)', H2))
         for a, i in nuevos:
@@ -118,7 +118,7 @@ def main(src, out):
         st.append(Spacer(1, 8))
         for i in a['items']:
             col = ST[i['status']].hexval().replace('0x', '#')
-            mark = ' <font color="#E0484E">★ ' + ver + '</font>' if i.get('v111') else ''
+            mark = ' <font color="#E0484E">★ ' + ver + '</font>' if (i.get('since') == ver) else ''
             cells = [[Paragraph(str(i['n']), BODY), Paragraph(i['prio'], SMALL),
                       Paragraph(f'<b>{i["title"]}</b>{mark}', BODY),
                       Paragraph(f'<font color="{col}"><b>{i["status"]}</b></font>', BODY)],

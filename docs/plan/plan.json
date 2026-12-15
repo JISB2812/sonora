@@ -45,8 +45,8 @@
      "title": "Página de artista",
      "status": "Parcial",
      "desc": "Pantalla propia con top canciones, álbumes, radio del artista y botón seguir, en lugar de una búsqueda.",
-     "v111": true,
-     "note": "v1.11: populares, lo tuyo, radio y Seguir; faltan álbumes."
+     "note": "v1.11: populares, lo tuyo, radio y Seguir; faltan álbumes.",
+     "since": "v1.11"
     },
     {
      "n": 7,
@@ -61,7 +61,7 @@
      "title": "Gestos en el reproductor",
      "status": "Hecho",
      "desc": "Deslizar portada para siguiente/anterior y deslizar abajo para cerrar.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 9,
@@ -76,7 +76,7 @@
      "title": "Modo sin conexión claro",
      "status": "Hecho",
      "desc": "Detectar falta de red y mostrar solo descargas con un aviso fijo y botón 'Reintentar'.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 11,
@@ -103,8 +103,10 @@
      "n": 14,
      "prio": "Media",
      "title": "Mini reproductor Windows",
-     "status": "Pendiente",
-     "desc": "Ventana compacta siempre visible con controles y portada."
+     "status": "Hecho",
+     "desc": "Ventana compacta siempre visible con controles y portada.",
+     "since": "v1.12",
+     "note": "v1.12: ventana compacta siempre visible (window_manager)."
     },
     {
      "n": 15,
@@ -202,7 +204,7 @@
      "title": "Placeholders con color",
      "status": "Hecho",
      "desc": "Fallback de portada con degradado generado del nombre del artista en vez de icono gris.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 8,
@@ -243,8 +245,9 @@
      "n": 13,
      "prio": "Media",
      "title": "Iconos de app adaptativos",
-     "status": "Pendiente",
-     "desc": "Icono adaptable Android 13 (monocromo) y .ico de alta resolución en Windows."
+     "status": "Hecho",
+     "desc": "Icono adaptable Android 13 (monocromo) y .ico de alta resolución en Windows.",
+     "since": "v1.12"
     },
     {
      "n": 14,
@@ -307,7 +310,7 @@
      "title": "Transición mini → completo",
      "status": "Hecho",
      "desc": "Hero de la portada entre mini reproductor y reproductor completo.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 2,
@@ -329,7 +332,7 @@
      "title": "Corazón con rebote",
      "status": "Hecho",
      "desc": "Escala + partículas al marcar favorito.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 5,
@@ -337,7 +340,7 @@
      "title": "Lista escalonada",
      "status": "Hecho",
      "desc": "Entrada escalonada (staggered) de tarjetas al cargar una sección.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 6,
@@ -345,7 +348,7 @@
      "title": "Barra de progreso suave",
      "status": "Hecho",
      "desc": "Interpolar posición cada frame en lugar de saltos por segundo.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 7,
@@ -353,16 +356,16 @@
      "title": "Cambio de pista",
      "status": "Hecho",
      "desc": "Fundido cruzado de portada y título al pasar de canción.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 8,
      "prio": "Media",
      "title": "Fondo animado",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Degradado del Inicio que cambia lentamente según la hora del día.",
-     "v111": true,
-     "note": "v1.11: fondo animado en el reproductor; falta el del Inicio por hora."
+     "note": "v1.12: Inicio con el color de la hora del día y fondo vivo en el reproductor.",
+     "since": "v1.12"
     },
     {
      "n": 9,
@@ -370,8 +373,8 @@
      "title": "Arrastrar para reordenar",
      "status": "Parcial",
      "desc": "Elevación y sombra al arrastrar en cola y listas.",
-     "v111": true,
-     "note": "Cola reordenable con arrastre; faltan las listas."
+     "note": "Cola reordenable con arrastre; faltan las listas.",
+     "since": "v1.11"
     },
     {
      "n": 10,
@@ -469,7 +472,7 @@
      "title": "Caché de imágenes",
      "status": "Hecho",
      "desc": "cached_network_image con límite de memoria para evitar recargas y saltos.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 3,
@@ -517,8 +520,9 @@
      "n": 9,
      "prio": "Media",
      "title": "Lints estrictos",
-     "status": "Pendiente",
-     "desc": "Activar flutter_lints recomendado + reglas extra y corregir los 10 avisos actuales."
+     "status": "Hecho",
+     "desc": "Activar flutter_lints recomendado + reglas extra y corregir los 10 avisos actuales.",
+     "since": "v1.12"
     },
     {
      "n": 10,
@@ -531,8 +535,10 @@
      "n": 11,
      "prio": "Media",
      "title": "Aislar parsing",
-     "status": "Pendiente",
-     "desc": "Decodificar JSON grande (historial, listas) en compute()/Isolate."
+     "status": "Parcial",
+     "desc": "Decodificar JSON grande (historial, listas) en compute()/Isolate.",
+     "since": "v1.12",
+     "note": "v1.12: respuestas de YouTube Music en otro isolate."
     },
     {
      "n": 12,
@@ -547,7 +553,7 @@
      "title": "Manejo global de errores",
      "status": "Hecho",
      "desc": "FlutterError.onError + PlatformDispatcher.onError hacia diag.dart.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 14,
@@ -624,7 +630,7 @@
      "title": "Caché de URLs de stream",
      "status": "Hecho",
      "desc": "Guardar URLs válidas con su expiración y reutilizarlas al repetir canciones.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 4,
@@ -639,8 +645,8 @@
      "title": "Gapless y crossfade",
      "status": "Parcial",
      "desc": "Doble instancia de reproductor para transición sin silencio y fundido configurable.",
-     "v111": true,
-     "note": "v1.11: fundido de 0 a 12 s; gapless real requiere doble reproductor."
+     "note": "v1.11: fundido de 0 a 12 s; gapless real requiere doble reproductor.",
+     "since": "v1.11"
     },
     {
      "n": 6,
@@ -655,7 +661,7 @@
      "title": "Normalización de volumen",
      "status": "Hecho",
      "desc": "Usar loudness de YouTube (loudnessDb) para igualar volumen entre pistas.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 8,
@@ -809,8 +815,8 @@
      "title": "Respaldo y restauración",
      "status": "Hecho",
      "desc": "Exportar/importar base completa a archivo (.sonora) por perfil.",
-     "v111": true,
-     "note": "v1.11: copia completa del equipo (todos los perfiles) en .json."
+     "note": "v1.11: copia completa del equipo (todos los perfiles) en .json.",
+     "since": "v1.11"
     },
     {
      "n": 9,
@@ -837,8 +843,10 @@
      "n": 12,
      "prio": "Media",
      "title": "Búsqueda local",
-     "status": "Pendiente",
-     "desc": "Índice FTS5 para buscar en biblioteca y descargas sin red."
+     "status": "Hecho",
+     "desc": "Índice FTS5 para buscar en biblioteca y descargas sin red.",
+     "since": "v1.12",
+     "note": "v1.12: búsqueda en memoria sin tildes (favoritos, listas, historial); sin SQLite/FTS5."
     },
     {
      "n": 13,
@@ -853,7 +861,7 @@
      "title": "Registro técnico rotativo",
      "status": "Hecho",
      "desc": "Guardar diag en tabla con rotación de 1.000 entradas.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 15,
@@ -1105,8 +1113,8 @@
      "title": "Cobertura mínima",
      "status": "Parcial",
      "desc": "Objetivo 60% en lib/core con reporte en cada PR.",
-     "v111": true,
-     "note": "v1.11: cobertura medida en cada build; falta exigir el 60%."
+     "note": "v1.11: cobertura medida en cada build; falta exigir el 60%.",
+     "since": "v1.11"
     },
     {
      "n": 9,
@@ -1175,8 +1183,9 @@
      "n": 18,
      "prio": "Baja",
      "title": "Reporte de errores en la app",
-     "status": "Parcial",
-     "desc": "Botón 'Reportar problema' que adjunta registro técnico."
+     "status": "Hecho",
+     "desc": "Botón 'Reportar problema' que adjunta registro técnico.",
+     "since": "v1.12"
     },
     {
      "n": 19,
@@ -1204,7 +1213,7 @@
      "title": "Clave Gemini cifrada",
      "status": "Hecho",
      "desc": "Guardar la API key en flutter_secure_storage (Keystore/DPAPI), no en SharedPreferences.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 2,
@@ -1226,8 +1235,8 @@
      "title": "Connect autenticado",
      "status": "Hecho",
      "desc": "Emparejar dispositivos LAN con código de 4 dígitos antes de aceptar órdenes.",
-     "v111": true,
-     "note": "v1.11: permiso en pantalla la primera vez + solo red local (en vez de código)."
+     "note": "v1.11: permiso en pantalla la primera vez + solo red local (en vez de código).",
+     "since": "v1.11"
     },
     {
      "n": 5,
@@ -1235,7 +1244,7 @@
      "title": "Verificar actualizaciones",
      "status": "Hecho",
      "desc": "Comprobar firma/SHA-256 del APK descargado antes de instalar.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 6,
@@ -1257,8 +1266,8 @@
      "title": "PIN por perfil",
      "status": "Parcial",
      "desc": "Perfiles protegidos opcionalmente y modo niños con filtro explícito.",
-     "v111": true,
-     "note": "v1.11: PIN de 4 dígitos; falta modo niños."
+     "note": "v1.11: PIN de 4 dígitos; falta modo niños.",
+     "since": "v1.11"
     },
     {
      "n": 9,
@@ -1363,7 +1372,7 @@
      "title": "Notas de versión",
      "status": "Hecho",
      "desc": "Generar changelog automático en cada Release y mostrarlo en la app.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 3,
@@ -1390,8 +1399,10 @@
      "n": 6,
      "prio": "Media",
      "title": "Instalador Windows",
-     "status": "Pendiente",
-     "desc": "MSIX o Inno Setup con acceso directo y autoactualización."
+     "status": "Parcial",
+     "desc": "MSIX o Inno Setup con acceso directo y autoactualización.",
+     "since": "v1.12",
+     "note": "v1.12: instalador Inno Setup sin administrador; falta autoactualización en Windows."
     },
     {
      "n": 7,
@@ -1427,7 +1438,7 @@
      "title": "Artefactos verificables",
      "status": "Hecho",
      "desc": "Publicar SHA-256 de cada archivo en la Release.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 12,
@@ -1561,7 +1572,7 @@
      "title": "Notas de versión amigables",
      "status": "Hecho",
      "desc": "Explicar novedades en lenguaje de usuario al actualizar.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 10,
@@ -1694,7 +1705,7 @@
      "title": "Feedback familiar",
      "status": "Hecho",
      "desc": "Botón 'Enviar idea' que crea un issue o mensaje.",
-     "v111": true
+     "since": "v1.11"
     },
     {
      "n": 8,
@@ -1830,5 +1841,5 @@
   "11.16": "Necesita revisión de hablantes nativos (y pasar textos a ARB).",
   "12.19": "Aún no hay página pública del proyecto."
  },
- "version": "v1.11"
+ "version": "v1.12"
 }
