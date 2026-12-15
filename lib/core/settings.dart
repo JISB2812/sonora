@@ -13,17 +13,28 @@ extension AudioQualityLabel on AudioQuality {
   };
 }
 
-/// Presets del ecualizador: ganancia (dB) para 60, 230, 910, 3600 y 14000 Hz.
+/// Bandas del ecualizador (Hz) y presets con su ganancia en dB.
+const eqBands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const eqPresets = <String, List<double>>{
-  'Plano': [0, 0, 0, 0, 0],
-  'Graves+': [6, 3, 0, 0, 0],
-  'Agudos+': [0, 0, 0, 3, 6],
-  'Voz': [-2, 0, 3, 3, 0],
-  'Rock': [4, 1, -1, 2, 4],
-  'Pop': [-1, 2, 4, 2, -1],
-  'Electrónica': [5, 2, 0, 2, 4],
+  'Plano': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  'Hi-Fi claro': [1, 1, 0, 0, -1, 0, 1, 2, 2, 1],
+  'Graves+': [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
+  'Graves extremos': [8, 7, 5, 2, -1, 0, 0, 0, 0, 0],
+  'Agudos+': [0, 0, 0, 0, 0, 0, 1, 3, 5, 6],
+  'Voz': [-3, -2, -1, 0, 2, 3, 3, 2, 0, -1],
+  'Podcast': [-6, -4, -1, 1, 2, 3, 3, 1, -1, -3],
+  'Rock': [4, 3, 2, 0, -1, -1, 1, 2, 3, 4],
+  'Pop': [-1, 0, 1, 3, 4, 3, 1, 0, -1, -1],
+  'Reggaetón': [6, 5, 3, 0, -1, 0, 1, 2, 2, 2],
+  'Electrónica': [5, 4, 2, 0, -1, 0, 1, 2, 4, 5],
+  'Hip hop': [5, 5, 3, 1, -1, -1, 1, 0, 1, 2],
+  'Acústico': [3, 2, 1, 1, 2, 1, 2, 2, 2, 1],
+  'Jazz': [3, 2, 1, 2, -1, -1, 0, 1, 2, 3],
+  'Clásica': [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
+  'Auriculares': [3, 2, 0, -1, 0, 1, 2, 1, 0, -2],
+  'Parlante de celular': [-6, -4, 0, 2, 3, 3, 2, 1, 0, 0],
+  'Personalizado': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
-const eqBands = [60, 230, 910, 3600, 14000];
 
 const accentChoices = [
   0xFFFF5A5F,
@@ -96,6 +107,8 @@ class Settings extends ChangeNotifier {
   bool pureMode = false;
   AppStyle style = AppStyle.clasico;
   String geminiKey = '';
+  bool enhance = false;
+  List<double> customEq = List.filled(10, 0);
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -114,6 +127,9 @@ class Settings extends ChangeNotifier {
     nightMode = _p.getBool('nightMode') ?? false;
     genres = _p.getStringList('genres') ?? [];
     geminiKey = _p.getString('geminiKey') ?? '';
+    enhance = _p.getBool('enhance') ?? false;
+    final ce = _p.getStringList('customEq');
+    if (ce != null && ce.length == 10) customEq = ce.map(double.parse).toList();
     speed = _p.getDouble('speed') ?? 1.0;
     pitch = _p.getDouble('pitch') ?? 0;
     width = _p.getDouble('width') ?? 0;
@@ -121,6 +137,21 @@ class Settings extends ChangeNotifier {
     pureMode = _p.getBool('pureMode') ?? false;
     style = AppStyle.values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
   }
+
+  void setEnhance(bool v) => _set(() {
+    enhance = v;
+    _p.setBool('enhance', v);
+  });
+  void setCustomBand(int i, double g) => _set(() {
+    customEq[i] = g;
+    eqPreset = 'Personalizado';
+    _p.setString('eq', eqPreset);
+    _p.setStringList('customEq', customEq.map((e) => '$e').toList());
+  });
+
+  /// Ganancias activas del ecualizador.
+  List<double> get eqGains =>
+      eqPreset == 'Personalizado' ? customEq : eqPresets[eqPreset]!;
 
   void setGeminiKey(String v) => _set(() {
     geminiKey = v.trim();
@@ -237,10 +268,14 @@ class Settings extends ChangeNotifier {
   /// Por eso todo el procesamiento se arma con ecualizadores paramétricos.
   String get audioFilters {
     if (pureMode) return '';
-    final gains = List<double>.of(eqPresets[eqPreset]!);
+    final gains = eqGains;
     final bands = <(int, double, double)>[]; // (Hz, ancho en octavas, dB)
     for (var i = 0; i < eqBands.length; i++) {
-      bands.add((eqBands[i], 1.5, gains[i]));
+      bands.add((eqBands[i], 1.0, gains[i]));
+    }
+    // Realce: curva "loudness" suave (más cuerpo y brillo a volumen bajo).
+    if (enhance) {
+      bands.addAll([(45, 1.2, 3), (11000, 1.5, 2.5), (3000, 1.0, -0.5)]);
     }
     // Modo noche: menos graves profundos y agudos punzantes, voces al frente.
     if (nightMode) {

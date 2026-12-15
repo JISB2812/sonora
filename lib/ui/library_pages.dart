@@ -6,8 +6,8 @@ import '../core/models.dart';
 import '../core/player_controller.dart';
 import 'widgets.dart';
 
-class _TrackListPage extends StatelessWidget {
-  const _TrackListPage({
+class TrackListPage extends StatelessWidget {
+  const TrackListPage({
     required this.title,
     required this.tracks,
     required this.empty,
@@ -75,7 +75,7 @@ class FavoritesPage extends StatelessWidget {
   const FavoritesPage({super.key});
 
   @override
-  Widget build(BuildContext context) => _TrackListPage(
+  Widget build(BuildContext context) => TrackListPage(
     title: 'Favoritos',
     tracks: List.of(context.watch<Library>().favorites),
     empty: 'Aún no tienes favoritos',
@@ -88,7 +88,7 @@ class HistoryPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    return _TrackListPage(
+    return TrackListPage(
       title: 'Historial',
       tracks: List.of(lib.history),
       empty: 'Sin reproducciones todavía',

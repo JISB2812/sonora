@@ -7,7 +7,9 @@ import '../core/music_source.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
 import 'search_page.dart';
+import '../core/suggestions.dart';
 import 'assistant_page.dart';
+import 'library_pages.dart' show TrackListPage;
 import 'widgets.dart';
 
 const moods = [
@@ -115,6 +117,16 @@ class HomePage extends StatelessWidget {
             ),
           ),
         ),
+        if (lib.history.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _Shelf(
+              // La clave cambia al escuchar algo nuevo, así se renueva.
+              title: 'Sugerencias para ti',
+              key: ValueKey('sug-${lib.history.first.id}'),
+              seeAll: true,
+              loader: (src) => buildSuggestions(src, lib),
+            ),
+          ),
         const SliverToBoxAdapter(child: _SectionTitle('Moods y momentos')),
         SliverToBoxAdapter(
           child: SizedBox(
@@ -343,8 +355,9 @@ class _MoodCard extends StatelessWidget {
 
 /// Fila horizontal de canciones cargada bajo demanda.
 class _Shelf extends StatefulWidget {
-  const _Shelf({required this.title, required this.loader});
+  const _Shelf({super.key, required this.title, required this.loader, this.seeAll = false});
   final String title;
+  final bool seeAll;
   final Future<List<Track>> Function(MusicSource) loader;
 
   @override
@@ -372,7 +385,30 @@ class _ShelfState extends State<_Shelf> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _SectionTitle(widget.title),
+            Row(
+              children: [
+                Expanded(child: _SectionTitle(widget.title)),
+                if (widget.seeAll && items.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12, top: 14),
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(),
+                            body: TrackListPage(
+                              title: widget.title,
+                              tracks: items,
+                              empty: '',
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: const Text('Ver todo'),
+                    ),
+                  ),
+              ],
+            ),
             SizedBox(
               height: 200,
               child: items.isEmpty

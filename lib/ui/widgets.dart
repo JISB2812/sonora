@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'playlists_page.dart' show addToPlaylistSheet;
+
 import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/models.dart';
@@ -105,6 +107,8 @@ class TrackTile extends StatelessWidget {
                   p.addToQueue(track);
                 case 'fav':
                   lib.toggleFavorite(track);
+                case 'list':
+                  addToPlaylistSheet(context, track);
                 case 'dl':
                   dl.download(track);
                 case 'undl':
@@ -119,6 +123,10 @@ class TrackTile extends StatelessWidget {
               const PopupMenuItem(
                 value: 'queue',
                 child: Text('Añadir a la cola'),
+              ),
+              const PopupMenuItem(
+                value: 'list',
+                child: Text('Añadir a una lista'),
               ),
               PopupMenuItem(
                 value: 'fav',

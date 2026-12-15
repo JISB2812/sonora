@@ -13,6 +13,7 @@ import '../core/updater.dart';
 import '../core/web_share.dart';
 import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
+import 'sound_controls.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
 class SettingsPage extends StatelessWidget {
@@ -32,7 +33,7 @@ class SettingsPage extends StatelessWidget {
       (
         Icons.tune,
         'Reproducción y sonido',
-        'Ecualizador, volumen extra, velocidad, tono, modo noche',
+        'Ecualizador de 10 bandas, realce, volumen extra, velocidad, tono',
         const _SoundSection(),
       ),
       (
@@ -277,141 +278,7 @@ class _SoundSection extends StatelessWidget {
   const _SoundSection();
 
   @override
-  Widget build(BuildContext context) {
-    final s = context.watch<Settings>();
-    if (kIsWeb)
-      return const ListTile(title: Text('No disponible en la versión web'));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SwitchListTile(
-          secondary: const Icon(Icons.diamond_outlined),
-          title: const Text('Modo puro'),
-          subtitle: const Text(
-            'Audio original sin ecualizador ni efectos (ignora todo lo de abajo)',
-          ),
-          value: s.pureMode,
-          onChanged: s.setPureMode,
-        ),
-        const _Header('Volumen extra'),
-        ListTile(
-          leading: const Icon(Icons.volume_up),
-          title: Text('Preamplificador: +${s.boostDb.toStringAsFixed(0)} dB'),
-          subtitle: const Text(
-            'Sube el volumen por encima del máximo (hasta +6 dB). Si notas distorsión, bájalo un punto.',
-          ),
-        ),
-        Slider(
-          value: s.boostDb,
-          max: 6,
-          divisions: 6,
-          label: '+${s.boostDb.toStringAsFixed(0)} dB',
-          onChanged: s.setBoost,
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.nightlight_outlined),
-          title: const Text('Modo noche'),
-          subtitle: const Text(
-            'Menos graves retumbantes y agudos punzantes, voces al frente',
-          ),
-          value: s.nightMode,
-          onChanged: s.setNightMode,
-        ),
-        const _Header('Velocidad y tono'),
-        ListTile(
-          leading: const Icon(Icons.speed),
-          title: Text('Velocidad: ${s.speed.toStringAsFixed(2)}x'),
-          subtitle: const Text('Mantiene el tono original'),
-          trailing: s.speed == 1
-              ? null
-              : TextButton(
-                  onPressed: () => s.setSpeed(1),
-                  child: const Text('Restablecer'),
-                ),
-        ),
-        Slider(
-          value: s.speed,
-          min: 0.5,
-          max: 2,
-          divisions: 30,
-          label: '${s.speed.toStringAsFixed(2)}x',
-          onChanged: (v) => s.setSpeed(double.parse(v.toStringAsFixed(2))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.piano),
-          title: Text(
-            'Tono: ${s.pitch > 0 ? '+' : ''}${s.pitch.toStringAsFixed(0)} semitonos',
-          ),
-          subtitle: const Text('Para karaoke o practicar un instrumento'),
-          trailing: s.pitch == 0
-              ? null
-              : TextButton(
-                  onPressed: () => s.setPitch(0),
-                  child: const Text('Restablecer'),
-                ),
-        ),
-        Slider(
-          value: s.pitch,
-          min: -6,
-          max: 6,
-          divisions: 12,
-          label: s.pitch.toStringAsFixed(0),
-          onChanged: s.setPitch,
-        ),
-        const _Header('Ecualizador'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final k in eqPresets.keys)
-                ChoiceChip(
-                  label: Text(k),
-                  selected: s.eqPreset == k,
-                  onSelected: (_) => s.setEq(k),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: SizedBox(
-            height: 120,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (i, g) in eqPresets[s.eqPreset]!.indexed)
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 300),
-                          width: 18,
-                          height: 50 + g * 6,
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primary,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          eqBands[i] >= 1000
-                              ? '${eqBands[i] ~/ 1000}k'
-                              : '${eqBands[i]}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => const SoundControls();
 }
 
 class _QualitySection extends StatelessWidget {

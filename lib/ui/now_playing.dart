@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'playlists_page.dart' show addToPlaylistSheet;
+import 'sound_controls.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/platform.dart';
@@ -96,6 +99,16 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               isSelected: _lyrics,
               onPressed: () => setState(() => _lyrics = !_lyrics),
               icon: const Icon(Icons.lyrics_outlined),
+            ),
+            IconButton(
+              tooltip: 'Sonido y calidad',
+              onPressed: () => showSoundSheet(context),
+              icon: const Icon(Icons.equalizer),
+            ),
+            IconButton(
+              tooltip: 'Añadir a una lista',
+              onPressed: () => addToPlaylistSheet(context, t),
+              icon: const Icon(Icons.playlist_add),
             ),
             if (!kIsWeb) const SleepTimerButton(),
             if (dl.supported)

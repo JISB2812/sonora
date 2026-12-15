@@ -6,6 +6,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
+/// Lista de reproducción del usuario.
+class Playlist {
+  Playlist(this.id, this.name, [List<Track>? tracks, this.source])
+    : tracks = tracks ?? [];
+  final String id;
+  String name;
+  final List<Track> tracks;
+  /// Origen (por ejemplo "Spotify"), solo informativo.
+  final String? source;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'src': source,
+    'tracks': tracks.map((t) => t.toJson()).toList(),
+  };
+  factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
+    j['id'] as String,
+    j['name'] as String,
+    [
+      for (final t in (j['tracks'] as List? ?? const []))
+        Track.fromJson(t as Map<String, dynamic>),
+    ],
+    j['src'] as String?,
+  );
+}
+
 class Profile {
   Profile(this.id, this.name, this.color);
   final String id;
@@ -39,6 +66,7 @@ class Library extends ChangeNotifier {
   Profile? current;
   final List<Track> favorites = [];
   final List<Track> history = [];
+  final List<Playlist> playlists = [];
 
   /// true si al abrir hay que preguntar "¿Quién escucha?".
   bool get needsPick => current == null;
@@ -85,6 +113,14 @@ class Library extends ChangeNotifier {
     history
       ..clear()
       ..addAll(_read('history:${p.id}'));
+    playlists
+      ..clear()
+      ..addAll([
+        for (final e
+            in (jsonDecode(_prefs.getString('playlists:${p.id}') ?? '[]')
+                as List))
+          Playlist.fromJson(e as Map<String, dynamic>),
+      ]);
     _loadPlays(p);
   }
 
@@ -98,6 +134,7 @@ class Library extends ChangeNotifier {
     current = null;
     favorites.clear();
     history.clear();
+    playlists.clear();
     notifyListeners();
   }
 
@@ -152,6 +189,7 @@ class Library extends ChangeNotifier {
     profiles.remove(p);
     _prefs.remove('favorites:${p.id}');
     _prefs.remove('history:${p.id}');
+    _prefs.remove('playlists:${p.id}');
     _saveProfiles();
     if (current == p) signOut();
     notifyListeners();
@@ -199,5 +237,74 @@ class Library extends ChangeNotifier {
     history.clear();
     _write('history', history);
     notifyListeners();
+  }
+
+  // --- Listas de reproducción ---
+  void _savePlaylists() {
+    final p = current;
+    if (p == null) return;
+    _prefs.setString(
+      'playlists:${p.id}',
+      jsonEncode(playlists.map((l) => l.toJson()).toList()),
+    );
+    notifyListeners();
+  }
+
+  Playlist createPlaylist(String name, {List<Track>? tracks, String? source}) {
+    final l = Playlist(
+      _newId(),
+      name.trim().isEmpty ? 'Mi lista' : name.trim(),
+      tracks,
+      source,
+    );
+    playlists.insert(0, l);
+    _savePlaylists();
+    return l;
+  }
+
+  void renamePlaylist(Playlist l, String name) {
+    if (name.trim().isEmpty) return;
+    l.name = name.trim();
+    _savePlaylists();
+  }
+
+  void deletePlaylist(Playlist l) {
+    playlists.remove(l);
+    _savePlaylists();
+  }
+
+  void addToPlaylist(Playlist l, Track t) {
+    if (l.tracks.contains(t)) return;
+    l.tracks.add(t);
+    _savePlaylists();
+  }
+
+  void removeFromPlaylist(Playlist l, Track t) {
+    l.tracks.remove(t);
+    _savePlaylists();
+  }
+
+  void reorderPlaylist(Playlist l, int from, int to) {
+    if (to > from) to--;
+    l.tracks.insert(to, l.tracks.removeAt(from));
+    _savePlaylists();
+  }
+
+  // --- Listas inteligentes (se arman solas con tu historial) ---
+  List<Track> get mostPlayed {
+    final rank = {for (final a in topArtists.take(10)) a: artistPlays[a] ?? 0};
+    final list = history.where((t) => rank.containsKey(t.artist)).toList()
+      ..sort((a, b) => (rank[b.artist] ?? 0).compareTo(rank[a.artist] ?? 0));
+    return list.take(50).toList();
+  }
+
+  List<Track> get recentDiscoveries {
+    final seen = <String>{};
+    final out = <Track>[];
+    for (final t in history) {
+      if ((artistPlays[t.artist] ?? 0) <= 2 && seen.add(t.artist)) out.add(t);
+      if (out.length >= 30) break;
+    }
+    return out;
   }
 }
