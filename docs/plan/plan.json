@@ -247,7 +247,8 @@
      "title": "Iconos de app adaptativos",
      "status": "Hecho",
      "desc": "Icono adaptable Android 13 (monocromo) y .ico de alta resolución en Windows.",
-     "since": "v1.12"
+     "since": "v1.12",
+     "note": "v1.13: logo del usuario (audífonos de notas), adaptativo + monocromo."
     },
     {
      "n": 14,
@@ -689,7 +690,8 @@
      "prio": "Media",
      "title": "Reintentos con backoff",
      "status": "Parcial",
-     "desc": "Reintentos exponenciales con jitter en red y extractores."
+     "desc": "Reintentos exponenciales con jitter en red y extractores.",
+     "note": "v1.13: reintento automático al volver la conexión."
     },
     {
      "n": 12,
@@ -744,8 +746,10 @@
      "n": 19,
      "prio": "Baja",
      "title": "Estadísticas anuales",
-     "status": "Pendiente",
-     "desc": "Resumen tipo 'Tu año en Sonora' calculado localmente."
+     "status": "Parcial",
+     "desc": "Resumen tipo 'Tu año en Sonora' calculado localmente.",
+     "since": "v1.13",
+     "note": "v1.13: escuchas por mes del año; falta resumen anual completo."
     },
     {
      "n": 20,
@@ -1028,7 +1032,8 @@
      "prio": "Baja",
      "title": "Compartir enlaces",
      "status": "Parcial",
-     "desc": "Compartir canción como enlace YouTube Music y abrir enlaces entrantes."
+     "desc": "Compartir canción como enlace YouTube Music y abrir enlaces entrantes.",
+     "note": "v1.13: compartir por el menú del sistema; falta abrir enlaces entrantes."
     },
     {
      "n": 18,
@@ -1841,5 +1846,5 @@
   "11.16": "Necesita revisión de hablantes nativos (y pasar textos a ARB).",
   "12.19": "Aún no hay página pública del proyecto."
  },
- "version": "v1.12"
+ "version": "v1.13"
 }
