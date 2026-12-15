@@ -106,18 +106,7 @@ class _HomePageState extends State<HomePage> {
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    scheme.primary.withValues(alpha: 0.28),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
+            child: SkyHeader(
               child: Row(
                 children: [
                   _ProfileButton(lib.current),
@@ -1116,9 +1105,9 @@ class _QuickTile extends StatelessWidget {
                 ),
               ),
               if (current)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: const PlayingBars(),
+                const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: PlayingBars(),
                 ),
               const SizedBox(width: 6),
             ],
@@ -1546,6 +1535,79 @@ class _SkeletonState extends State<_Skeleton>
           Container(width: widget.size * 0.5, height: 10, color: base),
         ],
       ),
+    );
+  }
+}
+
+/// Color del cielo según la hora: amanecer, día, atardecer y noche.
+Color skyColor(DateTime t, Color day) {
+  const stops = <(double, Color)>[
+    (0, Color(0xFF283593)), // noche
+    (5.5, Color(0xFF3949AB)),
+    (7, Color(0xFFFF8A50)), // amanecer
+    (10, Color(0x00000000)), // día: color de acento
+    (17, Color(0x00000000)),
+    (19, Color(0xFFFF4F81)), // atardecer
+    (21, Color(0xFF5E35B1)),
+    (24, Color(0xFF283593)),
+  ];
+  final h = t.hour + t.minute / 60;
+  for (var i = 0; i < stops.length - 1; i++) {
+    final (a, ca) = stops[i];
+    final (b, cb) = stops[i + 1];
+    if (h >= a && h <= b) {
+      Color fix(Color c) => c.a == 0 ? day : c;
+      return Color.lerp(fix(ca), fix(cb), (h - a) / (b - a))!;
+    }
+  }
+  return day;
+}
+
+/// Encabezado del Inicio con un degradado que sigue la hora del día y se
+/// mueve despacio (quieto si el sistema pide quitar animaciones).
+class SkyHeader extends StatefulWidget {
+  const SkyHeader({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<SkyHeader> createState() => _SkyHeaderState();
+}
+
+class _SkyHeaderState extends State<SkyHeader>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 14),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (still) _c.stop();
+    final color = skyColor(
+      DateTime.now(),
+      Theme.of(context).colorScheme.primary,
+    );
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, child) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment(-0.8 + 1.6 * _c.value, -1),
+            end: const Alignment(0, 1),
+            colors: [color.withValues(alpha: 0.34), Colors.transparent],
+          ),
+        ),
+        child: child,
+      ),
+      child: widget.child,
     );
   }
 }

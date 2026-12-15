@@ -13,6 +13,7 @@ import 'core/net_status.dart';
 import 'core/lyrics.dart';
 import 'core/settings.dart';
 import 'core/library.dart';
+import 'core/mini_window.dart';
 import 'core/music_source.dart';
 import 'core/platform.dart';
 import 'core/player_controller.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
     return true;
   };
   await ImageDiskCache.init();
+  await MiniWindow.init();
 
   final library = Library();
   await library.load();

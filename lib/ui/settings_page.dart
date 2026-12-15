@@ -671,13 +671,13 @@ class _AboutSection extends StatelessWidget {
         const _Header('Actualizaciones'),
         ListTile(
           leading: const Icon(Icons.system_update),
-          title: Text('Versión: build ${kBuild == 0 ? 'local' : kBuild}'),
+          title: const Text('Versión: build ${kBuild == 0 ? 'local' : kBuild}'),
           subtitle: Text(
             isAndroid
                 ? (u.supported
                       ? _updateText(u)
                       : 'Compilación local: sin autoactualización')
-                : 'En Windows descarga la nueva versión desde GitHub',
+                : 'Baja el instalador (sonora-windows-setup.exe) de la última versión',
           ),
           trailing: u.supported
               ? FilledButton.tonal(
@@ -686,7 +686,17 @@ class _AboutSection extends StatelessWidget {
                       : u.check,
                   child: const Text('Buscar ahora'),
                 )
-              : null,
+              : (isWindows
+                    ? FilledButton.tonal(
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                            'https://github.com/$kRepo/releases/latest',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        child: const Text('Descargar'),
+                      )
+                    : null),
         ),
         if (u.status == UpdateStatus.downloading)
           Padding(
@@ -721,26 +731,25 @@ class _AboutSection extends StatelessWidget {
                   .push(MaterialPageRoute(builder: (_) => const _FaqPage())),
         ),
         if (!isAndroid)
-          ListTile(
-            leading: const Icon(Icons.keyboard),
-            title: const Text('Atajos de teclado'),
-            subtitle: const Text('Pulsa F1 o ? en cualquier pantalla'),
+          const ListTile(
+            leading: Icon(Icons.keyboard),
+            title: Text('Atajos de teclado'),
+            subtitle: Text('Pulsa F1 o ? en cualquier pantalla'),
           ),
         ListTile(
           leading: const Icon(Icons.lightbulb_outline),
           title: const Text('Enviar una idea o un problema'),
           subtitle: const Text(
-            'Abre un formulario en GitHub con tu versión ya puesta',
+            'Abre un formulario en GitHub con tu versión y el registro técnico',
           ),
           onTap: () => launchUrl(
             Uri.https('github.com', '/$kRepo/issues/new', {
               'title': '',
               'body':
-                  '**¿Qué pasó o qué te gustaría?**\n\n\n---\nVersión: build $kBuild · ${isAndroid
-                      ? 'Android'
-                      : isWindows
-                      ? 'Windows'
-                      : 'Web'}',
+                  '**¿Qué pasó o qué te gustaría?**\n\n\n---\n'
+                  'Versión: build $kBuild · ${isAndroid ? 'Android' : (isWindows ? 'Windows' : 'Web')}\n\n'
+                  '<details><summary>Registro técnico (últimas líneas)</summary>\n\n'
+                  '```\n${_lastLog()}\n```\n</details>',
             }),
             mode: LaunchMode.externalApplication,
           ),
@@ -1165,4 +1174,11 @@ class _FaqPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Últimas líneas del registro (ya sin URLs ni claves), para reportes.
+String _lastLog() {
+  final l = Diag.lines;
+  final tail = l.sublist(l.length > 15 ? l.length - 15 : 0).join('\n');
+  return tail.length > 1800 ? tail.substring(tail.length - 1800) : tail;
 }

@@ -78,8 +78,9 @@ class ImageDiskCache {
     if (res.statusCode != 200 || res.bodyBytes.length < 1200) {
       throw Exception('imagen ${res.statusCode}');
     }
-    if (f != null)
+    if (f != null) {
       unawaited(f.writeAsBytes(res.bodyBytes).catchError((_) => f));
+    }
     return res.bodyBytes;
   }
 }

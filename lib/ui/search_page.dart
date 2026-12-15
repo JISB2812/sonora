@@ -82,6 +82,10 @@ class _SearchPageState extends State<SearchPage> {
     final history = lib.history;
     final searches = widget.showBar ? lib.recentSearches : const <String>[];
     final showRecent = _results.isEmpty && !_loading && _error == null;
+    final typed = _ctrl.text.trim();
+    final local = widget.showBar && typed.length >= 2
+        ? lib.searchLocal(typed, limit: 3)
+        : const <Track>[];
     final list = showRecent ? history.take(30).toList() : _results;
 
     return Column(
@@ -142,6 +146,28 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ),
           ),
+        if (local.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'En tu biblioteca',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ),
+          for (final (i, t) in local.indexed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: TrackTile(
+                track: t,
+                onTap: () =>
+                    context.read<PlayerController>().playList(local, start: i),
+              ),
+            ),
+          const Divider(height: 16),
+        ],
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())

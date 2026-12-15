@@ -179,18 +179,18 @@ class _WelcomePageState extends State<WelcomePage>
           curve: Curves.elasticOut,
           builder: (_, v, child) => Transform.scale(scale: v, child: child),
           child: Container(
-            width: 120,
-            height: 120,
+            width: 132,
+            height: 132,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [accent, accent.withValues(alpha: 0.4)],
-              ),
+              borderRadius: BorderRadius.circular(30),
               boxShadow: [
                 BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 40),
               ],
             ),
-            child: const Icon(Icons.graphic_eq, size: 64, color: Colors.white),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(30),
+              child: Image.asset('assets/logo.png', semanticLabel: 'Sonora'),
+            ),
           ),
         ),
         const SizedBox(height: 32),

@@ -121,7 +121,7 @@ class AudioProxy {
       final clen = e.clen;
       final rangeHdr = req.headers.value(HttpHeaders.rangeHeader);
       final range = RegExp(r'bytes=(\d*)-(\d*)').firstMatch(rangeHdr ?? '');
-      var start = int.tryParse(range?[1] ?? '') ?? 0;
+      final start = int.tryParse(range?[1] ?? '') ?? 0;
       int? end = int.tryParse(range?[2] ?? '');
       if (e.requests++ < 3) {
         Diag.log(
@@ -190,8 +190,9 @@ class AudioProxy {
       } catch (_) {}
     } catch (err) {
       // El reproductor cerró la conexión (salto, seek) o se cortó un bloque.
-      if (e != null && e.requests <= 3)
+      if (e != null && e.requests <= 3) {
         Diag.log('proxy: conexión cerrada: $err');
+      }
       try {
         await res.close();
       } catch (_) {}

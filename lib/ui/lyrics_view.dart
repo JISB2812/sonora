@@ -109,8 +109,9 @@ class _LyricsViewState extends State<LyricsView> {
     return FutureBuilder<Lyrics>(
       future: _future,
       builder: (context, snap) {
-        if (!snap.hasData)
+        if (!snap.hasData) {
           return const Center(child: CircularProgressIndicator());
+        }
         final l = snap.data!;
         if (l.isEmpty) {
           return const Center(

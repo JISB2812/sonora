@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/mini_window.dart';
 import '../core/platform.dart';
 import '../core/player_controller.dart';
 import 'controls.dart';
@@ -117,14 +118,11 @@ class PlayerBar extends StatelessWidget {
                 ? Row(
                     children: [
                       Expanded(flex: 3, child: info),
-                      Expanded(
+                      const Expanded(
                         flex: 4,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const TransportControls(),
-                            const SeekBar(),
-                          ],
+                          children: [TransportControls(), SeekBar()],
                         ),
                       ),
                       Expanded(
@@ -136,6 +134,12 @@ class PlayerBar extends StatelessWidget {
                             if (!kIsWeb) const DevicesButton(),
                             if (hasVolumeControl || p.isRemote)
                               const VolumeControl(),
+                            if (MiniWindow.supported)
+                              const IconButton(
+                                tooltip: 'Mini reproductor (siempre visible)',
+                                onPressed: MiniWindow.enter,
+                                icon: Icon(Icons.picture_in_picture_alt),
+                              ),
                             IconButton(
                               tooltip: 'Pantalla completa',
                               onPressed: openFull,

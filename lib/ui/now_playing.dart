@@ -342,8 +342,9 @@ class _BackdropState extends State<Backdrop>
         brightness: Brightness.dark,
       );
       _cache[id] = scheme.primary;
-      if (mounted && widget.track.id == id)
+      if (mounted && widget.track.id == id) {
         setState(() => _color = scheme.primary);
+      }
     } catch (_) {}
   }
 

@@ -7,8 +7,9 @@ import 'widgets.dart';
 
 String fmtBytes(int b) {
   if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(0)} KB';
-  if (b < 1024 * 1024 * 1024)
+  if (b < 1024 * 1024 * 1024) {
     return '${(b / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
   return '${(b / 1024 / 1024 / 1024).toStringAsFixed(2)} GB';
 }
 

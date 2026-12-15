@@ -103,8 +103,9 @@ class WebShare extends ChangeNotifier {
       status = 'Descargando cloudflared (una sola vez)…';
       notifyListeners();
       final res = await http.get(Uri.parse(_cloudflaredUrl));
-      if (res.statusCode != 200)
+      if (res.statusCode != 200) {
         throw Exception('descarga cloudflared: HTTP ${res.statusCode}');
+      }
       await file.writeAsBytes(res.bodyBytes);
     }
     return file.path;

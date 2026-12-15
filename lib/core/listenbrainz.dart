@@ -36,8 +36,9 @@ class ListenBrainz {
             }),
           )
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200)
+      if (res.statusCode != 200) {
         Diag.log('ListenBrainz: HTTP ${res.statusCode}');
+      }
     } catch (e) {
       Diag.log('ListenBrainz: $e');
     }

@@ -252,6 +252,37 @@ class Library extends ChangeNotifier {
     );
   }
 
+  /// Quita tildes y pasa a minúsculas (para buscar sin importar acentos).
+  static String fold(String s) {
+    const from = 'áàäâãéèëêíìïîóòöôõúùüûñç';
+    const to = 'aaaaaeeeeiiiiooooouuuunc';
+    final b = StringBuffer();
+    for (final c in s.toLowerCase().split('')) {
+      final i = from.indexOf(c);
+      b.write(i < 0 ? c : to[i]);
+    }
+    return b.toString();
+  }
+
+  /// Búsqueda en lo guardado del perfil (favoritos, listas e historial).
+  /// Funciona sin conexión. Cada palabra debe estar en título o artista.
+  List<Track> searchLocal(String query, {int limit = 8}) {
+    final words = fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    if (words.isEmpty) return const [];
+    final seen = <String>{};
+    final out = <Track>[];
+    for (final t in [
+      ...favorites,
+      for (final p in playlists) ...p.tracks,
+      ...history,
+    ]) {
+      if (out.length >= limit) break;
+      final hay = fold('${t.title} ${t.artist}');
+      if (words.every(hay.contains) && seen.add(t.id)) out.add(t);
+    }
+    return out;
+  }
+
   bool isFavorite(Track t) => favorites.contains(t);
 
   void toggleFavorite(Track t) {
@@ -433,8 +464,9 @@ class Library extends ChangeNotifier {
     _prefs.setInt('podpos:${current?.id}:$id', done ? 0 : sec);
     if (done) {
       final l = _prefs.getStringList('podplayed:${current?.id}') ?? [];
-      if (!l.contains(id))
+      if (!l.contains(id)) {
         _prefs.setStringList('podplayed:${current?.id}', [...l, id]);
+      }
     }
   }
 

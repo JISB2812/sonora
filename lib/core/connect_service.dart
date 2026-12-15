@@ -168,8 +168,9 @@ class ConnectService extends ChangeNotifier {
     if (d == null) return;
     try {
       final m = jsonDecode(utf8.decode(d.data)) as Map<String, dynamic>;
-      if (m['app'] != 'sonora' || m['v'] != _proto || m['id'] == deviceId)
+      if (m['app'] != 'sonora' || m['v'] != _proto || m['id'] == deviceId) {
         return;
+      }
       final id = m['id'] as String;
       final existing = devices[id];
       if (existing != null) {
@@ -323,6 +324,7 @@ class ConnectService extends ChangeNotifier {
         queryParameters: {'id': deviceId, 'name': deviceName},
       );
       // Hasta 35 s: el otro equipo puede estar preguntando si acepta.
+      // ignore: close_sinks (se cierra desde _WsLink.close)
       final WebSocket ws;
       try {
         ws = await WebSocket.connect(uri.toString())
@@ -335,8 +337,9 @@ class ConnectService extends ChangeNotifier {
       ws.listen(
         (data) {
           final m = jsonDecode(data as String) as Map<String, dynamic>;
-          if (m['t'] == 'state' && player.remote == link)
+          if (m['t'] == 'state' && player.remote == link) {
             player.applyRemoteState(m);
+          }
         },
         onDone: () {
           if (player.remote == link) player.detachRemote(resumeHere: false);

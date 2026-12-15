@@ -8,6 +8,7 @@ import 'widgets.dart';
 
 class TrackListPage extends StatelessWidget {
   const TrackListPage({
+    super.key,
     required this.title,
     required this.tracks,
     required this.empty,

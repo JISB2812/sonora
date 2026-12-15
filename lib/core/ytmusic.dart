@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
@@ -44,7 +45,9 @@ class YtMusic {
         )
         .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) throw Exception('YTM HTTP ${res.statusCode}');
-    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    // Las respuestas de YouTube Music pesan cientos de KB: se decodifican
+    // en otro isolate para no trabar la interfaz.
+    return compute(_decodeJson, res.bodyBytes);
   }
 
   final Map<String, double?> _loudness = {};
@@ -286,3 +289,6 @@ class _Run {
   const _Run(this.text);
   final String text;
 }
+
+Map<String, dynamic> _decodeJson(Uint8List bytes) =>
+    jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;

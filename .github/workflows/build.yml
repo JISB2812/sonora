@@ -87,10 +87,23 @@ jobs:
         run: |
           Copy-Item -Recurse build/web build/windows/x64/runner/Release/web
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sonora-windows-x64.zip
+      # Instalador (.exe) con accesos directos; si falla, se publica igual el zip.
+      - name: Instalador de Windows
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $ver = (Select-String -Path pubspec.yaml -Pattern '^version: ([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$ver" "/DBuild=${{ env.BUILD }}" windows\installer\sonora.iss
+          Copy-Item dist-installer\sonora-windows-setup.exe .
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-windows
-          path: sonora-windows-x64.zip
+          path: |
+            sonora-windows-x64.zip
+            sonora-windows-setup.exe
+          if-no-files-found: warn
 
   web:
     runs-on: ubuntu-latest
@@ -121,7 +134,7 @@ jobs:
           merge-multiple: true
       # Huellas SHA-256: la app verifica el APK antes de instalarlo.
       - name: Huellas SHA-256
-        run: cd dist && sha256sum -- *.apk *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: cd dist && sha256sum -- * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt
       # Notas de versión: las líneas "- ..." de los commits desde la Release anterior.
       - name: Notas de versión
         run: |

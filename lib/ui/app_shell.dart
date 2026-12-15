@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/mini_window.dart';
 import '../core/net_status.dart';
 import '../core/settings.dart';
 import '../core/updater.dart';
@@ -13,6 +14,7 @@ import 'player_bar.dart';
 import 'radio_podcasts_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'widgets.dart';
 
 /// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
 final shellTab = ValueNotifier<int>(0);
@@ -184,6 +186,24 @@ class _AppShellState extends State<AppShell> {
       ],
     );
 
+    return ValueListenableBuilder<bool>(
+      valueListenable: MiniWindow.active,
+      builder: (context, mini, child) => mini
+          ? CallbackShortcuts(
+              bindings: shortcuts,
+              child: const Focus(autofocus: true, child: MiniPlayerView()),
+            )
+          : child!,
+      child: _full(context, shortcuts, body, wide),
+    );
+  }
+
+  Widget _full(
+    BuildContext context,
+    Map<ShortcutActivator, VoidCallback> shortcuts,
+    Widget body,
+    bool wide,
+  ) {
     return CallbackShortcuts(
       bindings: shortcuts,
       child: Scaffold(
@@ -198,7 +218,7 @@ class _AppShellState extends State<AppShell> {
                         labelType: NavigationRailLabelType.all,
                         leading: const Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
-                          child: Icon(Icons.graphic_eq, size: 32),
+                          child: SonoraLogo(size: 40),
                         ),
                         destinations: [
                           for (final d in _dests)
@@ -314,4 +334,111 @@ void _shortcutsHelp(BuildContext context) {
       ],
     ),
   );
+}
+
+/// Logo de la app (audífonos hechos de notas).
+class SonoraLogo extends StatelessWidget {
+  const SonoraLogo({super.key, this.size = 40});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(size * 0.22),
+    child: Image.asset(
+      'assets/logo.png',
+      width: size,
+      height: size,
+      semanticLabel: 'Sonora',
+    ),
+  );
+}
+
+/// Vista compacta para la ventana mini de Windows.
+class MiniPlayerView extends StatelessWidget {
+  const MiniPlayerView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<PlayerController>();
+    final t = p.current;
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: GestureDetector(
+        onDoubleTap: MiniWindow.exit,
+        child: Row(
+          children: [
+            if (t != null)
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Artwork(t, size: 96),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.all(10),
+                child: SonoraLogo(size: 96),
+              ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t?.title ?? 'Nada en reproducción',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    p.error ?? t?.artist ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Anterior',
+                        onPressed: t == null ? null : p.previous,
+                        icon: const Icon(Icons.skip_previous_rounded),
+                      ),
+                      IconButton.filled(
+                        tooltip: p.playing ? 'Pausa' : 'Reproducir',
+                        onPressed: t == null ? null : p.togglePlay,
+                        icon: Icon(
+                          p.playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Siguiente',
+                        onPressed: t == null ? null : p.next,
+                        icon: const Icon(Icons.skip_next_rounded),
+                      ),
+                      const Spacer(),
+                      const IconButton(
+                        tooltip: 'Volver a la ventana completa',
+                        onPressed: MiniWindow.exit,
+                        icon: Icon(Icons.open_in_full),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: LinearProgressIndicator(
+        minHeight: 3,
+        value: p.duration.inMilliseconds > 0
+            ? (p.position.inMilliseconds / p.duration.inMilliseconds).clamp(
+                0.0,
+                1.0,
+              )
+            : 0,
+      ),
+    );
+  }
 }

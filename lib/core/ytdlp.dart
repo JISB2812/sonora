@@ -22,8 +22,9 @@ class YtDlp {
 
   static Future<File> _download(String url, String name) async {
     final res = await http.get(Uri.parse(url));
-    if (res.statusCode != 200)
+    if (res.statusCode != 200) {
       throw Exception('Descarga $name: HTTP ${res.statusCode}');
+    }
     final f = File('${_dir.path}\\$name');
     await f.writeAsBytes(res.bodyBytes);
     return f;
@@ -41,8 +42,9 @@ class YtDlp {
         '-Command',
         'Expand-Archive -Force -Path "${zip.path}" -DestinationPath "${_dir.path}"',
       ]);
-      if (r.exitCode != 0)
+      if (r.exitCode != 0) {
         throw Exception('No se pudo descomprimir deno: ${r.stderr}');
+      }
       await zip.delete();
     }
     // Autoactualización de yt-dlp.
