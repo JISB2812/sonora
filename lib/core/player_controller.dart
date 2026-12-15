@@ -56,8 +56,22 @@ class PlayerController extends ChangeNotifier {
           _recoverFromFilterError();
           return;
         }
-        error = e;
+        // Fallo al abrir el stream (URL rechazada, caducada, etc.):
+        // un reintento con otro extractor y, si falla, pasar a la siguiente.
+        if (index >= 0 && !_retried.contains(index)) {
+          _retried.add(index);
+          _playAt(index, startAt: position, altSource: true);
+          return;
+        }
+        error = _shortError(e);
+        loading = false;
         notifyListeners();
+        if (index >= 0 && index < queue.length - 1) {
+          final failed = index;
+          Future.delayed(const Duration(seconds: 2), () {
+            if (index == failed && !playing) next();
+          });
+        }
       }),
     ]);
   }
@@ -264,8 +278,10 @@ class PlayerController extends ChangeNotifier {
     int i, {
     Duration startAt = Duration.zero,
     bool autoplay = true,
+    bool altSource = false,
   }) async {
     if (i < 0 || i >= queue.length) return;
+    if (!altSource) _retried.remove(i);
     index = i;
     error = null;
     loading = true;
@@ -282,7 +298,15 @@ class PlayerController extends ChangeNotifier {
         final src = await source.audioUrl(
           queue[i].id,
           quality: settings.quality,
+          skipNative: altSource,
         );
+        final ua = src.headers['User-Agent'];
+        final p = _player.platform;
+        if (p is NativePlayer) {
+          try {
+            await (p as dynamic).setProperty('user-agent', ua ?? 'Mozilla/5.0');
+          } catch (_) {}
+        }
         media = Media(src.url.toString(), httpHeaders: src.headers);
       }
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
@@ -299,7 +323,7 @@ class PlayerController extends ChangeNotifier {
       }
       library.addToHistory(queue[i]);
     } catch (e) {
-      if (token == _loadToken) error = 'No se pudo reproducir: $e';
+      if (token == _loadToken) error = _shortError(e);
     } finally {
       if (token == _loadToken) {
         loading = false;
@@ -460,6 +484,16 @@ class PlayerController extends ChangeNotifier {
   }
 
   bool _volumeMaxSet = false;
+  final Set<int> _retried = {};
+
+  /// Mensaje breve y entendible (sin volcar URLs).
+  static String _shortError(Object e) {
+    final m = '$e';
+    if (m.contains('http') || m.toLowerCase().contains('open')) {
+      return 'No se pudo cargar esta canción. Pasando a la siguiente…';
+    }
+    return m.length > 120 ? '${m.substring(0, 120)}…' : m;
+  }
   bool _fxFailed = false;
 
   Future<void> _recoverFromFilterError() async {

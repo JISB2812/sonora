@@ -40,7 +40,7 @@ class MainActivity : AudioServiceActivity() {
                         io.execute {
                             try {
                                 val url = Extractor.audioUrl(id, quality)
-                                main.post { result.success(mapOf("url" to url, "ua" to USER_AGENT)) }
+                                main.post { result.success(mapOf("url" to url, "ua" to Extractor.userAgentFor(url))) }
                             } catch (e: Throwable) {
                                 main.post { result.error("extract", e.message ?: e.toString(), null) }
                             }

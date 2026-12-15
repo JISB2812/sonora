@@ -12,6 +12,7 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.search.SearchExtractor
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.concurrent.ConcurrentHashMap
@@ -79,6 +80,12 @@ object Extractor {
         return pick?.content
             ?: throw IllegalStateException("Sin audio para $id")
     }
+
+    /** User-Agent que exige googlevideo según el cliente que generó la URL. */
+    fun userAgentFor(url: String): String =
+        if (YoutubeParsingHelper.isVisionOsStreamingUrl(url))
+            YoutubeParsingHelper.getVisionOsUserAgent(null)
+        else USER_AGENT
 
     private val idRe = Regex("[?&]v=([\\w-]{11})")
     private val searches = ConcurrentHashMap<String, Pair<SearchExtractor, Page?>>()

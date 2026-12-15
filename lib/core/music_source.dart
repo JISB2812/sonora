@@ -267,10 +267,12 @@ class MusicSource {
   Future<AudioSource> audioUrl(
     String id, {
     AudioQuality quality = AudioQuality.high,
+    bool skipNative = false,
   }) async {
     if (kIsWeb) return AudioSource(_api.resolve('stream/$id'));
     final errors = <String>[];
-    if (isAndroid) {
+    if (skipNative) {
+    } else if (isAndroid) {
       try {
         final r = await _ch.invokeMapMethod<String, String>('audioUrl', {
           'id': id,
