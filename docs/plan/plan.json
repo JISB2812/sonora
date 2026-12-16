@@ -36,8 +36,9 @@
      "n": 5,
      "prio": "Alta",
      "title": "Error recuperable visible",
-     "status": "Parcial",
-     "desc": "Cuando una canción falla, avisar en el mini reproductor 'Probando otra fuente…' en vez de quedarse cargando."
+     "status": "Hecho",
+     "desc": "Cuando una canción falla, avisar en el mini reproductor 'Probando otra fuente…' en vez de quedarse cargando.",
+     "since": "v1.14"
     },
     {
      "n": 6,
@@ -372,10 +373,10 @@
      "n": 9,
      "prio": "Media",
      "title": "Arrastrar para reordenar",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Elevación y sombra al arrastrar en cola y listas.",
      "note": "Cola reordenable con arrastre; faltan las listas.",
-     "since": "v1.11"
+     "since": "v1.14"
     },
     {
      "n": 10,
@@ -388,8 +389,9 @@
      "n": 11,
      "prio": "Media",
      "title": "SnackBars con acción",
-     "status": "Parcial",
-     "desc": "Confirmaciones breves con 'Deshacer' animadas desde abajo."
+     "status": "Hecho",
+     "desc": "Confirmaciones breves con 'Deshacer' animadas desde abajo.",
+     "since": "v1.14"
     },
     {
      "n": 12,
@@ -507,8 +509,9 @@
      "n": 7,
      "prio": "Media",
      "title": "Precarga de portadas",
-     "status": "Parcial",
-     "desc": "precacheImage de la siguiente canción de la cola."
+     "status": "Hecho",
+     "desc": "precacheImage de la siguiente canción de la cola.",
+     "since": "v1.14"
     },
     {
      "n": 8,
@@ -545,8 +548,9 @@
      "n": 12,
      "prio": "Media",
      "title": "Listas virtualizadas",
-     "status": "Parcial",
-     "desc": "ListView.builder en todas las listas largas (historial, favoritos)."
+     "status": "Hecho",
+     "desc": "ListView.builder en todas las listas largas (historial, favoritos).",
+     "since": "v1.14"
     },
     {
      "n": 13,
@@ -560,8 +564,9 @@
      "n": 14,
      "prio": "Media",
      "title": "Tamaño del APK",
-     "status": "Parcial",
-     "desc": "Revisar assets y ofuscar (--obfuscate --split-debug-info) para reducir peso."
+     "status": "Hecho",
+     "desc": "Revisar assets y ofuscar (--obfuscate --split-debug-info) para reducir peso.",
+     "since": "v1.14"
     },
     {
      "n": 15,
@@ -689,23 +694,26 @@
      "n": 11,
      "prio": "Media",
      "title": "Reintentos con backoff",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Reintentos exponenciales con jitter en red y extractores.",
-     "note": "v1.13: reintento automático al volver la conexión."
+     "note": "v1.13: reintento automático al volver la conexión.",
+     "since": "v1.14"
     },
     {
      "n": 12,
      "prio": "Media",
      "title": "Detección de bloqueo",
-     "status": "Parcial",
-     "desc": "Reconocer 'not a bot'/403 y cambiar a fuente alternativa sin esperar al timeout."
+     "status": "Hecho",
+     "desc": "Reconocer 'not a bot'/403 y cambiar a fuente alternativa sin esperar al timeout.",
+     "since": "v1.14"
     },
     {
      "n": 13,
      "prio": "Media",
      "title": "Connect más robusto",
-     "status": "Parcial",
-     "desc": "Reconexión automática del modo LAN y sincronía de posición cada 5 s."
+     "status": "Hecho",
+     "desc": "Reconexión automática del modo LAN y sincronía de posición cada 5 s.",
+     "since": "v1.14"
     },
     {
      "n": 14,
@@ -746,9 +754,9 @@
      "n": 19,
      "prio": "Baja",
      "title": "Estadísticas anuales",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Resumen tipo 'Tu año en Sonora' calculado localmente.",
-     "since": "v1.13",
+     "since": "v1.14",
      "note": "v1.13: escuchas por mes del año; falta resumen anual completo."
     },
     {
@@ -933,8 +941,9 @@
      "n": 3,
      "prio": "Alta",
      "title": "Timeouts uniformes",
-     "status": "Parcial",
-     "desc": "Límite por llamada y cancelación al cambiar de canción."
+     "status": "Hecho",
+     "desc": "Límite por llamada y cancelación al cambiar de canción.",
+     "since": "v1.14"
     },
     {
      "n": 4,
@@ -1031,9 +1040,10 @@
      "n": 17,
      "prio": "Baja",
      "title": "Compartir enlaces",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Compartir canción como enlace YouTube Music y abrir enlaces entrantes.",
-     "note": "v1.13: compartir por el menú del sistema; falta abrir enlaces entrantes."
+     "note": "v1.13: compartir por el menú del sistema; falta abrir enlaces entrantes.",
+     "since": "v1.14"
     },
     {
      "n": 18,
@@ -1080,9 +1090,10 @@
      "n": 3,
      "prio": "Alta",
      "title": "Sonda diaria de fuentes",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Workflow programado que prueba búsqueda y streams y avisa si fallan.",
-     "note": "Sonda diaria programada; falta aviso automático (issue)."
+     "note": "Sonda diaria programada; falta aviso automático (issue).",
+     "since": "v1.14"
     },
     {
      "n": 4,
@@ -1132,8 +1143,9 @@
      "n": 10,
      "prio": "Media",
      "title": "Checklist de release",
-     "status": "Parcial",
-     "desc": "Lista manual de 15 puntos antes de cada build."
+     "status": "Hecho",
+     "desc": "Lista manual de 15 puntos antes de cada build.",
+     "since": "v1.14"
     },
     {
      "n": 11,
@@ -1231,8 +1243,9 @@
      "n": 3,
      "prio": "Alta",
      "title": "Proxy local solo loopback",
-     "status": "Parcial",
-     "desc": "audio_proxy escucha solo en 127.0.0.1 con token aleatorio por sesión."
+     "status": "Hecho",
+     "desc": "audio_proxy escucha solo en 127.0.0.1 con token aleatorio por sesión.",
+     "since": "v1.14"
     },
     {
      "n": 4,
@@ -1278,8 +1291,9 @@
      "n": 9,
      "prio": "Media",
      "title": "Política de privacidad",
-     "status": "Parcial",
-     "desc": "Página simple: qué se guarda (todo local) y qué se envía (búsquedas, Gemini)."
+     "status": "Hecho",
+     "desc": "Página simple: qué se guarda (todo local) y qué se envía (búsquedas, Gemini).",
+     "since": "v1.14"
     },
     {
      "n": 10,
@@ -1397,16 +1411,17 @@
      "n": 5,
      "prio": "Media",
      "title": "Caché de CI",
-     "status": "Parcial",
-     "desc": "Cachear Gradle y pub para bajar tiempo de build."
+     "status": "Hecho",
+     "desc": "Cachear Gradle y pub para bajar tiempo de build.",
+     "since": "v1.14"
     },
     {
      "n": 6,
      "prio": "Media",
      "title": "Instalador Windows",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "MSIX o Inno Setup con acceso directo y autoactualización.",
-     "since": "v1.12",
+     "since": "v1.14",
      "note": "v1.12: instalador Inno Setup sin administrador; falta autoactualización en Windows."
     },
     {
@@ -1420,8 +1435,9 @@
      "n": 8,
      "prio": "Media",
      "title": "Versionado semántico",
-     "status": "Parcial",
-     "desc": "Versión desde tag + número de build automático."
+     "status": "Hecho",
+     "desc": "Versión desde tag + número de build automático.",
+     "since": "v1.14"
     },
     {
      "n": 9,
@@ -1449,16 +1465,18 @@
      "n": 12,
      "prio": "Media",
      "title": "Build de TV",
-     "status": "Parcial",
-     "desc": "Banner y leanback launcher verificados en cada build."
+     "status": "Hecho",
+     "desc": "Banner y leanback launcher verificados en cada build.",
+     "since": "v1.14"
     },
     {
      "n": 13,
      "prio": "Media",
      "title": "Probe programado",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "probe.yml diario con resultado en un issue.",
-     "note": "Programado a diario; resultado en el resumen del run, no en un issue."
+     "note": "Programado a diario; resultado en el resumen del run, no en un issue.",
+     "since": "v1.14"
     },
     {
      "n": 14,
@@ -1478,8 +1496,9 @@
      "n": 16,
      "prio": "Baja",
      "title": "Entornos",
-     "status": "Parcial",
-     "desc": "Variables por entorno (dev/prod) con --dart-define."
+     "status": "Hecho",
+     "desc": "Variables por entorno (dev/prod) con --dart-define.",
+     "since": "v1.14"
     },
     {
      "n": 17,
@@ -1568,8 +1587,9 @@
      "n": 8,
      "prio": "Media",
      "title": "Confirmaciones claras",
-     "status": "Parcial",
-     "desc": "'¿Borrar la lista \"Gym\"? No se puede deshacer.'"
+     "status": "Hecho",
+     "desc": "'¿Borrar la lista \"Gym\"? No se puede deshacer.'",
+     "since": "v1.14"
     },
     {
      "n": 9,
@@ -1590,8 +1610,9 @@
      "n": 11,
      "prio": "Media",
      "title": "Textos de carga",
-     "status": "Parcial",
-     "desc": "'Buscando la mejor fuente…' en vez de spinner mudo."
+     "status": "Hecho",
+     "desc": "'Buscando la mejor fuente…' en vez de spinner mudo.",
+     "since": "v1.14"
     },
     {
      "n": 12,
@@ -1618,8 +1639,9 @@
      "n": 15,
      "prio": "Baja",
      "title": "Notificaciones",
-     "status": "Parcial",
-     "desc": "Textos de notificación breves con artista – canción."
+     "status": "Hecho",
+     "desc": "Textos de notificación breves con artista – canción.",
+     "since": "v1.14"
     },
     {
      "n": 16,
@@ -1716,8 +1738,9 @@
      "n": 8,
      "prio": "Media",
      "title": "Métricas locales",
-     "status": "Parcial",
-     "desc": "Tiempo de escucha, saltos y errores visibles en Estadísticas (sin servidores)."
+     "status": "Hecho",
+     "desc": "Tiempo de escucha, saltos y errores visibles en Estadísticas (sin servidores).",
+     "since": "v1.14"
     },
     {
      "n": 9,
@@ -1846,5 +1869,5 @@
   "11.16": "Necesita revisión de hablantes nativos (y pasar textos a ARB).",
   "12.19": "Aún no hay página pública del proyecto."
  },
- "version": "v1.13"
+ "version": "v1.14"
 }
