@@ -62,6 +62,12 @@ class ImageDiskCache {
         b.toRadixString(16).padLeft(8, '0');
   }
 
+  /// Baja una portada al disco por adelantado (p. ej. la próxima canción).
+  static void prefetch(String url) {
+    if (kIsWeb || _dir == null) return;
+    load(url).then((_) {}, onError: (_) {});
+  }
+
   static Future<Uint8List> load(String url) async {
     final d = _dir;
     final f = d == null

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'net_retry.dart';
 import 'models.dart';
 
 /// Cliente mínimo de YouTube Music (innertube WEB_REMIX):
@@ -30,24 +31,46 @@ class YtMusic {
     Map<String, dynamic> body, [
     Map<String, String>? query,
   ]) async {
-    final res = await _http
-        .post(
-          _base
-              .resolve(endpoint)
-              .replace(queryParameters: {'prettyPrint': 'false', ...?query}),
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent': _ua,
-            'Origin': 'https://music.youtube.com',
-            'Referer': 'https://music.youtube.com/',
-          },
-          body: jsonEncode({'context': _context, ...body}),
-        )
-        .timeout(const Duration(seconds: 15));
+    final res = await NetRetry.run(() async {
+      final r = await _http
+          .post(
+            _base
+                .resolve(endpoint)
+                .replace(queryParameters: {'prettyPrint': 'false', ...?query}),
+            headers: {
+              'Content-Type': 'application/json',
+              'User-Agent': _ua,
+              'Origin': 'https://music.youtube.com',
+              'Referer': 'https://music.youtube.com/',
+            },
+            body: jsonEncode({'context': _context, ...body}),
+          )
+          .timeout(Timeouts.resolve);
+      if (r.statusCode == 429 || r.statusCode >= 500) {
+        throw RetryableStatus(r.statusCode);
+      }
+      return r;
+    });
     if (res.statusCode != 200) throw Exception('YTM HTTP ${res.statusCode}');
     // Las respuestas de YouTube Music pesan cientos de KB: se decodifican
     // en otro isolate para no trabar la interfaz.
     return compute(_decodeJson, res.bodyBytes);
+  }
+
+  /// Datos básicos de una canción por su id (para enlaces compartidos).
+  Future<Track?> track(String videoId) async {
+    final data = await _post('player', {'videoId': videoId});
+    final v = data['videoDetails'];
+    if (v is! Map || v['title'] == null) return null;
+    return Track(
+      id: videoId,
+      title: v['title'] as String,
+      artist: ((v['author'] ?? '') as String).replaceAll(
+        RegExp(r'\s*-\s*Topic$'),
+        '',
+      ),
+      durationSec: int.tryParse('${v['lengthSeconds'] ?? ''}') ?? 0,
+    );
   }
 
   final Map<String, double?> _loudness = {};

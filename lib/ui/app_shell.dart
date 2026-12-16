@@ -1,8 +1,15 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/diag.dart';
+import '../core/music_source.dart';
+import '../core/platform.dart';
 import '../core/mini_window.dart';
 import '../core/net_status.dart';
 import '../core/settings.dart';
@@ -38,6 +45,46 @@ class _AppShellState extends State<AppShell> {
     _connect = context.read<ConnectService>()
       ..pending.addListener(_onConnectRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) => _whatsNew());
+    _updater = context.read<Updater>()..addListener(_onUpdate);
+    if (!kIsWeb && isAndroid) {
+      _links = AppLinks().uriLinkStream.listen(_openLink, onError: (_) {});
+    }
+  }
+
+  StreamSubscription<Uri>? _links;
+  late final Updater _updater;
+  bool _updateShown = false;
+
+  /// Windows: avisar una vez cuando la nueva versión está lista.
+  void _onUpdate() {
+    if (_updater.status != UpdateStatus.ready || _updateShown || !mounted) {
+      return;
+    }
+    _updateShown = true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 20),
+        content: Text('Hay una versión nueva (build ${_updater.latestBuild}).'),
+        action: SnackBarAction(
+          label: 'Instalar y reiniciar',
+          onPressed: _updater.installWindowsNow,
+        ),
+      ),
+    );
+  }
+
+  /// Enlace de YouTube / YouTube Music abierto con Sonora: lo reproduce.
+  Future<void> _openLink(Uri u) async {
+    final id = MusicSource.videoIdFromLink(u);
+    if (id == null) return;
+    Diag.log('enlace entrante: $id');
+    final m = ScaffoldMessenger.of(context);
+    m.showSnackBar(
+      const SnackBar(content: Text('Abriendo la canción compartida…')),
+    );
+    final t = await context.read<MusicSource>().trackById(id);
+    if (!mounted) return;
+    await context.read<PlayerController>().playTrack(t);
   }
 
   /// "Novedades": una vez por versión nueva, con las notas de la Release.
@@ -112,6 +159,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _links?.cancel();
+    _updater.removeListener(_onUpdate);
     _connect.pending.removeListener(_onConnectRequest);
     shellTab.removeListener(_onTab);
     super.dispose();

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -34,6 +35,12 @@ class AudioProxy {
       ..listen(_handle);
   }
 
+  static final _rnd = Random.secure();
+  static String _token() => List.generate(
+    16,
+    (_) => _rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+
   static bool shouldProxy(Uri u) => u.host.endsWith('googlevideo.com');
 
   static bool isLocal(Uri u) =>
@@ -42,7 +49,8 @@ class AudioProxy {
   /// Registra una URL de googlevideo y devuelve la URL local equivalente.
   Future<Uri> wrap(Uri url, Map<String, String> headers) async {
     await _ensure();
-    final key = '${++_seq}';
+    // Clave aleatoria por pista: otra app del equipo no puede adivinarla.
+    final key = '${++_seq}x${_token()}';
     _entries[key] = _Entry(url, headers['User-Agent']);
     if (_entries.length > 200) _entries.remove(_entries.keys.first);
     return Uri.parse('http://127.0.0.1:${_server!.port}/a/$key');

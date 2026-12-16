@@ -4,6 +4,7 @@ import 'dart:io' show HttpDate;
 
 import 'package:http/http.dart' as http;
 
+import 'net_retry.dart';
 import 'models.dart';
 
 /// Radios en vivo vía Radio Browser (gratis, sin clave).
@@ -143,7 +144,7 @@ class PodcastService {
   }
 
   static Future<List<Podcast>> _lookup(Uri uri) async {
-    final res = await http.get(uri).timeout(const Duration(seconds: 12));
+    final res = await NetRetry.get(uri, timeout: Timeouts.search);
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final list = jsonDecode(utf8.decode(res.bodyBytes))['results'] as List;
     return [
@@ -160,9 +161,11 @@ class PodcastService {
 
   /// Lee el RSS del podcast (sin paquete XML: extracción simple y tolerante).
   static Future<List<Episode>> episodes(Podcast p) async {
-    final res = await http
-        .get(Uri.parse(p.feed), headers: {'User-Agent': 'Sonora/1.0'})
-        .timeout(const Duration(seconds: 20));
+    final res = await NetRetry.get(
+      Uri.parse(p.feed),
+      headers: {'User-Agent': 'Sonora/1.0'},
+      timeout: const Duration(seconds: 20),
+    );
     if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
     final xml = utf8.decode(res.bodyBytes, allowMalformed: true);
     final items = RegExp(

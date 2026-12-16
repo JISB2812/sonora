@@ -25,6 +25,16 @@ class StatsPage extends StatelessWidget {
             _Stat('Favoritas', '${lib.favorites.length}'),
           ],
         ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _Stat('Tiempo escuchado', fmtListen(lib.listenSec)),
+            const SizedBox(width: 12),
+            _Stat('Saltadas', '${lib.skips}'),
+            const SizedBox(width: 12),
+            _Stat('No cargaron', '${lib.loadErrors}'),
+          ],
+        ),
         const SizedBox(height: 16),
         _Achievements(lib.totalPlays),
         const SizedBox(height: 24),
@@ -93,12 +103,16 @@ class _Stat extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              value,
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: Theme.of(context).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
             ),
-            Text(label),
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ],
         ),
       ),
@@ -172,6 +186,20 @@ class _YearChart extends StatelessWidget {
   const _YearChart(this.lib);
   final Library lib;
 
+  static const _months = [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ];
   static const _m = [
     'E',
     'F',
@@ -204,9 +232,27 @@ class _YearChart extends StatelessWidget {
         Text(
           total == 0
               ? 'Desde esta versión contamos tus escuchas de cada mes.'
-              : '$total canciones este año',
+              : '$total canciones · ${fmtListen(lib.yearSec['${now.year}'] ?? 0)} escuchando',
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
+        if (total > 0) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (lib.topArtistOf(now.year) case final a?)
+                Chip(
+                  avatar: const Icon(Icons.star, size: 18),
+                  label: Text('Tu artista del año: $a'),
+                ),
+              Chip(
+                avatar: const Icon(Icons.calendar_month, size: 18),
+                label: Text('Tu mejor mes: ${_months[data.indexOf(max)]}'),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         SizedBox(
           height: 120,
@@ -250,4 +296,11 @@ class _YearChart extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "3 h 25 min" / "12 min".
+String fmtListen(int sec) {
+  final h = sec ~/ 3600, m = (sec % 3600) ~/ 60;
+  if (h == 0) return '$m min';
+  return '$h h $m min';
 }

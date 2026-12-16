@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
@@ -39,6 +40,9 @@ Future<void> main() async {
   };
   await ImageDiskCache.init();
   await MiniWindow.init();
+  try {
+    appVersion = (await PackageInfo.fromPlatform()).version;
+  } catch (_) {}
 
   final library = Library();
   await library.load();

@@ -10,6 +10,7 @@ import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'diag.dart';
 import 'models.dart';
+import 'net_retry.dart';
 import 'platform.dart';
 import 'settings.dart';
 import 'ytdlp.dart';
@@ -64,7 +65,7 @@ class MusicSource {
     return d > 30 && d < 15 * 60;
   }
 
-  static const _t = Duration(seconds: 10);
+  static const _t = Timeouts.search;
   final YtMusic _ytm = YtMusic();
 
   /// Diagnóstico de la última búsqueda (se muestra en Ajustes › Acerca de).
@@ -349,7 +350,7 @@ class MusicSource {
               'id': id,
               'quality': quality.name,
             })
-            .timeout(const Duration(seconds: 15));
+            .timeout(Timeouts.resolve);
         return AudioSource(Uri.parse(r!['url']!), {'User-Agent': r['ua']!});
       } catch (e) {
         errors.add('NewPipe: $e');
@@ -422,6 +423,38 @@ class MusicSource {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Id de YouTube de un enlace de YouTube / YouTube Music / youtu.be.
+  static String? videoIdFromLink(Uri u) {
+    final host = u.host.toLowerCase();
+    String? id;
+    if (host.endsWith('youtu.be')) {
+      id = u.pathSegments.firstOrNull;
+    } else if (host.endsWith('youtube.com')) {
+      id =
+          u.queryParameters['v'] ??
+          (u.pathSegments.length >= 2 &&
+                  (u.pathSegments[0] == 'shorts' ||
+                      u.pathSegments[0] == 'embed')
+              ? u.pathSegments[1]
+              : null);
+    }
+    if (id == null || !RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id)) return null;
+    return id;
+  }
+
+  /// Canción a partir de su id (título y artista desde YouTube Music).
+  Future<Track> trackById(String id) async {
+    try {
+      final t = await _ytm.track(id).timeout(Timeouts.search);
+      if (t != null) return t;
+    } catch (_) {}
+    try {
+      final v = await _yt.videos.get(id).timeout(Timeouts.search);
+      return _toTrack(v);
+    } catch (_) {}
+    return Track(id: id, title: 'Canción compartida', artist: '');
   }
 
   /// Olvida la URL guardada (p. ej. si el reproductor la rechazó).

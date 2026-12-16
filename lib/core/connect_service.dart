@@ -6,7 +6,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diag.dart';
 import 'models.dart';
+import 'net_retry.dart';
 import 'platform.dart';
 import 'player_controller.dart';
 
@@ -312,40 +314,68 @@ class ConnectService extends ChangeNotifier {
 
   // ---------- Controlador ----------
 
+  Future<WebSocket> _open(RemoteDevice d, Duration timeout) async {
+    final uri = Uri(
+      scheme: 'ws',
+      host: d.address.address,
+      port: d.port,
+      path: '/ws',
+      queryParameters: {'id': deviceId, 'name': deviceName},
+    );
+    try {
+      return await WebSocket.connect(uri.toString()).timeout(timeout);
+    } on WebSocketException {
+      throw Exception('el otro equipo no dio permiso');
+    }
+  }
+
+  void _listen(RemoteDevice d, _WsLink link) {
+    link.ws.pingInterval = const Duration(seconds: 5);
+    link.ws.listen(
+      (data) {
+        final m = jsonDecode(data as String) as Map<String, dynamic>;
+        if (m['t'] == 'state' && player.remote == link) {
+          player.applyRemoteState(m);
+        }
+      },
+      onDone: () => _reconnect(d, link),
+      cancelOnError: true,
+    );
+  }
+
+  /// Si se corta la conexión (Wi-Fi inestable), reintenta 3 veces con
+  /// espera creciente antes de soltar el control.
+  Future<void> _reconnect(RemoteDevice d, _WsLink old) async {
+    if (player.remote != old) return; // se desconectó a propósito
+    for (var i = 0; i < 3; i++) {
+      await Future<void>.delayed(
+        NetRetry.delayFor(i, base: const Duration(seconds: 1)),
+      );
+      if (player.remote != old) return;
+      try {
+        final dev = devices[d.id] ?? d;
+        // ignore: close_sinks
+        final ws = await _open(dev, const Duration(seconds: 6));
+        final link = _WsLink(d.name, ws);
+        _listen(dev, link);
+        player.swapRemoteLink(link);
+        Diag.log('Connect: reconectado con ${d.name}');
+        return;
+      } catch (_) {}
+    }
+    Diag.log('Connect: se perdió la conexión con ${d.name}');
+    if (player.remote == old) player.detachRemote(resumeHere: false);
+  }
+
   Future<void> connectTo(RemoteDevice d) async {
     connectingTo = d.id;
     notifyListeners();
     try {
-      final uri = Uri(
-        scheme: 'ws',
-        host: d.address.address,
-        port: d.port,
-        path: '/ws',
-        queryParameters: {'id': deviceId, 'name': deviceName},
-      );
       // Hasta 35 s: el otro equipo puede estar preguntando si acepta.
-      // ignore: close_sinks (se cierra desde _WsLink.close)
-      final WebSocket ws;
-      try {
-        ws = await WebSocket.connect(uri.toString())
-            .timeout(const Duration(seconds: 35));
-      } on WebSocketException {
-        throw Exception('el otro equipo no dio permiso');
-      }
-      ws.pingInterval = const Duration(seconds: 5);
+      // ignore: close_sinks
+      final ws = await _open(d, const Duration(seconds: 35));
       final link = _WsLink(d.name, ws);
-      ws.listen(
-        (data) {
-          final m = jsonDecode(data as String) as Map<String, dynamic>;
-          if (m['t'] == 'state' && player.remote == link) {
-            player.applyRemoteState(m);
-          }
-        },
-        onDone: () {
-          if (player.remote == link) player.detachRemote(resumeHere: false);
-        },
-        cancelOnError: true,
-      );
+      _listen(d, link);
       await player.attachRemote(link);
     } finally {
       connectingTo = null;

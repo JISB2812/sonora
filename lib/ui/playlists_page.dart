@@ -146,7 +146,10 @@ class PlaylistDetailPage extends StatelessWidget {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: Text('¿Borrar "${list.name}"?'),
+                  title: Text('¿Borrar la lista "${list.name}"?'),
+                  content: const Text(
+                    'Las canciones siguen en tu biblioteca. No se puede deshacer.',
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(ctx, false),
@@ -154,7 +157,7 @@ class PlaylistDetailPage extends StatelessWidget {
                     ),
                     FilledButton(
                       onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Borrar'),
+                      child: const Text('Borrar lista'),
                     ),
                   ],
                 ),
@@ -208,7 +211,20 @@ class PlaylistDetailPage extends StatelessWidget {
                     color: Colors.red.withValues(alpha: 0.6),
                     child: const Icon(Icons.delete),
                   ),
-                  onDismissed: (_) => lib.removeFromPlaylist(list, t),
+                  onDismissed: (_) {
+                    lib.removeFromPlaylist(list, t);
+                    final m = ScaffoldMessenger.of(context);
+                    m.hideCurrentSnackBar();
+                    m.showSnackBar(
+                      SnackBar(
+                        content: Text('Quitaste "${t.title}" de la lista'),
+                        action: SnackBarAction(
+                          label: 'Deshacer',
+                          onPressed: () => lib.insertIntoPlaylist(list, i, t),
+                        ),
+                      ),
+                    );
+                  },
                   child: TrackTile(
                     track: t,
                     onTap: () => player.playList(list.tracks, start: i),

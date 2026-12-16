@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'net_retry.dart';
 import 'models.dart';
 
 class LyricLine {
@@ -137,7 +138,7 @@ class LyricsService {
     final (artist, title) = _clean(t);
     Lyrics result = const Lyrics();
     try {
-      final res = await http.get(
+      final res = await NetRetry.get(
         Uri.https('lrclib.net', '/api/search', {
           'track_name': title,
           'artist_name': artist,

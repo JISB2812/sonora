@@ -137,6 +137,7 @@ class Library extends ChangeNotifier {
           Playlist.fromJson(e as Map<String, dynamic>),
       ]);
     _loadPlays(p);
+    _loadMetrics(p);
     followed
       ..clear()
       ..addAll(_prefs.getStringList('follow:${p.id}') ?? const []);
@@ -223,6 +224,85 @@ class Library extends ChangeNotifier {
           (k, v) => MapEntry(k as String, (v as num).toInt()),
         )),
       );
+  }
+
+  /// Métricas locales del perfil (nunca salen del equipo).
+  int listenSec = 0, skips = 0, loadErrors = 0;
+  final Map<String, int> yearSec = {};
+  final Map<String, Map<String, int>> yearArtists = {};
+  int _unsavedSec = 0;
+
+  void _loadMetrics(Profile p) {
+    final m = jsonDecode(
+      _prefs.getString('metrics:${p.id}') ?? '{}',
+    ) as Map<String, dynamic>;
+    listenSec = (m['sec'] as num?)?.toInt() ?? 0;
+    skips = (m['skips'] as num?)?.toInt() ?? 0;
+    loadErrors = (m['errors'] as num?)?.toInt() ?? 0;
+    yearSec
+      ..clear()
+      ..addAll(
+        ((m['yearSec'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry('$k', (v as num).toInt()),
+        ),
+      );
+    yearArtists
+      ..clear()
+      ..addAll(
+        ((m['yearArtists'] as Map?) ?? const {}).map(
+          (y, v) => MapEntry(
+            '$y',
+            (v as Map).map((a, n) => MapEntry('$a', (n as num).toInt())),
+          ),
+        ),
+      );
+  }
+
+  void _saveMetrics() {
+    final p = current;
+    if (p == null) return;
+    _unsavedSec = 0;
+    _prefs.setString(
+      'metrics:${p.id}',
+      jsonEncode({
+        'sec': listenSec,
+        'skips': skips,
+        'errors': loadErrors,
+        'yearSec': yearSec,
+        'yearArtists': yearArtists,
+      }),
+    );
+  }
+
+  /// Suma segundos escuchados (se guarda cada ~30 s).
+  void addListen(int sec) {
+    if (current == null || sec <= 0) return;
+    listenSec += sec;
+    final y = '${DateTime.now().year}';
+    yearSec[y] = (yearSec[y] ?? 0) + sec;
+    _unsavedSec += sec;
+    if (_unsavedSec >= 30) _saveMetrics();
+  }
+
+  void addSkip() {
+    if (current == null) return;
+    skips++;
+    _saveMetrics();
+  }
+
+  void addLoadError() {
+    if (current == null) return;
+    loadErrors++;
+    _saveMetrics();
+  }
+
+  /// Artista más escuchado del año (null si no hay datos).
+  String? topArtistOf(int year) {
+    final m = yearArtists['$year'];
+    if (m == null || m.isEmpty) return null;
+    return (m.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+        .first
+        .key;
   }
 
   /// Reproducciones por mes ("2026-12" → 42), para el resumen anual.
@@ -318,6 +398,10 @@ class Library extends ChangeNotifier {
     _write('history', history);
     artistPlays[t.artist] = (artistPlays[t.artist] ?? 0) + 1;
     totalPlays++;
+    final y = '${DateTime.now().year}';
+    final ya = yearArtists.putIfAbsent(y, () => {});
+    ya[t.artist] = (ya[t.artist] ?? 0) + 1;
+    _saveMetrics();
     final mk = monthKey(DateTime.now());
     monthPlays[mk] = (monthPlays[mk] ?? 0) + 1;
     _prefs.setString('months:${current!.id}', jsonEncode(monthPlays));
@@ -390,6 +474,13 @@ class Library extends ChangeNotifier {
 
   void removeFromPlaylist(Playlist l, Track t) {
     l.tracks.remove(t);
+    _savePlaylists();
+  }
+
+  /// Vuelve a poner una canción quitada de la lista (Deshacer).
+  void insertIntoPlaylist(Playlist l, int i, Track t) {
+    if (l.tracks.contains(t)) return;
+    l.tracks.insert(i.clamp(0, l.tracks.length), t);
     _savePlaylists();
   }
 

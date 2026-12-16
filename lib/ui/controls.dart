@@ -154,7 +154,25 @@ class _FavoriteButtonState extends State<FavoriteButton>
       tooltip: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
       onPressed: () {
         lib.toggleFavorite(widget.track);
-        if (!fav) _c.forward(from: 0);
+        if (!fav) {
+          _c.forward(from: 0);
+          return;
+        }
+        final m = ScaffoldMessenger.maybeOf(context);
+        m?.hideCurrentSnackBar();
+        m?.showSnackBar(
+          SnackBar(
+            content: const Text('Quitada de favoritos'),
+            action: SnackBarAction(
+              label: 'Deshacer',
+              onPressed: () {
+                if (!lib.isFavorite(widget.track)) {
+                  lib.toggleFavorite(widget.track);
+                }
+              },
+            ),
+          ),
+        );
       },
       icon: ScaleTransition(
         scale: _scale,

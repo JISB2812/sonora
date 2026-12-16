@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: '0 9 * * *'
 
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -20,4 +24,31 @@ jobs:
           gradle-version: '9.5.0'
       - name: Probar extracción y descarga
         working-directory: tools/probe
-        run: gradle -q run
+        run: gradle -q run | tee "$RUNNER_TEMP/probe.txt"
+      # Si la búsqueda de YouTube Music falla (lo que usa la app), abre un
+      # issue para enterarse el mismo día; si ya hay uno abierto, comenta.
+      # (Los streams desde GitHub siempre los bloquea YouTube, no cuentan.)
+      - name: Avisar si la búsqueda falló
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fails=$(grep -c "search '.*' ERR" "$RUNNER_TEMP/probe.txt" || true)
+          oks=$(grep -c "search '.*' -> " "$RUNNER_TEMP/probe.txt" || true)
+          echo "Búsquedas OK: $oks · con error: $fails" >> "$GITHUB_STEP_SUMMARY"
+          title="Sonda: la búsqueda de YouTube Music falló"
+          open=$(gh api "repos/${{ github.repository }}/issues?state=open&labels=sonda" --jq "map(select(.title==\"$title\"))[0].number // empty")
+          body=$(printf 'La sonda diaria no pudo buscar canciones (%s de %s fallaron).\n\n```\n%s\n```\n\nRun: %s' \
+            "$fails" "$((fails+oks))" "$(sed 's/::notice title=probe:://' "$RUNNER_TEMP/probe.txt" | head -20)" \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
+          if [ "$oks" -eq 0 ]; then
+            if [ -n "$open" ]; then
+              gh api "repos/${{ github.repository }}/issues/$open/comments" -f body="$body" >/dev/null
+            else
+              gh api "repos/${{ github.repository }}/issues" -f title="$title" -f body="$body" -f "labels[]=sonda" >/dev/null
+            fi
+            echo "::error::La búsqueda falló en la sonda"
+            exit 1
+          elif [ -n "$open" ]; then
+            gh api "repos/${{ github.repository }}/issues/$open/comments" -f body="La búsqueda volvió a funcionar. Se cierra solo." >/dev/null
+            gh api -X PATCH "repos/${{ github.repository }}/issues/$open" -f state=closed >/dev/null
+          fi

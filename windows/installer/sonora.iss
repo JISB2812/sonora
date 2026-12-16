@@ -45,3 +45,5 @@ Name: "{autodesktop}\Sonora"; Filename: "{app}\sonora.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\sonora.exe"; Description: "Abrir Sonora"; Flags: nowait postinstall skipifsilent
+; Tras una actualización automática (modo silencioso) se vuelve a abrir sola.
+Filename: "{app}\sonora.exe"; Flags: nowait; Check: WizardSilent

@@ -8,12 +8,14 @@ import 'package:media_kit/media_kit.dart'
 import 'downloads.dart';
 import 'library.dart';
 import 'models.dart';
+import 'net_retry.dart';
 import 'music_source.dart';
 import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
 import 'haptics.dart';
+import 'image_cache.dart';
 import 'listenbrainz.dart';
 import 'platform.dart';
 import 'settings.dart';
@@ -40,6 +42,11 @@ class PlayerController extends ChangeNotifier {
       }),
       _player.stream.position.listen((v) {
         if (isRemote) return;
+        // Tiempo escuchado (solo avances normales mientras suena).
+        final d = v.inSeconds - position.inSeconds;
+        if (playing && d == 1 && current != null) {
+          library.addListen(1);
+        }
         position = v;
         _updateFade(v);
         // Guardar por dónde va el episodio de podcast (cada ~10 s).
@@ -183,6 +190,12 @@ class PlayerController extends ChangeNotifier {
     if (!isRemote) await _player.pause();
     remote = link;
     if (queue.isNotEmpty) _sendLoad(pos, wasPlaying);
+    notifyListeners();
+  }
+
+  /// Cambia la conexión remota tras una reconexión, sin recargar la cola.
+  void swapRemoteLink(RemoteLink link) {
+    remote = link;
     notifyListeners();
   }
 
@@ -373,7 +386,7 @@ class PlayerController extends ChangeNotifier {
       });
       // Vigilante: si en 15 s no empezó a sonar, se considera fallo.
       if (autoplay && !t.isRadio) {
-        _watchdog = Timer(const Duration(seconds: 15), () {
+        _watchdog = Timer(Timeouts.startPlayback, () {
           if (index == i &&
               token == _loadToken &&
               position == Duration.zero &&
@@ -406,6 +419,9 @@ class PlayerController extends ChangeNotifier {
           source.prefetch(nx.id, settings.quality);
         }
         if (nx.isSong && settings.normalize) source.loudness(nx.id);
+        // Portada de la siguiente lista antes de que suene.
+        ImageDiskCache.prefetch(nx.thumbHigh);
+        ImageDiskCache.prefetch(nx.thumb);
       }
     } catch (e) {
       if (token == _loadToken) {
@@ -569,6 +585,15 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> next() async {
     if (_cmd('next')) return;
+    // Saltada: se pasó antes de los 30 s de una canción de más de 1 min.
+    final c = current;
+    if (c != null &&
+        c.isSong &&
+        error == null &&
+        position < const Duration(seconds: 30) &&
+        duration > const Duration(minutes: 1)) {
+      library.addSkip();
+    }
     if (hasNext) {
       await _playAt(index + 1);
     } else {
@@ -729,6 +754,7 @@ class PlayerController extends ChangeNotifier {
       } catch (_) {}
     }
     error = _shortError(e);
+    library.addLoadError();
     loading = false;
     notifyListeners();
     if (i < queue.length - 1) {

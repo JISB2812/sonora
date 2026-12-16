@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:ota_update/ota_update.dart';
@@ -12,7 +15,21 @@ import 'platform.dart';
 const int kBuild = int.fromEnvironment('BUILD', defaultValue: 0);
 const String kRepo = 'JISB2812/sonora';
 
-enum UpdateStatus { idle, checking, upToDate, downloading, installing, error }
+/// Versión de la app (pubspec), leída al iniciar.
+String appVersion = '';
+
+/// Entorno: 'prod' en las Releases (CI), 'dev' al compilar en un equipo.
+const String kEnv = String.fromEnvironment('ENV', defaultValue: 'dev');
+
+enum UpdateStatus {
+  idle,
+  checking,
+  upToDate,
+  downloading,
+  ready,
+  installing,
+  error,
+}
 
 /// Busca la última Release en GitHub y, en Android/Android TV,
 /// descarga el APK de la arquitectura del equipo y lanza el instalador.
@@ -23,7 +40,10 @@ class Updater extends ChangeNotifier {
   String? message;
   Timer? _timer;
 
-  bool get supported => isAndroid && kBuild > 0;
+  bool get supported => (isAndroid || isWindows) && kBuild > 0;
+
+  /// Instalador de Windows ya descargado y verificado.
+  String? readyPath;
 
   void start() {
     if (!supported) return;
@@ -32,7 +52,11 @@ class Updater extends ChangeNotifier {
   }
 
   Future<void> check({bool install = true}) async {
-    if (!supported || status == UpdateStatus.downloading) return;
+    if (!supported ||
+        status == UpdateStatus.downloading ||
+        status == UpdateStatus.ready) {
+      return;
+    }
     status = UpdateStatus.checking;
     notifyListeners();
     try {
@@ -49,8 +73,21 @@ class Updater extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      final abi = await androidAbi();
       final assets = (rel['assets'] as List).cast<Map<String, dynamic>>();
+      if (isWindows) {
+        final setup = assets.firstWhere(
+          (a) => a['name'] == 'sonora-windows-setup.exe',
+        );
+        final sha = await _sha256For(setup, assets);
+        if (sha == null) {
+          throw Exception('el instalador no trae huella SHA-256');
+        }
+        if (install) {
+          await _downloadWindows(setup['browser_download_url'] as String, sha);
+        }
+        return;
+      }
+      final abi = await androidAbi();
       final asset = assets.firstWhere(
         (a) => (a['name'] as String).contains(abi),
         orElse: () => assets.firstWhere(
@@ -118,6 +155,66 @@ class Updater extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Windows: baja el instalador a la carpeta temporal y comprueba su
+  /// huella antes de ofrecer "Instalar y reiniciar".
+  Future<void> _downloadWindows(String url, String sha) async {
+    status = UpdateStatus.downloading;
+    progress = 0;
+    notifyListeners();
+    final f = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}sonora-setup-b$latestBuild.exe',
+    );
+    final client = http.Client();
+    try {
+      final res = await client.send(http.Request('GET', Uri.parse(url)));
+      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+      final total = res.contentLength ?? 0;
+      var got = 0;
+      final sink = f.openWrite();
+      await for (final chunk in res.stream) {
+        sink.add(chunk);
+        got += chunk.length;
+        if (total > 0) {
+          final p = got * 100 ~/ total;
+          if (p != progress) {
+            progress = p;
+            notifyListeners();
+          }
+        }
+      }
+      await sink.close();
+    } finally {
+      client.close();
+    }
+    final digest = (await sha256.bind(f.openRead()).first).toString();
+    if (digest != sha.toLowerCase()) {
+      await f.delete();
+      throw Exception(
+        'La descarga no coincide con la publicada (posible archivo dañado). Se canceló por seguridad.',
+      );
+    }
+    readyPath = f.path;
+    status = UpdateStatus.ready;
+    Diag.log('actualización b$latestBuild lista para instalar');
+    notifyListeners();
+  }
+
+  /// Ejecuta el instalador en modo silencioso y cierra Sonora; el
+  /// instalador vuelve a abrirla al terminar.
+  Future<void> installWindowsNow() async {
+    final p = readyPath;
+    if (p == null) return;
+    status = UpdateStatus.installing;
+    notifyListeners();
+    await Process.start(p, const [
+      '/SILENT',
+      '/SUPPRESSMSGBOXES',
+      '/NORESTART',
+      '/CLOSEAPPLICATIONS',
+    ], mode: ProcessStartMode.detached);
+    exit(0);
   }
 
   void _install(String url, String? sha256) {

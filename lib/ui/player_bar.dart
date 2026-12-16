@@ -73,6 +73,7 @@ class PlayerBar extends StatelessWidget {
                       ),
                       Text(
                         p.error ??
+                            (p.loading ? 'Buscando la mejor fuente…' : null) ??
                             (p.isRemote
                                 ? 'En ${p.remoteName} · ${t.artist}'
                                 : t.artist),

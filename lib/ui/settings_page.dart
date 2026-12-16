@@ -658,6 +658,8 @@ class _AboutSection extends StatelessWidget {
     UpdateStatus.upToDate => 'Estás en la última versión',
     UpdateStatus.downloading =>
       'Descargando build ${u.latestBuild}: ${u.progress}%',
+    UpdateStatus.ready =>
+      'Build ${u.latestBuild} descargada y verificada. Lista para instalar.',
     UpdateStatus.installing => 'Instalando build ${u.latestBuild}…',
     UpdateStatus.error => 'Error: ${u.message}',
   };
@@ -671,32 +673,27 @@ class _AboutSection extends StatelessWidget {
         const _Header('Actualizaciones'),
         ListTile(
           leading: const Icon(Icons.system_update),
-          title: const Text('Versión: build ${kBuild == 0 ? 'local' : kBuild}'),
-          subtitle: Text(
-            isAndroid
-                ? (u.supported
-                      ? _updateText(u)
-                      : 'Compilación local: sin autoactualización')
-                : 'Baja el instalador (sonora-windows-setup.exe) de la última versión',
+          title: Text(
+            'Versión $appVersion · build ${kBuild == 0 ? 'local' : kBuild}${kEnv == 'prod' ? '' : ' (desarrollo)'}',
           ),
-          trailing: u.supported
-              ? FilledButton.tonal(
+          subtitle: Text(
+            u.supported
+                ? _updateText(u)
+                : 'Compilación local: sin autoactualización',
+          ),
+          trailing: !u.supported
+              ? null
+              : u.status == UpdateStatus.ready
+              ? FilledButton(
+                  onPressed: u.installWindowsNow,
+                  child: const Text('Instalar y reiniciar'),
+                )
+              : FilledButton.tonal(
                   onPressed: u.status == UpdateStatus.downloading
                       ? null
                       : u.check,
                   child: const Text('Buscar ahora'),
-                )
-              : (isWindows
-                    ? FilledButton.tonal(
-                        onPressed: () => launchUrl(
-                          Uri.parse(
-                            'https://github.com/$kRepo/releases/latest',
-                          ),
-                          mode: LaunchMode.externalApplication,
-                        ),
-                        child: const Text('Descargar'),
-                      )
-                    : null),
+                ),
         ),
         if (u.status == UpdateStatus.downloading)
           Padding(
@@ -763,6 +760,13 @@ class _AboutSection extends StatelessWidget {
           subtitle: Text(
             'Tu historial, favoritos y descargas se guardan solo en este dispositivo.',
           ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.policy_outlined),
+          title: const Text('Política de privacidad'),
+          subtitle: const Text('Qué se guarda y qué se envía'),
+          onTap: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const _PrivacyPage())),
         ),
         const ListTile(
           leading: Icon(Icons.code),
@@ -1181,4 +1185,68 @@ String _lastLog() {
   final l = Diag.lines;
   final tail = l.sublist(l.length > 15 ? l.length - 15 : 0).join('\n');
   return tail.length > 1800 ? tail.substring(tail.length - 1800) : tail;
+}
+
+class _PrivacyPage extends StatelessWidget {
+  const _PrivacyPage();
+
+  static const _sections = [
+    (
+      'Qué se guarda (solo en tu equipo)',
+      [
+        'Perfiles, favoritos, historial, listas, búsquedas recientes, estadísticas y ajustes.',
+        'Portadas y canciones descargadas, y un registro técnico para resolver fallos.',
+        'La clave de Gemini y el token de ListenBrainz, cifrados por el sistema.',
+        'La copia de seguridad solo si tú la guardas; nunca incluye tus claves.',
+      ],
+    ),
+    (
+      'Qué se envía y a quién',
+      [
+        'YouTube / YouTube Music: lo que buscas y lo que reproduces, para obtener el audio y las sugerencias.',
+        'LRCLIB: título y artista, para buscar la letra.',
+        'Radio Browser e iTunes: tus búsquedas de radios y podcasts.',
+        'Gemini (Google): solo si pones tu clave; lo que le pides al asistente y título y artista para el ecualizador automático.',
+        'ListenBrainz: solo si pones tu token; las canciones que escuchas.',
+        'GitHub: se consulta si hay versiones nuevas. Los reportes se abren en tu navegador y tú decides si enviarlos.',
+        'Otros equipos de tu Wi-Fi (Connect): solo los que tú permites.',
+      ],
+    ),
+    (
+      'Borrar tus datos',
+      [
+        'Ajustes › Perfiles › Borrar los datos del perfil, o desinstalar la app.',
+      ],
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Política de privacidad')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text(
+          'Sonora no tiene cuentas, anuncios ni analíticas. No hay un servidor '
+          'de Sonora que reciba tus datos.',
+        ),
+        for (final (title, items) in _sections) ...[
+          const SizedBox(height: 20),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          for (final t in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('•  '),
+                  Expanded(child: Text(t)),
+                ],
+              ),
+            ),
+        ],
+      ],
+    ),
+  );
 }
