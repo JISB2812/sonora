@@ -29,4 +29,73 @@ void main() {
       expect(() => SpotifyImport.parseText(s), returnsNormally);
     }
   });
+
+  test('página de pathfinder (playlist > 100)', () {
+    final p = SpotifyImport.parsePage('playlist', {
+      'data': {
+        'playlistV2': {
+          'content': {
+            'totalCount': 250,
+            'items': [
+              {
+                'itemV2': {
+                  'data': {
+                    '__typename': 'Track',
+                    'name': 'Tusa',
+                    'artists': {
+                      'items': [
+                        {'profile': {'name': 'Karol G'}},
+                        {'profile': {'name': 'Nicki Minaj'}},
+                      ],
+                    },
+                  },
+                },
+              },
+              {
+                'itemV2': {
+                  'data': {'__typename': 'Episode', 'name': 'Podcast'},
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(p.total, 250);
+    expect(p.raw, 2);
+    expect(p.songs.length, 1);
+    expect(p.songs.first.query, 'Tusa Karol G, Nicki Minaj');
+  });
+
+  test('página de pathfinder (álbum)', () {
+    final p = SpotifyImport.parsePage('album', {
+      'data': {
+        'albumUnion': {
+          'tracksV2': {
+            'totalCount': 1,
+            'items': [
+              {
+                'track': {
+                  'name': 'Flowers',
+                  'artists': {
+                    'items': [
+                      {'profile': {'name': 'Miley Cyrus'}},
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(p.songs.single.artist, 'Miley Cyrus');
+  });
+
+  test('respuesta inesperada de pathfinder lanza FormatException', () {
+    expect(
+      () => SpotifyImport.parsePage('playlist', {'data': {}}),
+      throwsFormatException,
+    );
+  });
 }
