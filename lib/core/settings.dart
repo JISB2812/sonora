@@ -148,6 +148,9 @@ class Settings extends ChangeNotifier {
   /// termina la actual (un segundo reproductor toca el final).
   bool gapless = true;
 
+  /// Canal de actualizaciones: true = beta (pruebas antes que el resto).
+  bool betaChannel = false;
+
   /// Vibración corta al dar favorito, encolar o cambiar de pista.
   bool haptics = true;
 
@@ -198,6 +201,7 @@ class Settings extends ChangeNotifier {
     haptics = _p.getBool('haptics') ?? true;
     crossfadeSec = (_p.getDouble('crossfade') ?? 0).clamp(0, 12).toDouble();
     gapless = _p.getBool('gapless') ?? true;
+    betaChannel = _p.getBool('betaChannel') ?? false;
     Haptics.enabled = haptics;
     listenBrainzToken = await Secrets.load(_p, 'lbToken');
     survey = _p.getInt('survey') ?? -1;
@@ -296,6 +300,10 @@ class Settings extends ChangeNotifier {
   void setCrossfade(double v) => _set(() {
     crossfadeSec = v;
     _p.setDouble('crossfade', v);
+  });
+  void setBetaChannel(bool v) => _set(() {
+    betaChannel = v;
+    _p.setBool('betaChannel', v);
   });
   void setGapless(bool v) => _set(() {
     gapless = v;

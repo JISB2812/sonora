@@ -706,6 +706,57 @@ class _AboutSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: LinearProgressIndicator(value: u.progress / 100),
           ),
+        if (u.supported) ...[
+          SwitchListTile(
+            secondary: const Icon(Icons.science_outlined),
+            title: const Text('Recibir versiones beta'),
+            subtitle: const Text(
+              'Te llegan las novedades antes, para probarlas. Pueden tener fallas.',
+            ),
+            value: context.watch<Settings>().betaChannel,
+            onChanged: (v) {
+              context.read<Settings>().setBetaChannel(v);
+              u.beta = v;
+              u.check();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: const Text('Volver a la versión anterior'),
+            subtitle: Text(
+              isWindows ? 'Si la nueva te da problemas, instala la anterior.' : 'Android no deja instalar una versión vieja encima. Se vuelve a publicar la anterior con un número nuevo y llega como actualización.',
+            ),
+            onTap: isWindows
+                ? () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('¿Volver a la versión anterior?'),
+                        content: const Text(
+                          'Se descarga la versión estable anterior. Tus listas y ajustes se conservan.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancelar'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Descargar la anterior'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await u.rollbackWindows();
+                  }
+                : () => launchUrl(
+                    Uri.parse(
+                      'https://github.com/$kRepo/actions/workflows/rollback.yml',
+                    ),
+                    mode: LaunchMode.externalApplication,
+                  ),
+          ),
+        ],
         const _Header('Diagnóstico'),
         ListTile(
           leading: const Icon(Icons.bug_report_outlined),

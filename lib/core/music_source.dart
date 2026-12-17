@@ -450,6 +450,17 @@ class MusicSource {
     throw Exception(errors.isEmpty ? 'Sin audio para $id' : errors.first);
   }
 
+  /// Álbumes de YouTube Music (no disponible en la versión web).
+  bool get albumsSupported => !kIsWeb;
+
+  Future<List<Album>> albums(String query) async {
+    if (!albumsSupported) return const [];
+    return _ytm.searchAlbums(query).timeout(_t);
+  }
+
+  Future<(Album, List<Track>)> album(String browseId) =>
+      _ytm.album(browseId).timeout(Timeouts.resolve);
+
   /// Volumen relativo según YouTube (para normalizar). Null si no hay dato.
   Future<double?> loudness(String id) async {
     if (kIsWeb) return null;

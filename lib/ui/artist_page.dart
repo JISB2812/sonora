@@ -6,6 +6,7 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
+import 'album_page.dart';
 import 'widgets.dart';
 
 void openArtist(BuildContext context, String artist) {
@@ -144,6 +145,8 @@ class _ArtistPageState extends State<ArtistPage> {
                     ),
                   ],
                 ),
+                if (context.read<MusicSource>().albumsSupported)
+                  AlbumShelf(query: widget.artist),
                 if (yours.isNotEmpty) ...[
                   _title(context, 'Lo tuyo de ${widget.artist}'),
                   for (final (i, t) in yours.indexed)

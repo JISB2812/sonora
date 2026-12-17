@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+
 import 'dart:typed_data';
 
 import 'package:sonora/core/audio_proxy.dart';
@@ -9,7 +10,8 @@ import 'package:sonora/core/audio_proxy.dart';
 Future<HttpServer> fakeUpstream(List<int> data) async {
   final s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   s.listen((req) async {
-    final r = RegExp(r'(\d+)-(\d+)').firstMatch(req.uri.queryParameters['range'] ?? '');
+    final r = RegExp(r'(\d+)-(\d+)')
+        .firstMatch(req.uri.queryParameters['range'] ?? '');
     if (req.method != 'POST' || r == null) {
       req.response.statusCode = 403;
       await req.response.close();
@@ -52,19 +54,44 @@ void main() {
 
   test('UMP: extrae solo las partes MEDIA', () {
     // [tipo 20 len 2 'hh'] [tipo 21 len 4: cabecera 0x00 + 'abc'] [tipo 21 len 3: 0x00 + 'de']
-    final ump = Uint8List.fromList([20, 2, 104, 104, 21, 4, 0, 97, 98, 99, 21, 3, 0, 100, 101]);
+    final ump = Uint8List.fromList([
+      20,
+      2,
+      104,
+      104,
+      21,
+      4,
+      0,
+      97,
+      98,
+      99,
+      21,
+      3,
+      0,
+      100,
+      101,
+    ]);
     expect(String.fromCharCodes(AudioProxy.decodeUmp(ump)), 'abcde');
   });
 
   test('UMP: enteros de 2 bytes', () {
     final payload = List<int>.filled(100, 7);
     // tamaño 101 = 0x80 | (101 % 64), 101 ~/ 64
-    final ump = Uint8List.fromList([21, 0x80 | (101 % 64), 101 ~/ 64, 0, ...payload]);
+    final ump = Uint8List.fromList([
+      21,
+      0x80 | (101 % 64),
+      101 ~/ 64,
+      0,
+      ...payload,
+    ]);
     expect(AudioProxy.decodeUmp(ump).length, 100);
   });
 
   test('detecta si los bytes son audio', () {
-    expect(AudioProxy.looksLikeMedia([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]), isTrue);
+    expect(
+      AudioProxy.looksLikeMedia([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]),
+      isTrue,
+    );
     expect(AudioProxy.looksLikeMedia([0x1A, 0x45, 0xDF, 0xA3]), isTrue);
     expect(AudioProxy.looksLikeMedia('<html><body>'.codeUnits), isFalse);
   });
@@ -90,14 +117,17 @@ void main() {
         await res.close();
         return;
       }
-      final r = RegExp(r'(\d+)-(\d+)').firstMatch(req.uri.queryParameters['range'] ?? '');
+      final r = RegExp(r'(\d+)-(\d+)')
+          .firstMatch(req.uri.queryParameters['range'] ?? '');
       final a = int.parse(r![1]!), b = int.parse(r[2]!);
       res.headers.contentType = ContentType('audio', 'mp4');
       res.add(data.sublist(a, b + 1));
       await res.close();
     });
     final local = await AudioProxy.instance.wrap(
-      Uri.parse('http://127.0.0.1:${s.port}/videoplayback?clen=${data.length}&mime=audio%2Fmp4&c=VISIONOS'),
+      Uri.parse(
+        'http://127.0.0.1:${s.port}/videoplayback?clen=${data.length}&mime=audio%2Fmp4&c=VISIONOS',
+      ),
       {'User-Agent': 'x'},
     );
     final r = await (await HttpClient().getUrl(local)).close();

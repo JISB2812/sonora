@@ -38,7 +38,10 @@ void main() {
 
   test('enlaces de YouTube que se pueden abrir', () {
     String? id(String s) => MusicSource.videoIdFromLink(Uri.parse(s));
-    expect(id('https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x'), 'dQw4w9WgXcQ');
+    expect(
+      id('https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=x'),
+      'dQw4w9WgXcQ',
+    );
     expect(id('https://youtu.be/dQw4w9WgXcQ?si=abc'), 'dQw4w9WgXcQ');
     expect(id('https://www.youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
     expect(id('https://www.youtube.com/channel/UC123'), isNull);

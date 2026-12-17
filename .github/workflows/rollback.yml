@@ -1,0 +1,47 @@
+name: Volver a una versión
+
+# Si una versión nueva falla, vuelve a publicar el código de una anterior
+# con un número de build nuevo: llega a todos como una actualización normal
+# (Android no permite instalar un número más viejo encima).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Versión a restaurar (por ejemplo b32)'
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Restaurar el código de la versión elegida
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ! echo "$TAG" | grep -qE '^b[0-9]+$'; then
+            echo "::error::Etiqueta inválida: $TAG"; exit 1
+          fi
+          git rev-parse "refs/tags/$TAG" >/dev/null
+          git config user.name "sonora-bot"
+          git config user.email "sonora-bot@users.noreply.github.com"
+          # Todo vuelve a como estaba en esa versión, menos los workflows.
+          git checkout "$TAG" -- . ':!.github'
+          # Archivos que no existían en esa versión.
+          git diff --name-only --diff-filter=A "$TAG" HEAD -- . ':!.github' | xargs -r git rm -q --
+          git add -A
+          git commit -m "Volver a $TAG
+
+          - Se restauró la versión $TAG porque la nueva tenía problemas" || { echo "Sin cambios"; exit 0; }
+          git push origin HEAD:main
+      - name: Compilar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main

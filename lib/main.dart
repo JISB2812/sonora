@@ -63,7 +63,9 @@ Future<void> main() async {
 
   final connect = ConnectService(player);
   if (!kIsWeb) await connect.start();
-  final updater = Updater()..start();
+  final updater = Updater()
+    ..beta = settings.betaChannel
+    ..start();
   final net = NetStatus()..start();
   // Al volver internet, reintentar la canción que había fallado.
   var wasOnline = true;

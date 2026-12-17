@@ -5,7 +5,9 @@ import 'package:sonora/core/spotify_import.dart';
 
 void main() {
   test('líneas "Artista - Canción"', () {
-    final r = SpotifyImport.parseText('Shakira - Hips Don\'t Lie\n\nSoda Stereo - De música ligera');
+    final r = SpotifyImport.parseText(
+      'Shakira - Hips Don\'t Lie\n\nSoda Stereo - De música ligera',
+    );
     expect(r.length, 2);
     expect(r.first.artist, 'Shakira');
     expect(r.first.title, "Hips Don't Lie");
@@ -24,7 +26,10 @@ void main() {
     const chars = 'ab -,;"\n\r\tñ😀,,"" Track Name';
     for (var i = 0; i < 500; i++) {
       final s = String.fromCharCodes(
-        List.generate(rnd.nextInt(200), (_) => chars.codeUnitAt(rnd.nextInt(chars.length))),
+        List.generate(
+          rnd.nextInt(200),
+          (_) => chars.codeUnitAt(rnd.nextInt(chars.length)),
+        ),
       );
       expect(() => SpotifyImport.parseText(s), returnsNormally);
     }

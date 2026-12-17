@@ -95,6 +95,14 @@ List<Track> rankSuggestions(
     }
     if (out.length >= limit) break;
   }
+  // Lo que quedó esperando entra al final si no repite artista seguido.
+  for (final r in rest) {
+    if (out.length >= limit) break;
+    if (out.last.artist != r.artist && (perArtist[r.artist] ?? 0) < 3) {
+      perArtist[r.artist] = (perArtist[r.artist] ?? 0) + 1;
+      out.add(r);
+    }
+  }
   return out.take(limit).toList();
 }
 

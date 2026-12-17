@@ -20,15 +20,18 @@ void main() {
     expect(pos, 42);
   });
 
-  test('sesión: con colas largas guarda una ventana alrededor de la actual', () async {
-    SharedPreferences.setMockInitialValues({});
-    final lib = Library();
-    await lib.load();
-    lib.saveSession([for (var i = 0; i < 300; i++) t(i)], 150, 0);
-    final (q, i, _) = lib.loadSession()!;
-    expect(q[i].id, 'v150');
-    expect(q.length, 100);
-  });
+  test(
+    'sesión: con colas largas guarda una ventana alrededor de la actual',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final lib = Library();
+      await lib.load();
+      lib.saveSession([for (var i = 0; i < 300; i++) t(i)], 150, 0);
+      final (q, i, _) = lib.loadSession()!;
+      expect(q[i].id, 'v150');
+      expect(q.length, 100);
+    },
+  );
 
   test('búsquedas recientes: sin duplicados y máximo 12', () async {
     SharedPreferences.setMockInitialValues({});
