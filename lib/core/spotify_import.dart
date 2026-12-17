@@ -99,8 +99,9 @@ class SpotifyImport {
   };
 
   static Map? _session(dynamic json) {
-    final s = (json is Map ? json['props'] : null)?['pageProps']?['state']
-        ?['settings']?['session'];
+    final s = (json is Map
+        ? json['props']
+        : null)?['pageProps']?['state']?['settings']?['session'];
     return s is Map ? s : null;
   }
 
@@ -159,19 +160,16 @@ class SpotifyImport {
   ) {
     final d = body is Map ? body['data'] : null;
     final container = kind == 'playlist'
-        ? d?['playlistV2']?['content']
-        : d?['albumUnion']?['tracksV2'];
+        ? (d?['playlistV2']?['content'])
+        : (d?['albumUnion']?['tracksV2']);
     if (container is! Map || container['items'] is! List) {
       throw const FormatException('Respuesta de Spotify inesperada');
     }
     final items = container['items'] as List;
     final songs = <SongRef>[];
     for (final it in items) {
-      final t = it is! Map
-          ? null
-          : kind == 'playlist'
-          ? it['itemV2']?['data']
-          : it['track'];
+      if (it is! Map) continue;
+      final t = kind == 'playlist' ? (it['itemV2']?['data']) : it['track'];
       if (t is! Map || t['name'] is! String) continue;
       if (kind == 'playlist' && t['__typename'] != 'Track') continue;
       final artists = [
@@ -182,7 +180,11 @@ class SpotifyImport {
       songs.add(SongRef(t['name'] as String, artists.join(', ')));
     }
     final total = container['totalCount'];
-    return (songs: songs, raw: items.length, total: total is int ? total : null);
+    return (
+      songs: songs,
+      raw: items.length,
+      total: total is int ? total : null,
+    );
   }
 
   /// Busca recursivamente el primer mapa que contenga [key].

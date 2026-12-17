@@ -44,8 +44,12 @@ void main() {
                     'name': 'Tusa',
                     'artists': {
                       'items': [
-                        {'profile': {'name': 'Karol G'}},
-                        {'profile': {'name': 'Nicki Minaj'}},
+                        {
+                          'profile': {'name': 'Karol G'},
+                        },
+                        {
+                          'profile': {'name': 'Nicki Minaj'},
+                        },
                       ],
                     },
                   },
@@ -79,7 +83,9 @@ void main() {
                   'name': 'Flowers',
                   'artists': {
                     'items': [
-                      {'profile': {'name': 'Miley Cyrus'}},
+                      {
+                        'profile': {'name': 'Miley Cyrus'},
+                      },
                     ],
                   },
                 },
