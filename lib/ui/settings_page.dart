@@ -574,8 +574,9 @@ class _ProfilesSection extends StatelessWidget {
 
 Future<void> _exportBackup(BuildContext context) async {
   final m = ScaffoldMessenger.of(context);
+  final db = context.read<Library>().db;
   try {
-    final text = Backup.export(await SharedPreferences.getInstance());
+    final text = Backup.export(await SharedPreferences.getInstance(), db: db);
     final d = DateTime.now();
     final name =
         'sonora-copia-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.json';
@@ -594,6 +595,7 @@ Future<void> _exportBackup(BuildContext context) async {
 
 Future<void> _restoreBackup(BuildContext context) async {
   final m = ScaffoldMessenger.of(context);
+  final db = context.read<Library>().db;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -623,7 +625,11 @@ Future<void> _restoreBackup(BuildContext context) async {
     );
     if (files.isEmpty) return;
     final text = utf8.decode(await files.first.readAsBytes());
-    final n = await Backup.restore(await SharedPreferences.getInstance(), text);
+    final n = await Backup.restore(
+      await SharedPreferences.getInstance(),
+      text,
+      db: db,
+    );
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
@@ -718,6 +724,29 @@ class _AboutSection extends StatelessWidget {
           onTap: () =>
               Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => const _DiagPage())),
+        ),
+        Builder(
+          builder: (context) {
+            final st = context.read<Library>().db.sourceStats();
+            if (st.isEmpty) return const SizedBox.shrink();
+            final rows = st.entries.toList()
+              ..sort(
+                (a, b) =>
+                    MusicSource.score(b.value)
+                        .compareTo(MusicSource.score(a.value)),
+              );
+            return ListTile(
+              leading: const Icon(Icons.leaderboard_outlined),
+              title: const Text('Fuentes de audio'),
+              subtitle: Text(
+                [
+                  for (final e in rows)
+                    '${e.key}: ${e.value.$1} bien · ${e.value.$2} mal'
+                        '${e.value.$1 > 0 ? ' · ${(e.value.$3 / 1000).toStringAsFixed(1)} s' : ''}',
+                ].join('\n'),
+              ),
+            );
+          },
         ),
         const _Header('Ayuda'),
         ListTile(

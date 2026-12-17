@@ -241,6 +241,21 @@ class SoundControls extends StatelessWidget {
                         label: '${s.crossfadeSec.toStringAsFixed(0)} s',
                         onChanged: s.setCrossfade,
                       ),
+                      Text(
+                        s.crossfadeSec > 0
+                            ? 'La canción que termina baja mientras la nueva sube.'
+                            : 'Con 0 s cambian de golpe.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Sin silencio entre canciones'),
+                        subtitle: const Text(
+                          'Prepara la siguiente mientras termina la actual.',
+                        ),
+                        value: s.gapless,
+                        onChanged: s.setGapless,
+                      ),
                     ],
                   ),
                 ),

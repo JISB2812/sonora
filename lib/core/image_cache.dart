@@ -27,7 +27,8 @@ class ImageDiskCache {
     } catch (_) {}
   }
 
-  /// Borra las más viejas si la carpeta pasa de 150 MB.
+  /// Borra las sin uso hace 90 días y, si la carpeta pasa de 150 MB,
+  /// las menos usadas.
   static Future<void> _trim(Directory d) async {
     final files = <File, FileStat>{};
     var total = 0;
@@ -36,6 +37,17 @@ class ImageDiskCache {
         final s = await e.stat();
         files[e] = s;
         total += s.size;
+      }
+    }
+    // Portadas que no se usan hace más de 90 días.
+    final old = DateTime.now().subtract(const Duration(days: 90));
+    for (final e in files.entries.toList()) {
+      if (e.value.accessed.isBefore(old) && e.value.modified.isBefore(old)) {
+        try {
+          await e.key.delete();
+          total -= e.value.size;
+          files.remove(e.key);
+        } catch (_) {}
       }
     }
     if (total <= _maxBytes) return;

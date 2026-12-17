@@ -1,0 +1,37 @@
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+import 'diag.dart';
+
+/// Abre (o crea) la base en la carpeta de datos de la app. Si la
+/// comprobación de integridad falla, aparta el archivo dañado y empieza
+/// uno nuevo: la biblioteca se vuelve a importar de la copia anterior.
+Future<Database> openFile(String name) async {
+  final dir = await getApplicationSupportDirectory();
+  await dir.create(recursive: true);
+  final path = '${dir.path}${Platform.pathSeparator}$name';
+  Database db = sqlite3.open(path);
+  String check;
+  try {
+    check = db.select('PRAGMA quick_check').first.values.first as String;
+  } catch (e) {
+    check = '$e';
+  }
+  if (check != 'ok') {
+    Diag.log('base dañada ($check): se aparta y se crea una nueva');
+    db.dispose();
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    for (final suffix in ['', '-wal', '-shm']) {
+      final f = File('$path$suffix');
+      if (f.existsSync()) f.renameSync('$path.danada-$stamp$suffix');
+    }
+    db = sqlite3.open(path);
+  }
+  db.execute('PRAGMA journal_mode = WAL');
+  db.execute('PRAGMA synchronous = NORMAL');
+  return db;
+}
+
+Database openMemory() => sqlite3.openInMemory();

@@ -5,32 +5,11 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'db.dart';
 import 'haptics.dart';
 import 'models.dart';
 
-/// Lista de reproducción del usuario.
-class Playlist {
-  Playlist(this.id, this.name, [List<Track>? tracks, this.source])
-    : tracks = tracks ?? [];
-  final String id;
-  String name;
-  final List<Track> tracks;
-
-  /// Origen (por ejemplo "Spotify"), solo informativo.
-  final String? source;
-
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'src': source,
-    'tracks': tracks.map((t) => t.toJson()).toList(),
-  };
-  factory Playlist.fromJson(Map<String, dynamic> j) =>
-      Playlist(j['id'] as String, j['name'] as String, [
-        for (final t in (j['tracks'] as List? ?? const []))
-          Track.fromJson(t as Map<String, dynamic>),
-      ], j['src'] as String?);
-}
+export 'db.dart' show LibraryDb, Playlist;
 
 class Profile {
   Profile(this.id, this.name, this.color, [this.pinHash]);
@@ -72,11 +51,16 @@ const profileColors = [
 ];
 
 /// Perfiles locales (sin cuentas ni servidor): cada uno con sus
-/// favoritos e historial guardados solo en este dispositivo.
+/// favoritos, historial, listas y estadísticas guardados solo en este
+/// equipo, en una base SQLite ([LibraryDb]).
 class Library extends ChangeNotifier {
   static const _maxHistory = 300;
 
-  late SharedPreferences _prefs;
+  late LibraryDb _db;
+
+  /// Base de datos (para estadísticas y copias de seguridad).
+  LibraryDb get db => _db;
+
   final List<Profile> profiles = [];
   Profile? current;
   final List<Track> favorites = [];
@@ -86,61 +70,125 @@ class Library extends ChangeNotifier {
   /// true si al abrir hay que preguntar "¿Quién escucha?".
   bool get needsPick => current == null;
 
-  Future<void> load() async {
-    _prefs = await SharedPreferences.getInstance();
-    final raw = _prefs.getString('profiles');
-    if (raw != null) {
-      profiles.addAll(
-        (jsonDecode(raw) as List).map(
-          (e) => Profile.fromJson(e as Map<String, dynamic>),
-        ),
-      );
-    } else {
-      // Migración desde la versión sin perfiles.
-      final p = Profile(_newId(), 'Yo', profileColors[0]);
-      profiles.add(p);
-      for (final k in ['favorites', 'history']) {
-        final old = _prefs.getString(k);
-        if (old != null) {
-          await _prefs.setString('$k:${p.id}', old);
-          await _prefs.remove(k);
-        }
-      }
+  /// Abre la base (o usa [db]) e importa, una sola vez, lo que versiones
+  /// anteriores guardaban en SharedPreferences.
+  Future<void> load({LibraryDb? db}) async {
+    _db = db ?? await LibraryDb.open();
+    if (_db.get('', 'migrated') == null) {
+      await importLegacy(await SharedPreferences.getInstance());
+    }
+    profiles.addAll(_db.profiles());
+    if (profiles.isEmpty) {
+      profiles.add(Profile(_newId(), 'Yo', profileColors[0]));
       _saveProfiles();
     }
     // Con un solo perfil se entra directo; con varios se pregunta.
     if (profiles.length == 1) _select(profiles.first);
   }
 
+  /// Migración desde SharedPreferences (v1.0–v1.14). Se hace en una sola
+  /// transacción: si algo falla no queda nada a medias y se reintenta al
+  /// próximo arranque. Las claves viejas se conservan como respaldo.
+  Future<void> importLegacy(SharedPreferences prefs) async {
+    List<dynamic> list(String k) {
+      final raw = prefs.getString(k);
+      return raw == null ? const [] : jsonDecode(raw) as List;
+    }
+
+    Map<String, dynamic> map(String k) {
+      final raw = prefs.getString(k);
+      return raw == null ? {} : jsonDecode(raw) as Map<String, dynamic>;
+    }
+
+    List<Track> tracks(String k) => [
+      for (final e in list(k)) Track.fromJson(e as Map<String, dynamic>),
+    ];
+
+    final ps = [
+      for (final e in list('profiles'))
+        Profile.fromJson(e as Map<String, dynamic>),
+    ];
+    var legacyKey = (String kind, Profile p) => '$kind:${p.id}';
+    if (ps.isEmpty &&
+        (prefs.containsKey('favorites') || prefs.containsKey('history'))) {
+      // Versión sin perfiles: todo va a un perfil "Yo".
+      ps.add(Profile(_newId(), 'Yo', profileColors[0]));
+      legacyKey = (kind, _) => kind;
+    }
+    _db.tx(() {
+      _db.saveProfiles(ps);
+      for (final p in ps) {
+        final id = p.id;
+        _db.setFavorites(id, tracks(legacyKey('favorites', p)));
+        _db.setHistory(id, tracks(legacyKey('history', p)));
+        _db.setPlaylists(id, [
+          for (final e in list('playlists:$id'))
+            Playlist.fromJson(e as Map<String, dynamic>),
+        ]);
+        final follow = prefs.getStringList('follow:$id');
+        if (follow != null) _db.setJson(id, 'follow', follow);
+        final searches = prefs.getStringList('searches:$id');
+        if (searches != null) _db.setJson(id, 'searches', searches);
+        final session = prefs.getString('session:$id');
+        if (session != null) _db.set(id, 'session', session);
+        final radios = prefs.getString('radios:$id');
+        if (radios != null) _db.set(id, 'radios', radios);
+        _db.setPodcastSubs(id, [
+          for (final e in list('podsubs:$id')) e as Map<String, dynamic>,
+        ]);
+        final played = prefs.getStringList('podplayed:$id') ?? const [];
+        for (final k in prefs.getKeys()) {
+          if (k.startsWith('podpos:$id:')) {
+            final ep = k.substring('podpos:$id:'.length);
+            _db.setPodcastProgress(id, ep, prefs.getInt(k) ?? 0);
+          }
+        }
+        for (final ep in played) {
+          _db.setPodcastProgress(id, ep, 0, played: true);
+        }
+        // Las estadísticas viejas no tienen cada reproducción: quedan como
+        // base y se suman a lo que se registre en la tabla plays.
+        final m = map('metrics:$id');
+        _db.setJson(id, 'base', {
+          'artists': map('plays:$id'),
+          'months': map('months:$id'),
+          'total': prefs.getInt('total:$id') ?? 0,
+          'sec': m['sec'] ?? 0,
+          'skips': m['skips'] ?? 0,
+          'yearSec': m['yearSec'] ?? const {},
+          'yearArtists': m['yearArtists'] ?? const {},
+        });
+        _db.set(id, 'errors', '${m['errors'] ?? 0}');
+      }
+      _db.set('', 'migrated', DateTime.now().toIso8601String());
+    });
+  }
+
   String _newId() =>
       List.generate(8, (_) => Random().nextInt(16).toRadixString(16)).join();
 
-  void _saveProfiles() => _prefs.setString(
-    'profiles',
-    jsonEncode(profiles.map((p) => p.toJson()).toList()),
-  );
+  void _saveProfiles() => _db.saveProfiles(profiles);
 
   void _select(Profile p) {
+    _flushListen();
+    _playId = null;
     current = p;
     favorites
       ..clear()
-      ..addAll(_read('favorites:${p.id}'));
+      ..addAll(_db.favorites(p.id));
     history
       ..clear()
-      ..addAll(_read('history:${p.id}'));
+      ..addAll(_db.history(p.id));
     playlists
       ..clear()
-      ..addAll([
-        for (final e in (jsonDecode(
-          _prefs.getString('playlists:${p.id}') ?? '[]',
-        ) as List))
-          Playlist.fromJson(e as Map<String, dynamic>),
-      ]);
-    _loadPlays(p);
-    _loadMetrics(p);
+      ..addAll(_db.playlists(p.id));
+    _loadStats(p);
     followed
       ..clear()
-      ..addAll(_prefs.getStringList('follow:${p.id}') ?? const []);
+      ..addAll([
+        for (final e in (_db.getJson(p.id, 'follow') as List? ?? const []))
+          '$e',
+      ]);
   }
 
   /// Artistas que el perfil sigue (aparecen primero en "Tus artistas").
@@ -153,7 +201,7 @@ class Library extends ChangeNotifier {
     if (p == null) return;
     Haptics.tap();
     isFollowing(artist) ? followed.remove(artist) : followed.insert(0, artist);
-    _prefs.setStringList('follow:${p.id}', followed);
+    _db.setJson(p.id, 'follow', followed);
     notifyListeners();
   }
 
@@ -164,6 +212,8 @@ class Library extends ChangeNotifier {
 
   /// Vuelve a la pantalla de selección.
   void signOut() {
+    _flushListen();
+    _playId = null;
     current = null;
     followed.clear();
     favorites.clear();
@@ -204,96 +254,94 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- Estadísticas: base importada + tabla de reproducciones ---
+
   /// Reproducciones por artista (perfil actual), para "Tus artistas" y estadísticas.
   final Map<String, int> artistPlays = {};
   int totalPlays = 0;
-
-  void _loadPlays(Profile p) {
-    artistPlays
-      ..clear()
-      ..addAll(
-        ((jsonDecode(_prefs.getString('plays:${p.id}') ?? '{}') as Map).map(
-          (k, v) => MapEntry(k as String, (v as num).toInt()),
-        )),
-      );
-    totalPlays = _prefs.getInt('total:${p.id}') ?? 0;
-    monthPlays
-      ..clear()
-      ..addAll(
-        ((jsonDecode(_prefs.getString('months:${p.id}') ?? '{}') as Map).map(
-          (k, v) => MapEntry(k as String, (v as num).toInt()),
-        )),
-      );
-  }
 
   /// Métricas locales del perfil (nunca salen del equipo).
   int listenSec = 0, skips = 0, loadErrors = 0;
   final Map<String, int> yearSec = {};
   final Map<String, Map<String, int>> yearArtists = {};
+
+  /// Reproducciones por mes ("2026-12" → 42), para el resumen anual.
+  final Map<String, int> monthPlays = {};
+
+  /// Fila de plays de la canción que suena y segundos aún sin guardar.
+  int? _playId;
   int _unsavedSec = 0;
 
-  void _loadMetrics(Profile p) {
-    final m = jsonDecode(
-      _prefs.getString('metrics:${p.id}') ?? '{}',
-    ) as Map<String, dynamic>;
-    listenSec = (m['sec'] as num?)?.toInt() ?? 0;
-    skips = (m['skips'] as num?)?.toInt() ?? 0;
-    loadErrors = (m['errors'] as num?)?.toInt() ?? 0;
+  static void _addAll(Map<String, int> to, Map<String, int> from) {
+    from.forEach((k, v) => to[k] = (to[k] ?? 0) + v);
+  }
+
+  static Map<String, int> _ints(Object? m) => {
+    for (final e in ((m as Map?) ?? const {}).entries)
+      '${e.key}': (e.value as num).toInt(),
+  };
+
+  void _loadStats(Profile p) {
+    final base = (_db.getJson(p.id, 'base') as Map?) ?? const {};
+    artistPlays
+      ..clear()
+      ..addAll(_ints(base['artists']));
+    _addAll(artistPlays, _db.playsByArtist(p.id));
+    monthPlays
+      ..clear()
+      ..addAll(_ints(base['months']));
+    _addAll(monthPlays, _db.playsByMonth(p.id));
+    totalPlays = ((base['total'] as num?)?.toInt() ?? 0) + _db.playCount(p.id);
     yearSec
       ..clear()
-      ..addAll(
-        ((m['yearSec'] as Map?) ?? const {}).map(
-          (k, v) => MapEntry('$k', (v as num).toInt()),
-        ),
-      );
-    yearArtists
-      ..clear()
-      ..addAll(
-        ((m['yearArtists'] as Map?) ?? const {}).map(
-          (y, v) => MapEntry(
-            '$y',
-            (v as Map).map((a, n) => MapEntry('$a', (n as num).toInt())),
-          ),
-        ),
-      );
+      ..addAll(_ints(base['yearSec']));
+    final dbSec = _db.listenedByYear(p.id);
+    _addAll(yearSec, dbSec);
+    listenSec = ((base['sec'] as num?)?.toInt() ?? 0);
+    for (final v in dbSec.values) {
+      listenSec += v;
+    }
+    skips = ((base['skips'] as num?)?.toInt() ?? 0) + _db.skipCount(p.id);
+    loadErrors = int.tryParse(_db.get(p.id, 'errors') ?? '') ?? 0;
+    yearArtists.clear();
+    for (final e in ((base['yearArtists'] as Map?) ?? const {}).entries) {
+      yearArtists['${e.key}'] = _ints(e.value);
+    }
+    _db
+        .artistsByYear(p.id)
+        .forEach((y, m) => _addAll(yearArtists.putIfAbsent(y, () => {}), m));
   }
 
-  void _saveMetrics() {
-    final p = current;
-    if (p == null) return;
+  void _flushListen() {
+    final id = _playId;
+    if (id != null && _unsavedSec > 0) _db.addListened(id, _unsavedSec);
     _unsavedSec = 0;
-    _prefs.setString(
-      'metrics:${p.id}',
-      jsonEncode({
-        'sec': listenSec,
-        'skips': skips,
-        'errors': loadErrors,
-        'yearSec': yearSec,
-        'yearArtists': yearArtists,
-      }),
-    );
   }
 
-  /// Suma segundos escuchados (se guarda cada ~30 s).
+  /// Suma segundos escuchados (se guardan cada ~30 s).
   void addListen(int sec) {
     if (current == null || sec <= 0) return;
     listenSec += sec;
     final y = '${DateTime.now().year}';
     yearSec[y] = (yearSec[y] ?? 0) + sec;
     _unsavedSec += sec;
-    if (_unsavedSec >= 30) _saveMetrics();
+    if (_unsavedSec >= 30) _flushListen();
   }
 
+  /// La canción actual se saltó antes de los 30 s.
   void addSkip() {
     if (current == null) return;
     skips++;
-    _saveMetrics();
+    _flushListen();
+    final id = _playId;
+    if (id != null) _db.markSkipped(id);
   }
 
   void addLoadError() {
-    if (current == null) return;
+    final p = current;
+    if (p == null) return;
     loadErrors++;
-    _saveMetrics();
+    _db.set(p.id, 'errors', '$loadErrors');
   }
 
   /// Artista más escuchado del año (null si no hay datos).
@@ -304,9 +352,6 @@ class Library extends ChangeNotifier {
         .first
         .key;
   }
-
-  /// Reproducciones por mes ("2026-12" → 42), para el resumen anual.
-  final Map<String, int> monthPlays = {};
 
   static String monthKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}';
@@ -322,32 +367,30 @@ class Library extends ChangeNotifier {
     return e.map((x) => x.key).toList();
   }
 
+  /// Canciones más escuchadas desde [since] (todas si es null).
+  List<(Track, int)> topTracks({DateTime? since, int limit = 50}) {
+    final p = current;
+    if (p == null) return const [];
+    return _db.topTracks(
+      p.id,
+      limit: limit,
+      sinceMs: since?.millisecondsSinceEpoch,
+    );
+  }
+
+  /// Veces que se saltó cada canción (id → veces).
+  Map<String, int> skipsByTrack() {
+    final p = current;
+    return p == null ? const {} : _db.skipsByTrack(p.id);
+  }
+
   void deleteProfile(Profile p) {
     if (profiles.length <= 1) return;
     profiles.remove(p);
-    _prefs.remove('favorites:${p.id}');
-    _prefs.remove('history:${p.id}');
-    _prefs.remove('playlists:${p.id}');
+    _db.deleteProfile(p.id);
     _saveProfiles();
     if (current == p) signOut();
     notifyListeners();
-  }
-
-  List<Track> _read(String key) {
-    final raw = _prefs.getString(key);
-    if (raw == null) return [];
-    return (jsonDecode(raw) as List)
-        .map((e) => Track.fromJson(e as Map<String, dynamic>))
-        .toList();
-  }
-
-  void _write(String kind, List<Track> list) {
-    final p = current;
-    if (p == null) return;
-    _prefs.setString(
-      '$kind:${p.id}',
-      jsonEncode(list.map((t) => t.toJson()).toList()),
-    );
   }
 
   /// Quita tildes y pasa a minúsculas (para buscar sin importar acentos).
@@ -384,29 +427,32 @@ class Library extends ChangeNotifier {
   bool isFavorite(Track t) => favorites.contains(t);
 
   void toggleFavorite(Track t) {
+    final p = current;
+    if (p == null) return;
     Haptics.success();
     isFavorite(t) ? favorites.remove(t) : favorites.insert(0, t);
-    _write('favorites', favorites);
+    _db.setFavorites(p.id, favorites);
     notifyListeners();
   }
 
   void addToHistory(Track t) {
-    if (current == null) return;
+    final p = current;
+    if (p == null) return;
+    _flushListen();
     history.remove(t);
     history.insert(0, t);
     if (history.length > _maxHistory) history.removeLast();
-    _write('history', history);
+    _db.tx(() {
+      _db.setHistory(p.id, history);
+      _playId = _db.addPlay(p.id, t);
+    });
     artistPlays[t.artist] = (artistPlays[t.artist] ?? 0) + 1;
     totalPlays++;
     final y = '${DateTime.now().year}';
     final ya = yearArtists.putIfAbsent(y, () => {});
     ya[t.artist] = (ya[t.artist] ?? 0) + 1;
-    _saveMetrics();
     final mk = monthKey(DateTime.now());
     monthPlays[mk] = (monthPlays[mk] ?? 0) + 1;
-    _prefs.setString('months:${current!.id}', jsonEncode(monthPlays));
-    _prefs.setString('plays:${current!.id}', jsonEncode(artistPlays));
-    _prefs.setInt('total:${current!.id}', totalPlays);
     notifyListeners();
   }
 
@@ -415,20 +461,22 @@ class Library extends ChangeNotifier {
   void clearProfileData() {
     final p = current;
     if (p == null) return;
-    for (final k in _prefs.getKeys().toList()) {
-      if (k.endsWith(':${p.id}') || k.contains(':${p.id}:')) _prefs.remove(k);
-    }
+    _db.clearProfile(p.id);
+    _playId = null;
+    _unsavedSec = 0;
     favorites.clear();
     history.clear();
     playlists.clear();
-    artistPlays.clear();
-    totalPlays = 0;
+    followed.clear();
+    _loadStats(p);
     notifyListeners();
   }
 
   void clearHistory() {
+    final p = current;
+    if (p == null) return;
     history.clear();
-    _write('history', history);
+    _db.setHistory(p.id, history);
     notifyListeners();
   }
 
@@ -436,10 +484,7 @@ class Library extends ChangeNotifier {
   void _savePlaylists() {
     final p = current;
     if (p == null) return;
-    _prefs.setString(
-      'playlists:${p.id}',
-      jsonEncode(playlists.map((l) => l.toJson()).toList()),
-    );
+    _db.setPlaylists(p.id, playlists);
     notifyListeners();
   }
 
@@ -491,25 +536,31 @@ class Library extends ChangeNotifier {
   }
 
   // --- Búsquedas recientes (por perfil) ---
-  List<String> get recentSearches =>
-      _prefs.getStringList('searches:${current?.id}') ?? const [];
+  List<String> get recentSearches {
+    final p = current;
+    if (p == null) return const [];
+    return [
+      for (final e in (_db.getJson(p.id, 'searches') as List? ?? const []))
+        '$e',
+    ];
+  }
 
   void addSearch(String q) {
     q = q.trim();
-    if (q.isEmpty || current == null) return;
+    final p = current;
+    if (q.isEmpty || p == null) return;
     final l = [
       q,
       ...recentSearches.where((e) => e.toLowerCase() != q.toLowerCase()),
     ];
-    _prefs.setStringList('searches:${current!.id}', l.take(12).toList());
+    _db.setJson(p.id, 'searches', l.take(12).toList());
     notifyListeners();
   }
 
   void removeSearch(String q) {
-    _prefs.setStringList(
-      'searches:${current?.id}',
-      recentSearches.where((e) => e != q).toList(),
-    );
+    final p = current;
+    if (p == null) return;
+    _db.setJson(p.id, 'searches', recentSearches.where((e) => e != q).toList());
     notifyListeners();
   }
 
@@ -520,22 +571,19 @@ class Library extends ChangeNotifier {
     // Solo se guarda una ventana de la cola alrededor de la actual.
     final from = (index - 20).clamp(0, queue.length);
     final to = (index + 80).clamp(0, queue.length);
-    _prefs.setString(
-      'session:${p.id}',
-      jsonEncode({
-        'q': [for (final t in queue.sublist(from, to)) t.toJson()],
-        'i': index - from,
-        'pos': positionSec,
-      }),
-    );
+    _db.setJson(p.id, 'session', {
+      'q': [for (final t in queue.sublist(from, to)) t.toJson()],
+      'i': index - from,
+      'pos': positionSec,
+    });
   }
 
   (List<Track>, int, int)? loadSession() {
     final p = current;
-    final raw = p == null ? null : _prefs.getString('session:${p.id}');
-    if (raw == null) return null;
+    if (p == null) return null;
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final j = _db.getJson(p.id, 'session') as Map<String, dynamic>?;
+      if (j == null) return null;
       final q = [
         for (final t in j['q'] as List)
           Track.fromJson(t as Map<String, dynamic>),
@@ -549,11 +597,26 @@ class Library extends ChangeNotifier {
   }
 
   // --- Listas inteligentes (se arman solas con tu historial) ---
+
+  /// Lo que más escuchas: primero las canciones más repetidas (tabla de
+  /// reproducciones); si aún hay pocas, se completa con tus artistas top.
   List<Track> get mostPlayed {
-    final rank = {for (final a in topArtists.take(10)) a: artistPlays[a] ?? 0};
-    final list = history.where((t) => rank.containsKey(t.artist)).toList()
-      ..sort((a, b) => (rank[b.artist] ?? 0).compareTo(rank[a.artist] ?? 0));
-    return list.take(50).toList();
+    final out = <Track>[
+      for (final (t, n) in topTracks(limit: 50))
+        if (n >= 2) t,
+    ];
+    if (out.length < 20) {
+      final rank = {
+        for (final a in topArtists.take(10)) a: artistPlays[a] ?? 0,
+      };
+      final extra = history.where((t) => rank.containsKey(t.artist)).toList()
+        ..sort((a, b) => (rank[b.artist] ?? 0).compareTo(rank[a.artist] ?? 0));
+      for (final t in extra) {
+        if (out.length >= 50) break;
+        if (!out.contains(t)) out.add(t);
+      }
+    }
+    return out;
   }
 
   List<Track> get recentDiscoveries {
@@ -567,56 +630,60 @@ class Library extends ChangeNotifier {
   }
 
   // --- Podcasts y radios (por perfil) ---
-  int podcastPosition(String id) =>
-      _prefs.getInt('podpos:${current?.id}:$id') ?? 0;
-
-  void savePodcastPosition(String id, int sec, int total) {
-    // Si terminó (o casi), se marca como escuchado y vuelve al inicio.
-    final done = total > 0 && sec > total - 30;
-    _prefs.setInt('podpos:${current?.id}:$id', done ? 0 : sec);
-    if (done) {
-      final l = _prefs.getStringList('podplayed:${current?.id}') ?? [];
-      if (!l.contains(id)) {
-        _prefs.setStringList('podplayed:${current?.id}', [...l, id]);
-      }
-    }
+  int podcastPosition(String id) {
+    final p = current;
+    return p == null ? 0 : _db.podcastProgress(p.id, id).$1;
   }
 
-  bool podcastPlayed(String id) =>
-      (_prefs.getStringList('podplayed:${current?.id}') ?? const []).contains(
-        id,
-      );
+  void savePodcastPosition(String id, int sec, int total) {
+    final p = current;
+    if (p == null) return;
+    // Si terminó (o casi), se marca como escuchado y vuelve al inicio.
+    final done = total > 0 && sec > total - 30;
+    _db.setPodcastProgress(p.id, id, done ? 0 : sec, played: done);
+  }
+
+  bool podcastPlayed(String id) {
+    final p = current;
+    return p != null && _db.podcastProgress(p.id, id).$2;
+  }
 
   /// Suscripciones: JSON {title, author, feed, art}.
-  List<Map<String, dynamic>> get podcastSubs => [
-    for (final e in (jsonDecode(
-      _prefs.getString('podsubs:${current?.id}') ?? '[]',
-    ) as List))
-      e as Map<String, dynamic>,
-  ];
+  List<Map<String, dynamic>> get podcastSubs {
+    final p = current;
+    return p == null ? [] : _db.podcastSubs(p.id);
+  }
 
   bool isSubscribed(String feed) => podcastSubs.any((e) => e['feed'] == feed);
 
   void toggleSubscription(Map<String, dynamic> pod) {
+    final p = current;
+    if (p == null) return;
     final l = podcastSubs;
     final i = l.indexWhere((e) => e['feed'] == pod['feed']);
     i >= 0 ? l.removeAt(i) : l.insert(0, pod);
-    _prefs.setString('podsubs:${current?.id}', jsonEncode(l));
+    _db.setPodcastSubs(p.id, l);
     notifyListeners();
   }
 
   /// Radios favoritas (Track serializados).
-  List<Track> get favoriteRadios => _read('radios:${current?.id}');
+  List<Track> get favoriteRadios {
+    final p = current;
+    if (p == null) return [];
+    return [
+      for (final e in (_db.getJson(p.id, 'radios') as List? ?? const []))
+        Track.fromJson(e as Map<String, dynamic>),
+    ];
+  }
 
   bool isFavoriteRadio(Track t) => favoriteRadios.contains(t);
 
   void toggleFavoriteRadio(Track t) {
+    final p = current;
+    if (p == null) return;
     final l = favoriteRadios;
     l.contains(t) ? l.remove(t) : l.insert(0, t);
-    _prefs.setString(
-      'radios:${current?.id}',
-      jsonEncode(l.map((e) => e.toJson()).toList()),
-    );
+    _db.setJson(p.id, 'radios', l.map((e) => e.toJson()).toList());
     notifyListeners();
   }
 }

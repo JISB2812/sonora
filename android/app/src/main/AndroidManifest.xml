@@ -38,6 +38,11 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
+            <!-- "Ok Google, pon X en Sonora" -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
             <!-- Abrir enlaces de YouTube Music / YouTube con Sonora -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -57,6 +62,20 @@
                 <action android:name="android.media.browse.MediaBrowserService"/>
             </intent-filter>
         </service>
+        <!-- Android Auto: Sonora como app de música -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc"/>
+        <!-- Widget de pantalla de inicio -->
+        <receiver android:name=".SonoraWidget" android:exported="false"
+            android:label="Sonora">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sonora_widget_info"/>
+        </receiver>
         <!-- Autoactualización (ota_update) -->
         <provider
             android:name="sk.fourq.otaupdate.OtaUpdateFileProvider"

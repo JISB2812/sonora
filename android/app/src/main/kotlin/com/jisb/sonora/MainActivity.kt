@@ -1,8 +1,12 @@
 package com.jisb.sonora
 
+import android.app.SearchManager
 import android.content.Context
+import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
 import android.os.Handler
 import android.os.Looper
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -17,13 +21,29 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sonora/platform")
-            .setMethodCallHandler { call, result ->
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sonora/platform")
+        channel!!.setMethodCallHandler { call, result ->
                 when (call.method) {
                     // ABI principal, para descargar el APK correcto al actualizar.
                     "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
                     // Salida de audio actual, para el ecualizador automático.
                     "outputType" -> result.success(outputType())
+                    // Widget de pantalla de inicio.
+                    "widget" -> {
+                        SonoraWidget.update(
+                            applicationContext,
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("artist") ?: "",
+                            call.argument<Boolean>("playing") ?: false,
+                            call.argument<String>("art"),
+                        )
+                        result.success(true)
+                    }
+                    // Búsqueda por voz pendiente ("Ok Google, pon X en Sonora").
+                    "voiceQuery" -> {
+                        result.success(pendingVoice)
+                        pendingVoice = null
+                    }
                     // Necesario en muchos dispositivos para recibir el descubrimiento UDP.
                     "multicastLock" -> {
                         if (multicastLock == null) {
@@ -90,6 +110,26 @@ class MainActivity : AudioServiceActivity() {
         )
         if (types.any { it in phones }) return "headphones"
         return "speaker"
+    }
+
+    private var pendingVoice: String? = null
+    private var channel: MethodChannel? = null
+
+    private fun voiceFrom(intent: Intent?) {
+        if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
+        val q = intent.getStringExtra(SearchManager.QUERY) ?: ""
+        pendingVoice = q
+        channel?.invokeMethod("voice", q)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        voiceFrom(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        voiceFrom(intent)
     }
 
     override fun onDestroy() {

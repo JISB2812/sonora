@@ -1,15 +1,118 @@
+import 'dart:math';
+
 import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
 
-/// Sugerencias según lo que escuchas: mezcla la radio de tus últimas
-/// canciones, una favorita y tu artista top, sin repetir lo ya escuchado.
+/// Señales del perfil para puntuar sugerencias.
+class TasteSignals {
+  const TasteSignals({
+    this.heard = const {},
+    this.artistPlays = const {},
+    this.favoriteArtists = const {},
+    this.followed = const {},
+    this.skipsByArtist = const {},
+    this.skipsByTrack = const {},
+  });
+
+  factory TasteSignals.of(Library lib) {
+    final byTrack = lib.skipsByTrack();
+    final byArtist = <String, int>{};
+    final known = {
+      for (final t in [...lib.history, ...lib.favorites]) t.id: t.artist,
+    };
+    byTrack.forEach((id, n) {
+      final a = known[id];
+      if (a != null) byArtist[a] = (byArtist[a] ?? 0) + n;
+    });
+    return TasteSignals(
+      heard: {for (final t in lib.history.take(150)) t.id},
+      artistPlays: lib.artistPlays,
+      favoriteArtists: {for (final t in lib.favorites) t.artist},
+      followed: lib.followed.toSet(),
+      skipsByArtist: byArtist,
+      skipsByTrack: byTrack,
+    );
+  }
+
+  final Set<String> heard;
+  final Map<String, int> artistPlays;
+  final Set<String> favoriteArtists;
+  final Set<String> followed;
+  final Map<String, int> skipsByArtist;
+  final Map<String, int> skipsByTrack;
+}
+
+/// Ordena candidatos (varias listas de radio) por afinidad: aparece en
+/// varias radios, artista que repites, favorito o seguido suman; artistas
+/// y canciones que saltas restan. Máximo 3 por artista y nunca dos
+/// seguidas del mismo.
+List<Track> rankSuggestions(
+  List<List<Track>> lists,
+  TasteSignals s, {
+  int limit = 40,
+}) {
+  final score = <String, double>{};
+  final byId = <String, Track>{};
+  for (final l in lists) {
+    for (var i = 0; i < l.length; i++) {
+      final t = l[i];
+      if (s.heard.contains(t.id) || (s.skipsByTrack[t.id] ?? 0) > 0) continue;
+      byId[t.id] = t;
+      // Consenso entre radios + algo por posición (las primeras pesan más).
+      score[t.id] = (score[t.id] ?? 0) + 1 + 1 / (1 + i / 5);
+    }
+  }
+  for (final e in byId.entries) {
+    final a = e.value.artist;
+    var x = score[e.key]!;
+    x += log(1 + (s.artistPlays[a] ?? 0)) * 0.6;
+    if (s.favoriteArtists.contains(a)) x += 1;
+    if (s.followed.contains(a)) x += 1.5;
+    x -= (s.skipsByArtist[a] ?? 0) * 0.8;
+    score[e.key] = x;
+  }
+  final sorted = byId.values.toList()
+    ..sort((a, b) => score[b.id]!.compareTo(score[a.id]!));
+  final perArtist = <String, int>{};
+  final out = <Track>[];
+  final rest = <Track>[];
+  for (final t in sorted) {
+    if ((perArtist[t.artist] ?? 0) >= 3) continue;
+    if (out.isNotEmpty && out.last.artist == t.artist) {
+      rest.add(t);
+      continue;
+    }
+    perArtist[t.artist] = (perArtist[t.artist] ?? 0) + 1;
+    out.add(t);
+    // Las que esperaban por artista repetido entran en cuanto se pueda.
+    for (final r in rest.toList()) {
+      if (out.last.artist != r.artist && (perArtist[r.artist] ?? 0) < 3) {
+        perArtist[r.artist] = (perArtist[r.artist] ?? 0) + 1;
+        out.add(r);
+        rest.remove(r);
+      }
+    }
+    if (out.length >= limit) break;
+  }
+  return out.take(limit).toList();
+}
+
+/// Sugerencias según lo que escuchas: radios de las canciones que más
+/// repites y de las últimas, una favorita y tu artista top, puntuadas
+/// con [rankSuggestions].
 Future<List<Track>> buildSuggestions(MusicSource src, Library lib) async {
   final seeds = <Track>[];
   final artists = <String>{};
+  final skipped = lib.skipsByTrack();
+  final week = DateTime.now().subtract(const Duration(days: 7));
+  for (final (t, _) in lib.topTracks(since: week, limit: 10)) {
+    if ((skipped[t.id] ?? 0) == 0 && artists.add(t.artist)) seeds.add(t);
+    if (seeds.length >= 2) break;
+  }
   for (final t in lib.history) {
-    if (artists.add(t.artist)) seeds.add(t);
-    if (seeds.length >= 3) break;
+    if (seeds.length >= 4) break;
+    if ((skipped[t.id] ?? 0) == 0 && artists.add(t.artist)) seeds.add(t);
   }
   if (lib.favorites.isNotEmpty) {
     final f = lib.favorites[DateTime.now().day % lib.favorites.length];
@@ -20,20 +123,5 @@ Future<List<Track>> buildSuggestions(MusicSource src, Library lib) async {
     if (lib.topArtists.isNotEmpty)
       src.shelf(lib.topArtists.first).catchError((_) => <Track>[]),
   ]);
-  final heard = {for (final t in lib.history.take(150)) t.id};
-  final seen = <String>{};
-  final out = <Track>[];
-  // Intercalar para que no salgan todas del mismo artista seguidas.
-  for (var i = 0; out.length < 40; i++) {
-    var any = false;
-    for (final l in lists) {
-      if (i < l.length) {
-        any = true;
-        final t = l[i];
-        if (!heard.contains(t.id) && seen.add(t.id)) out.add(t);
-      }
-    }
-    if (!any) break;
-  }
-  return out;
+  return rankSuggestions(lists, TasteSignals.of(lib));
 }

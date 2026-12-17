@@ -1,0 +1,560 @@
+import 'dart:convert';
+
+import 'package:sqlite3/common.dart';
+
+import 'db_open_stub.dart'
+    if (dart.library.io) 'db_open_native.dart'
+    if (dart.library.js_interop) 'db_open_web.dart'
+    as platform;
+import 'diag.dart';
+import 'library.dart' show Profile;
+import 'models.dart';
+
+/// Base de datos local (SQLite) de la biblioteca: perfiles, canciones,
+/// favoritos, historial, listas, reproducciones, podcasts y descargas.
+///
+/// La API es síncrona (sqlite3 corre en el mismo hilo y cada operación
+/// tarda microsegundos), así la UI sigue trabajando con listas en memoria
+/// y cada cambio queda guardado al instante dentro de una transacción.
+class LibraryDb {
+  LibraryDb(this.db) {
+    db.execute('PRAGMA foreign_keys = ON');
+    _migrate();
+  }
+
+  /// Base en memoria (pruebas o cuando el equipo no permite archivo).
+  factory LibraryDb.memory() => LibraryDb(platform.openMemory());
+
+  final CommonDatabase db;
+
+  /// Versión del esquema. Cada cambio suma un paso en [_steps].
+  static const schemaVersion = 2;
+
+  /// Abre la base del equipo. Si el archivo está dañado lo aparta y crea
+  /// uno nuevo (los datos se vuelven a importar de la copia anterior).
+  static Future<LibraryDb> open() async {
+    try {
+      return LibraryDb(await platform.openFile('sonora.db'));
+    } catch (e) {
+      Diag.log('base: no se pudo abrir el archivo ($e); se usa memoria');
+      return LibraryDb.memory();
+    }
+  }
+
+  static final List<List<String>> _steps = [
+    // v1: esquema inicial.
+    [
+      '''CREATE TABLE IF NOT EXISTS tracks(
+        id TEXT PRIMARY KEY, json TEXT NOT NULL)''',
+      '''CREATE TABLE IF NOT EXISTS profiles(
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, color INTEGER NOT NULL,
+        pin TEXT, pos INTEGER NOT NULL DEFAULT 0)''',
+      '''CREATE TABLE IF NOT EXISTS favorites(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL REFERENCES tracks(id),
+        pos INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, track_id))''',
+      '''CREATE TABLE IF NOT EXISTS history(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL REFERENCES tracks(id),
+        pos INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, track_id))''',
+      '''CREATE TABLE IF NOT EXISTS plays(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL REFERENCES tracks(id),
+        artist TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        listened INTEGER NOT NULL DEFAULT 0,
+        skipped INTEGER NOT NULL DEFAULT 0)''',
+      'CREATE INDEX IF NOT EXISTS plays_profile_at ON plays(profile_id, at)',
+      '''CREATE INDEX IF NOT EXISTS plays_profile_artist
+        ON plays(profile_id, artist)''',
+      '''CREATE TABLE IF NOT EXISTS playlists(
+        id TEXT PRIMARY KEY,
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, src TEXT, pos INTEGER NOT NULL)''',
+      '''CREATE TABLE IF NOT EXISTS playlist_items(
+        playlist_id TEXT NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+        pos INTEGER NOT NULL,
+        track_id TEXT NOT NULL REFERENCES tracks(id),
+        PRIMARY KEY(playlist_id, pos))''',
+      '''CREATE TABLE IF NOT EXISTS kv(
+        profile_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+        PRIMARY KEY(profile_id, key))''',
+      '''CREATE TABLE IF NOT EXISTS podcast_subs(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        feed TEXT NOT NULL, json TEXT NOT NULL, pos INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, feed))''',
+      '''CREATE TABLE IF NOT EXISTS podcast_progress(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        episode_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0,
+        played INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(profile_id, episode_id))''',
+      '''CREATE TABLE IF NOT EXISTS source_stats(
+        source TEXT PRIMARY KEY, ok INTEGER NOT NULL DEFAULT 0,
+        fail INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0,
+        updated INTEGER NOT NULL DEFAULT 0)''',
+    ],
+    // v2: metadatos de descargas.
+    [
+      '''CREATE TABLE IF NOT EXISTS downloads(
+        track_id TEXT PRIMARY KEY REFERENCES tracks(id),
+        path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
+        quality TEXT, at INTEGER NOT NULL)''',
+    ],
+  ];
+
+  int get userVersion =>
+      db.select('PRAGMA user_version').first.values.first as int;
+
+  void _migrate() {
+    final from = userVersion;
+    if (from >= schemaVersion) return;
+    tx(() {
+      for (var v = from; v < schemaVersion; v++) {
+        for (final sql in _steps[v]) {
+          db.execute(sql);
+        }
+      }
+      db.execute('PRAGMA user_version = $schemaVersion');
+    });
+    Diag.log('base: esquema $from → $schemaVersion');
+  }
+
+  /// Ejecuta [f] en una transacción: todo o nada.
+  T tx<T>(T Function() f) {
+    if (!db.autocommit) return f();
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      final r = f();
+      db.execute('COMMIT');
+      return r;
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// "ok" si la base está sana.
+  String integrity() =>
+      db.select('PRAGMA quick_check').first.values.first as String;
+
+  // --- Canciones (una fila por canción, compartida por todas las tablas) ---
+
+  void putTrack(Track t) => db.execute(
+    'INSERT INTO tracks(id, json) VALUES(?, ?) '
+    'ON CONFLICT(id) DO UPDATE SET json = excluded.json',
+    [t.id, jsonEncode(t.toJson())],
+  );
+
+  static Track _track(Row r) =>
+      Track.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>);
+
+  List<Track> _trackList(String table, String pid) => [
+    for (final r in db.select(
+      'SELECT t.json FROM $table x JOIN tracks t ON t.id = x.track_id '
+      'WHERE x.profile_id = ? ORDER BY x.pos',
+      [pid],
+    ))
+      _track(r),
+  ];
+
+  void _setTrackList(String table, String pid, List<Track> list) => tx(() {
+    db.execute('DELETE FROM $table WHERE profile_id = ?', [pid]);
+    final st = db.prepare(
+      'INSERT OR IGNORE INTO $table(profile_id, track_id, pos) VALUES(?,?,?)',
+    );
+    try {
+      for (var i = 0; i < list.length; i++) {
+        putTrack(list[i]);
+        st.execute([pid, list[i].id, i]);
+      }
+    } finally {
+      st.close();
+    }
+  });
+
+  // --- Perfiles ---
+
+  List<Profile> profiles() => [
+    for (final r in db.select('SELECT * FROM profiles ORDER BY pos'))
+      Profile(
+        r['id'] as String,
+        r['name'] as String,
+        r['color'] as int,
+        r['pin'] as String?,
+      ),
+  ];
+
+  void saveProfiles(List<Profile> list) => tx(() {
+    for (var i = 0; i < list.length; i++) {
+      final p = list[i];
+      db.execute(
+        'INSERT INTO profiles(id, name, color, pin, pos) VALUES(?,?,?,?,?) '
+        'ON CONFLICT(id) DO UPDATE SET name = excluded.name, '
+        'color = excluded.color, pin = excluded.pin, pos = excluded.pos',
+        [p.id, p.name, p.color, p.pinHash, i],
+      );
+    }
+  });
+
+  /// Borra el perfil y, en cascada, todo lo suyo.
+  void deleteProfile(String pid) => tx(() {
+    db.execute('DELETE FROM profiles WHERE id = ?', [pid]);
+    db.execute('DELETE FROM kv WHERE profile_id = ?', [pid]);
+  });
+
+  /// Borra lo del perfil (favoritos, historial, listas, estadísticas,
+  /// podcasts y radios) sin borrar el perfil.
+  void clearProfile(String pid) => tx(() {
+    for (final t in [
+      'favorites',
+      'history',
+      'plays',
+      'playlists',
+      'kv',
+      'podcast_subs',
+      'podcast_progress',
+    ]) {
+      db.execute('DELETE FROM $t WHERE profile_id = ?', [pid]);
+    }
+  });
+
+  // --- Favoritos e historial ---
+
+  List<Track> favorites(String pid) => _trackList('favorites', pid);
+  void setFavorites(String pid, List<Track> l) =>
+      _setTrackList('favorites', pid, l);
+
+  List<Track> history(String pid) => _trackList('history', pid);
+  void setHistory(String pid, List<Track> l) =>
+      _setTrackList('history', pid, l);
+
+  // --- Reproducciones (historial ilimitado) ---
+
+  /// Registra una reproducción y devuelve su id.
+  int addPlay(String pid, Track t, {DateTime? at}) {
+    return tx(() {
+      putTrack(t);
+      db.execute(
+        'INSERT INTO plays(profile_id, track_id, artist, at) VALUES(?,?,?,?)',
+        [pid, t.id, t.artist, (at ?? DateTime.now()).millisecondsSinceEpoch],
+      );
+      return db.lastInsertRowId;
+    });
+  }
+
+  void addListened(int playId, int sec) => db.execute(
+    'UPDATE plays SET listened = listened + ? WHERE id = ?',
+    [sec, playId],
+  );
+
+  void markSkipped(int playId) =>
+      db.execute('UPDATE plays SET skipped = 1 WHERE id = ?', [playId]);
+
+  int playCount(String pid) =>
+      db.select('SELECT count(*) n FROM plays WHERE profile_id = ?', [
+            pid,
+          ]).first['n']
+          as int;
+
+  Map<String, int> _group(String sql, List<Object?> args) => {
+    for (final r in db.select(sql, args)) '${r['k']}': (r['n'] as num).toInt(),
+  };
+
+  /// Reproducciones por artista.
+  Map<String, int> playsByArtist(String pid) => _group(
+    'SELECT artist k, count(*) n FROM plays WHERE profile_id = ? '
+    'GROUP BY artist',
+    [pid],
+  );
+
+  static const _local = "datetime(at / 1000, 'unixepoch', 'localtime')";
+
+  /// Reproducciones por mes ("2026-12").
+  Map<String, int> playsByMonth(String pid) => _group(
+    "SELECT strftime('%Y-%m', $_local) k, count(*) n FROM plays "
+    'WHERE profile_id = ? GROUP BY k',
+    [pid],
+  );
+
+  /// Segundos escuchados por año.
+  Map<String, int> listenedByYear(String pid) => _group(
+    "SELECT strftime('%Y', $_local) k, sum(listened) n FROM plays "
+    'WHERE profile_id = ? GROUP BY k',
+    [pid],
+  );
+
+  /// Reproducciones por artista de cada año.
+  Map<String, Map<String, int>> artistsByYear(String pid) {
+    final out = <String, Map<String, int>>{};
+    for (final r in db.select(
+      "SELECT strftime('%Y', $_local) y, artist, count(*) n FROM plays "
+      'WHERE profile_id = ? GROUP BY y, artist',
+      [pid],
+    )) {
+      out.putIfAbsent(r['y'] as String, () => {})[r['artist'] as String] =
+          r['n'] as int;
+    }
+    return out;
+  }
+
+  int skipCount(String pid) =>
+      db.select(
+            'SELECT count(*) n FROM plays WHERE profile_id = ? AND skipped = 1',
+            [pid],
+          ).first['n']
+          as int;
+
+  /// Canciones más reproducidas (para listas inteligentes).
+  List<(Track, int)> topTracks(String pid, {int limit = 50, int? sinceMs}) => [
+    for (final r in db.select(
+      'SELECT t.json, count(*) n FROM plays p JOIN tracks t ON t.id = p.track_id '
+      'WHERE p.profile_id = ? AND p.at >= ? GROUP BY p.track_id '
+      'ORDER BY n DESC LIMIT ?',
+      [pid, sinceMs ?? 0, limit],
+    ))
+      (_track(r), r['n'] as int),
+  ];
+
+  /// Veces que se saltó cada canción.
+  Map<String, int> skipsByTrack(String pid) => _group(
+    'SELECT track_id k, count(*) n FROM plays '
+    'WHERE profile_id = ? AND skipped = 1 GROUP BY track_id',
+    [pid],
+  );
+
+  // --- Listas ---
+
+  List<Playlist> playlists(String pid) {
+    final out = <Playlist>[];
+    for (final r in db.select(
+      'SELECT * FROM playlists WHERE profile_id = ? ORDER BY pos',
+      [pid],
+    )) {
+      out.add(
+        Playlist(r['id'] as String, r['name'] as String, [
+          for (final t in db.select(
+            'SELECT t.json FROM playlist_items i JOIN tracks t '
+            'ON t.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.pos',
+            [r['id']],
+          ))
+            _track(t),
+        ], r['src'] as String?),
+      );
+    }
+    return out;
+  }
+
+  /// Guarda todas las listas del perfil en una sola transacción.
+  void setPlaylists(String pid, List<Playlist> lists) => tx(() {
+    db.execute('DELETE FROM playlists WHERE profile_id = ?', [pid]);
+    final item = db.prepare(
+      'INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES(?,?,?)',
+    );
+    try {
+      for (var i = 0; i < lists.length; i++) {
+        final l = lists[i];
+        db.execute(
+          'INSERT INTO playlists(id, profile_id, name, src, pos) '
+          'VALUES(?,?,?,?,?)',
+          [l.id, pid, l.name, l.source, i],
+        );
+        for (var j = 0; j < l.tracks.length; j++) {
+          putTrack(l.tracks[j]);
+          item.execute([l.id, j, l.tracks[j].id]);
+        }
+      }
+    } finally {
+      item.close();
+    }
+  });
+
+  // --- Clave/valor por perfil ('' = global) ---
+
+  String? get(String pid, String key) {
+    final r = db.select(
+      'SELECT value FROM kv WHERE profile_id = ? AND key = ?',
+      [pid, key],
+    );
+    return r.isEmpty ? null : r.first['value'] as String;
+  }
+
+  void set(String pid, String key, String? value) => value == null
+      ? db.execute('DELETE FROM kv WHERE profile_id = ? AND key = ?', [
+          pid,
+          key,
+        ])
+      : db.execute(
+          'INSERT INTO kv(profile_id, key, value) VALUES(?,?,?) '
+          'ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value',
+          [pid, key, value],
+        );
+
+  Object? getJson(String pid, String key) {
+    final v = get(pid, key);
+    return v == null ? null : jsonDecode(v);
+  }
+
+  void setJson(String pid, String key, Object? v) =>
+      set(pid, key, v == null ? null : jsonEncode(v));
+
+  // --- Podcasts ---
+
+  List<Map<String, dynamic>> podcastSubs(String pid) => [
+    for (final r in db.select(
+      'SELECT json FROM podcast_subs WHERE profile_id = ? ORDER BY pos',
+      [pid],
+    ))
+      jsonDecode(r['json'] as String) as Map<String, dynamic>,
+  ];
+
+  void setPodcastSubs(String pid, List<Map<String, dynamic>> subs) => tx(() {
+    db.execute('DELETE FROM podcast_subs WHERE profile_id = ?', [pid]);
+    for (var i = 0; i < subs.length; i++) {
+      db.execute(
+        'INSERT OR IGNORE INTO podcast_subs(profile_id, feed, json, pos) '
+        'VALUES(?,?,?,?)',
+        [pid, '${subs[i]['feed']}', jsonEncode(subs[i]), i],
+      );
+    }
+  });
+
+  (int, bool) podcastProgress(String pid, String episode) {
+    final r = db.select(
+      'SELECT position, played FROM podcast_progress '
+      'WHERE profile_id = ? AND episode_id = ?',
+      [pid, episode],
+    );
+    if (r.isEmpty) return (0, false);
+    return (r.first['position'] as int, r.first['played'] == 1);
+  }
+
+  void setPodcastProgress(
+    String pid,
+    String episode,
+    int sec, {
+    bool? played,
+  }) => db.execute(
+    'INSERT INTO podcast_progress(profile_id, episode_id, position, played) '
+    'VALUES(?,?,?,?) ON CONFLICT(profile_id, episode_id) DO UPDATE SET '
+    'position = excluded.position, '
+    'played = max(played, excluded.played)',
+    [pid, episode, sec, played == true ? 1 : 0],
+  );
+
+  // --- Fuentes de audio (para ordenar la escalera por fiabilidad) ---
+
+  Map<String, (int, int, int)> sourceStats() => {
+    for (final r in db.select('SELECT * FROM source_stats'))
+      r['source'] as String: (r['ok'] as int, r['fail'] as int, r['ms'] as int),
+  };
+
+  void recordSource(String source, bool ok, int ms) => db.execute(
+    'INSERT INTO source_stats(source, ok, fail, ms, updated) '
+    'VALUES(?, ?, ?, ?, ?) ON CONFLICT(source) DO UPDATE SET '
+    'ok = ok + excluded.ok, fail = fail + excluded.fail, '
+    'ms = CASE WHEN excluded.ok = 1 THEN (ms * 3 + excluded.ms) / 4 ELSE ms END, '
+    'updated = excluded.updated',
+    [source, ok ? 1 : 0, ok ? 0 : 1, ms, DateTime.now().millisecondsSinceEpoch],
+  );
+
+  // --- Descargas ---
+
+  List<(Track, String, int, String?)> downloads() => [
+    for (final r in db.select(
+      'SELECT t.json, d.path, d.size, d.quality FROM downloads d '
+      'JOIN tracks t ON t.id = d.track_id ORDER BY d.at DESC',
+    ))
+      (
+        _track(r),
+        r['path'] as String,
+        r['size'] as int,
+        r['quality'] as String?,
+      ),
+  ];
+
+  void putDownload(Track t, String path, int size, String? quality) => tx(() {
+    putTrack(t);
+    db.execute(
+      'INSERT OR REPLACE INTO downloads(track_id, path, size, quality, at) '
+      'VALUES(?,?,?,?,?)',
+      [t.id, path, size, quality, DateTime.now().millisecondsSinceEpoch],
+    );
+  });
+
+  void removeDownload(String id) =>
+      db.execute('DELETE FROM downloads WHERE track_id = ?', [id]);
+
+  // --- Copia de seguridad ---
+
+  static const _dumpTables = [
+    'tracks',
+    'profiles',
+    'favorites',
+    'history',
+    'plays',
+    'playlists',
+    'playlist_items',
+    'kv',
+    'podcast_subs',
+    'podcast_progress',
+  ];
+
+  /// Todas las filas, tabla por tabla (para exportar).
+  Map<String, List<Map<String, Object?>>> dump() => {
+    for (final t in _dumpTables)
+      t: [
+        for (final r in db.select('SELECT * FROM $t'))
+          {for (final c in r.keys) c: r[c]},
+      ],
+  };
+
+  /// Reemplaza todo por el contenido de [data] (de [dump]).
+  int restore(Map<String, dynamic> data) => tx(() {
+    var n = 0;
+    for (final t in _dumpTables.reversed) {
+      db.execute('DELETE FROM $t');
+    }
+    for (final t in _dumpTables) {
+      for (final row in (data[t] as List? ?? const [])) {
+        final m = (row as Map).cast<String, Object?>();
+        final cols = m.keys.toList();
+        db.execute(
+          'INSERT OR REPLACE INTO $t(${cols.join(',')}) '
+          'VALUES(${List.filled(cols.length, '?').join(',')})',
+          [for (final c in cols) m[c]],
+        );
+        n++;
+      }
+    }
+    return n;
+  });
+
+  void close() => db.dispose();
+}
+
+/// Lista de reproducción del usuario.
+class Playlist {
+  Playlist(this.id, this.name, [List<Track>? tracks, this.source])
+    : tracks = tracks ?? [];
+  final String id;
+  String name;
+  final List<Track> tracks;
+
+  /// Origen (por ejemplo "Spotify"), solo informativo.
+  final String? source;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'src': source,
+    'tracks': tracks.map((t) => t.toJson()).toList(),
+  };
+  factory Playlist.fromJson(Map<String, dynamic> j) =>
+      Playlist(j['id'] as String, j['name'] as String, [
+        for (final t in (j['tracks'] as List? ?? const []))
+          Track.fromJson(t as Map<String, dynamic>),
+      ], j['src'] as String?);
+}
