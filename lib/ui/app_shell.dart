@@ -87,34 +87,11 @@ class _AppShellState extends State<AppShell> {
     await context.read<PlayerController>().playTrack(t);
   }
 
-  /// "Novedades": una vez por versión nueva, con las notas de la Release.
-  Future<void> _whatsNew() async {
+  /// Tras actualizar no se muestra el diálogo de "Novedades": solo se
+  /// marca la versión como vista.
+  void _whatsNew() {
     final s = context.read<Settings>();
-    if (kBuild <= 0 || s.lastSeenBuild >= kBuild) return;
-    // Instalación nueva (primer uso hace menos de 1 h): nada que contar.
-    final fresh =
-        DateTime.now().millisecondsSinceEpoch - s.firstRun <
-        const Duration(hours: 1).inMilliseconds;
-    s.markBuildSeen(kBuild);
-    if (fresh) return;
-    final notes = await Updater.notesFor(kBuild);
-    if (notes == null || !mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.celebration_outlined),
-        title: const Text('Novedades de esta versión'),
-        content: SingleChildScrollView(
-          child: Text(notes.replaceAll(RegExp(r'^#+\s*', multiLine: true), '')),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('¡Genial!'),
-          ),
-        ],
-      ),
-    );
+    if (kBuild > 0 && s.lastSeenBuild < kBuild) s.markBuildSeen(kBuild);
   }
 
   late final ConnectService _connect;

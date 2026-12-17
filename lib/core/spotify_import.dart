@@ -54,7 +54,7 @@ class SpotifyImport {
     final json = jsonDecode(data[1]!);
     final entity = _find(json, 'trackList');
     if (entity == null) throw Exception('La lista está vacía o es privada');
-    final songs = <SongRef>[
+    var songs = <SongRef>[
       for (final t in entity['trackList'] as List)
         if (t is Map && t['title'] is String)
           SongRef(
@@ -62,9 +62,128 @@ class SpotifyImport {
             (t['subtitle'] as String? ?? '').replaceAll(' ', ' '),
           ),
     ];
+    // La página embed corta en 100: si llega llena, pedir la lista completa
+    // por páginas con el token anónimo que trae la misma página.
+    if ((entity['trackList'] as List).length >= _embedCap) {
+      final token = _session(json)?['accessToken'];
+      if (token is String && token.isNotEmpty) {
+        try {
+          final all = await _fetchAll(m[1]!, m[2]!, token);
+          if (all.length > songs.length) songs = all;
+        } catch (_) {
+          // Si falla, se queda con las primeras 100.
+        }
+      }
+    }
     return ImportedList(
       (entity['name'] ?? entity['title'] ?? 'Lista de Spotify') as String,
       songs,
+    );
+  }
+
+  static const _embedCap = 100;
+  static const _pageSize = 100;
+  static const _maxSongs = 5000;
+
+  /// Consultas persistidas de Spotify (pathfinder). Si Spotify rota un hash,
+  /// basta con cambiarlo aquí; mientras tanto se importan las primeras 100.
+  static const _ops = {
+    'playlist': (
+      'fetchPlaylist',
+      'a65e12194ed5fc443a1cdebed5fabe33ca5b07b987185d63c72483867ad13cb4',
+    ),
+    'album': (
+      'getAlbum',
+      'b9bfabef66ed756e5e13f68a942deb60bd4125ec1f1be8cc42769dc0259b4b10',
+    ),
+  };
+
+  static Map? _session(dynamic json) {
+    final s = (json is Map
+        ? json['props']
+        : null)?['pageProps']?['state']?['settings']?['session'];
+    return s is Map ? s : null;
+  }
+
+  /// Lista completa vía api-partner.spotify.com, de 100 en 100.
+  static Future<List<SongRef>> _fetchAll(
+    String kind,
+    String id,
+    String token,
+  ) async {
+    final op = _ops[kind]!;
+    final out = <SongRef>[];
+    var offset = 0;
+    int? total;
+    while (out.length < _maxSongs && (total == null || offset < total)) {
+      final vars = {
+        'uri': 'spotify:$kind:$id',
+        'offset': offset,
+        'limit': _pageSize,
+        if (kind == 'playlist') 'enableWatchFeedEntrypoint': false,
+        if (kind == 'album') 'locale': '',
+      };
+      final uri = Uri.https('api-partner.spotify.com', '/pathfinder/v1/query', {
+        'operationName': op.$1,
+        'variables': jsonEncode(vars),
+        'extensions': jsonEncode({
+          'persistedQuery': {'version': 1, 'sha256Hash': op.$2},
+        }),
+      });
+      final res = await http
+          .get(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'app-platform': 'WebPlayer',
+              'Accept': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      if (res.statusCode != 200) {
+        throw Exception('Spotify respondió ${res.statusCode}');
+      }
+      final page = parsePage(kind, jsonDecode(utf8.decode(res.bodyBytes)));
+      total ??= page.total;
+      if (page.raw == 0) break;
+      out.addAll(page.songs);
+      offset += page.raw;
+    }
+    return out;
+  }
+
+  /// Lee una página de pathfinder. [raw] cuenta todos los elementos (también
+  /// episodios o archivos locales), porque el offset de Spotify los incluye.
+  static ({List<SongRef> songs, int raw, int? total}) parsePage(
+    String kind,
+    dynamic body,
+  ) {
+    final d = body is Map ? body['data'] : null;
+    final container = kind == 'playlist'
+        ? (d?['playlistV2']?['content'])
+        : (d?['albumUnion']?['tracksV2']);
+    if (container is! Map || container['items'] is! List) {
+      throw const FormatException('Respuesta de Spotify inesperada');
+    }
+    final items = container['items'] as List;
+    final songs = <SongRef>[];
+    for (final it in items) {
+      if (it is! Map) continue;
+      final t = kind == 'playlist' ? (it['itemV2']?['data']) : it['track'];
+      if (t is! Map || t['name'] is! String) continue;
+      if (kind == 'playlist' && t['__typename'] != 'Track') continue;
+      final artists = [
+        for (final a in (t['artists']?['items'] as List? ?? const []))
+          if (a is Map && a['profile']?['name'] is String)
+            a['profile']['name'] as String,
+      ];
+      songs.add(SongRef(t['name'] as String, artists.join(', ')));
+    }
+    final total = container['totalCount'];
+    return (
+      songs: songs,
+      raw: items.length,
+      total: total is int ? total : null,
     );
   }
 
