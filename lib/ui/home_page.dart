@@ -17,6 +17,7 @@ import 'playlists_page.dart' show PlaylistDetailPage, addToPlaylistSheet;
 import 'profiles_page.dart' show unlockProfile;
 import 'search_page.dart';
 import 'artist_page.dart';
+import 'player_bar.dart' show openNowPlaying;
 import 'widgets.dart';
 
 const moods = [
@@ -867,8 +868,10 @@ class _ContinueCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          // La que suena: abre el reproductor (con el control remoto es
+          // el camino más corto); la pausa queda en el botón de la derecha.
           onTap: () =>
-              isCurrent ? player.togglePlay() : player.playTrack(track),
+              isCurrent ? openNowPlaying(context) : player.playTrack(track),
           onLongPress: () => showTrackActions(context, track),
           child: Padding(
             padding: const EdgeInsets.all(12),

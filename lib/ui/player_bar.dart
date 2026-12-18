@@ -12,6 +12,10 @@ import 'devices_sheet.dart';
 import 'now_playing.dart';
 import 'widgets.dart';
 
+/// Abre el reproductor completo (también desde la barra lateral de la TV).
+void openNowPlaying(BuildContext context) =>
+    Navigator.of(context).push(slideUpRoute(const NowPlayingPage()));
+
 class PlayerBar extends StatelessWidget {
   const PlayerBar({super.key});
 
@@ -22,8 +26,7 @@ class PlayerBar extends StatelessWidget {
     if (t == null) return const SizedBox.shrink();
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
-    void openFull() =>
-        Navigator.of(context).push(slideUpRoute(const NowPlayingPage()));
+    void openFull() => openNowPlaying(context);
 
     final info = GestureDetector(
       // Gestos: deslizar a los lados cambia de canción; hacia arriba abre.

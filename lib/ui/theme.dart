@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../core/device_form.dart';
 import '../core/settings.dart';
 import 'player_skins.dart';
+
+/// En la TV el elemento elegido con el control se marca más fuerte.
+bool get _tvFocus => DeviceInfo.form == DeviceForm.tv;
 
 const accent = Color(0xFFFF5A5F);
 
@@ -65,7 +69,7 @@ ThemeData buildTheme(
     colorScheme: scheme,
     scaffoldBackgroundColor: dark ? bg : null,
     // Foco muy visible para el control remoto de TV.
-    focusColor: seed.withValues(alpha: 0.28),
+    focusColor: seed.withValues(alpha: _tvFocus ? 0.55 : 0.28),
     listTileTheme: ListTileThemeData(
       selectedColor: seed,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -135,7 +139,7 @@ ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
     },
     scaffoldBackgroundColor: bg,
     canvasColor: bg,
-    focusColor: o.color.withValues(alpha: 0.3),
+    focusColor: o.color.withValues(alpha: _tvFocus ? 0.55 : 0.3),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
