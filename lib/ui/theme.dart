@@ -14,7 +14,7 @@ ThemeData buildTheme(
   SkinOpts? skin,
 }) {
   if (skin != null && skin.skin.id != 'original') {
-    return _skinTheme(skin, density);
+    return _skinTheme(skin, density, pureBlack: pureBlack);
   }
   final dark = brightness == Brightness.dark;
   final neon = style == AppStyle.neon;
@@ -96,10 +96,12 @@ ThemeData buildTheme(
 
 /// Tema de toda la app tomado del estilo del reproductor: colores, fondo,
 /// letra y forma de las tarjetas.
-ThemeData _skinTheme(SkinOpts o, int density) {
+ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
   final light = o.light;
   final bg = light && o.skin.id != 'minimal'
       ? const Color(0xFFFCEFF6) // anime claro (sakura)
+      : pureBlack
+      ? Colors.black
       : o.skin.bg;
   final scheme = ColorScheme.fromSeed(
     seedColor: o.color,

@@ -1828,7 +1828,7 @@ Future<void> showSkinSheet(BuildContext context) => showModalBottomSheet<void>(
               childAspectRatio: 0.78,
               children: [
                 for (final k in PlayerSkin.all)
-                  _SkinTile(
+                  SkinTile(
                     k,
                     SkinOpts(k, s.skinOpts[k.id]),
                     selected: k.id == skin.id,
@@ -1907,12 +1907,13 @@ Future<void> showSkinSheet(BuildContext context) => showModalBottomSheet<void>(
   ),
 );
 
-class _SkinTile extends StatelessWidget {
-  const _SkinTile(
+class SkinTile extends StatelessWidget {
+  const SkinTile(
     this.skin,
     this.opts, {
     required this.selected,
     required this.onTap,
+    super.key,
   });
   final PlayerSkin skin;
   final SkinOpts opts;
