@@ -362,10 +362,18 @@ class MusicSource {
     audioUrl(id, quality: quality).then((_) {}, onError: (_) {});
   }
 
+  /// Respaldo: otro equipo de la casa resuelve el audio (lo pone Connect).
+  Future<AudioSource?> Function(String id, AudioQuality q)? helper;
+
+  /// Dirección directa de YouTube (sin el proxy local), para otro equipo.
+  Future<AudioSource> rawAudioUrl(String id, AudioQuality quality) =>
+      _resolveAudio(id, quality: quality, skipNative: false, useHelper: false);
+
   Future<AudioSource> _resolveAudio(
     String id, {
     required AudioQuality quality,
     required bool skipNative,
+    bool useHelper = true,
   }) async {
     final errors = <String>[];
     final sw = Stopwatch()..start();
@@ -383,6 +391,14 @@ class MusicSource {
       } catch (e) {
         _record('newpipe', false, 0);
         errors.add('NewPipe: $e');
+        final h = useHelper ? helper : null;
+        if (h != null) {
+          final a = await h(id, quality);
+          if (a != null) {
+            _record('celular', true, sw.elapsedMilliseconds);
+            return a;
+          }
+        }
       }
     } else if (isWindows) {
       try {
