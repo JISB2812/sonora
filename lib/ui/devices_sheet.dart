@@ -32,8 +32,66 @@ class DevicesButton extends StatelessWidget {
   }
 }
 
-class _DevicesSheet extends StatelessWidget {
+class _DevicesSheet extends StatefulWidget {
   const _DevicesSheet();
+
+  @override
+  State<_DevicesSheet> createState() => _DevicesSheetState();
+}
+
+class _DevicesSheetState extends State<_DevicesSheet> {
+  @override
+  void initState() {
+    super.initState();
+    final c = context.read<ConnectService>();
+    c.announceNow();
+    // Si en 2 s no apareció nadie por aviso, se recorre la red.
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted && c.visibleDevices.isEmpty) c.scan();
+    });
+  }
+
+  Future<void> _byIp(ConnectService c) async {
+    final ctl = TextEditingController();
+    final msg = ScaffoldMessenger.of(context);
+    final ip = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Conectar por IP'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            hintText: '192.168.1.50',
+            helperText: 'La TV la muestra en Ajustes › Dispositivo y conexión',
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctl.text),
+            child: const Text('Conectar'),
+          ),
+        ],
+      ),
+    );
+    if (ip == null || ip.trim().isEmpty) return;
+    final ok = await c.addByIp(ip);
+    msg.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Equipo encontrado: tócalo en la lista'
+              : 'No hay Sonora en $ip (¿misma Wi-Fi y app abierta?)',
+        ),
+      ),
+    );
+  }
 
   IconData _icon(String kind) => switch (kind) {
     'windows' => Icons.computer,
@@ -166,12 +224,44 @@ class _DevicesSheet extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Buscando otros equipos con Sonora abierta en la misma red Wi-Fi…',
+                  c.scanning
+                      ? 'Buscando en toda la red Wi-Fi…'
+                      : 'No aparece ningún equipo. Abre Sonora en la TV '
+                            '(misma Wi-Fi) y toca «Buscar de nuevo».',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: c.scanning
+                        ? null
+                        : () {
+                            c.announceNow();
+                            c.scan();
+                          },
+                    icon: c.scanning
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: const Text('Buscar de nuevo'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _byIp(c),
+                    icon: const Icon(Icons.lan_outlined),
+                    label: const Text('Conectar por IP'),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),

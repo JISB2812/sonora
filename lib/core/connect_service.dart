@@ -15,6 +15,10 @@ import 'platform.dart';
 import 'player_controller.dart';
 
 const _discoveryPort = 47812;
+
+/// Puerto fijo del servidor (si está ocupado se usa otro): permite
+/// encontrar equipos probando la red aunque el router bloquee los avisos.
+const kConnectPort = 47813;
 const _proto = 1;
 
 class RemoteDevice {
@@ -66,9 +70,25 @@ class ConnectService extends ChangeNotifier {
   HttpServer? _server;
   RawDatagramSocket? _udp;
   Timer? _announce;
+  Timer? _keep;
+
+  /// IPs donde alguna vez hubo Sonora: se prueban directo (HTTP) para no
+  /// depender solo de los avisos UDP, que muchos routers bloquean.
+  final Set<String> _known = {};
+  final Set<String> _probing = {};
   Timer? _stateTimer;
   String? _lastSent;
   String? connectingTo;
+
+  /// Aceptar sin preguntar a cualquier equipo de la misma Wi-Fi
+  /// (por defecto en TV: así no hace falta el control remoto).
+  bool autoAccept = false;
+
+  Future<void> setAutoAccept(bool v) async {
+    autoAccept = v;
+    await _prefs.setBool('connectAutoAccept', v);
+    notifyListeners();
+  }
 
   /// Equipos a los que ya se dio permiso para controlar este.
   final Set<String> trusted = {};
@@ -95,7 +115,9 @@ class ConnectService extends ChangeNotifier {
     final b = a.rawAddress;
     return b[0] == 10 ||
         (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
-        (b[0] == 192 && b[1] == 168);
+        (b[0] == 192 && b[1] == 168) ||
+        // Redes de malla y de algunos operadores (100.64.0.0/10).
+        (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
   }
 
   /// Da permiso a [id] para controlar este equipo sin preguntar.
@@ -126,11 +148,20 @@ class ConnectService extends ChangeNotifier {
     await _prefs.setString('deviceId', deviceId);
     deviceName = _prefs.getString('deviceName') ?? _defaultName();
     trusted.addAll(_prefs.getStringList('connectTrusted') ?? const []);
+    autoAccept =
+        _prefs.getBool('connectAutoAccept') ?? DeviceInfo.form == DeviceForm.tv;
 
     try {
       await acquireMulticastLock();
-      _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
+      try {
+        _server = await HttpServer.bind(InternetAddress.anyIPv4, kConnectPort);
+      } catch (_) {
+        _server = await HttpServer.bind(InternetAddress.anyIPv4, 0);
+      }
       _server!.listen(_onRequest);
+      _known.addAll(_prefs.getStringList('connectKnownIps') ?? const []);
+      _keep = Timer.periodic(const Duration(seconds: 8), (_) => _keepAlive());
+      unawaited(Future.delayed(const Duration(seconds: 2), _keepAlive));
 
       _udp = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
@@ -171,65 +202,211 @@ class ConnectService extends ChangeNotifier {
 
   // ---------- Descubrimiento ----------
 
+  Map<String, Object?> _hello() => {
+    'app': 'sonora',
+    'v': _proto,
+    'id': deviceId,
+    'name': deviceName,
+    'port': _server?.port ?? kConnectPort,
+    'kind': Platform.operatingSystem,
+    'b': kBuild,
+    'f': DeviceInfo.form.name,
+    ...?announceExtra?.call(),
+  };
+
+  /// Direcciones de broadcast de cada red de este equipo (x.y.z.255), además
+  /// de la general: muchos routers y celulares descartan 255.255.255.255.
+  List<InternetAddress> _targets = [InternetAddress('255.255.255.255')];
+  List<String> _myIps = [];
+  DateTime _targetsAt = DateTime(2000);
+
+  Future<void> _refreshTargets() async {
+    if (DateTime.now().difference(_targetsAt).inSeconds < 30) return;
+    _targetsAt = DateTime.now();
+    try {
+      final ifs = await NetworkInterface.list(type: InternetAddressType.IPv4);
+      final ips = [
+        for (final i in ifs)
+          for (final a in i.addresses)
+            if (!a.isLoopback && isLocalAddress(a)) a,
+      ];
+      _myIps = [for (final a in ips) a.address];
+      _targets = [
+        InternetAddress('255.255.255.255'),
+        for (final a in ips)
+          InternetAddress(
+            '${a.rawAddress[0]}.${a.rawAddress[1]}.${a.rawAddress[2]}.255',
+          ),
+      ];
+    } catch (_) {}
+  }
+
+  /// IP de este equipo en la Wi-Fi (para mostrarla y conectar a mano).
+  String get myIp => _myIps.isEmpty ? '' : _myIps.first;
+
   void _sendAnnounce() {
     final udp = _udp;
     final server = _server;
     if (udp == null || server == null) return;
-    final msg = utf8.encode(
-      jsonEncode({
-        'app': 'sonora',
-        'v': _proto,
-        'id': deviceId,
-        'name': deviceName,
-        'port': server.port,
-        'kind': Platform.operatingSystem,
-        'b': kBuild,
-        'f': DeviceInfo.form.name,
-        ...?announceExtra?.call(),
-      }),
-    );
-    try {
-      udp.send(msg, InternetAddress('255.255.255.255'), _discoveryPort);
-    } catch (_) {}
-    // Caducar equipos que ya no anuncian.
+    unawaited(_refreshTargets());
+    final msg = utf8.encode(jsonEncode(_hello()));
+    for (final t in _targets) {
+      try {
+        udp.send(msg, t, _discoveryPort);
+      } catch (_) {}
+    }
+    // Caducar equipos que ya no anuncian (con margen: la Wi-Fi pierde avisos).
     final before = devices.length;
     devices.removeWhere(
-      (_, d) => DateTime.now().difference(d.lastSeen).inSeconds > 10,
+      (_, d) => DateTime.now().difference(d.lastSeen).inSeconds > 25,
     );
     if (devices.length != before) notifyListeners();
+  }
+
+  void _seen(Map<String, dynamic> m, InternetAddress from) {
+    if (m['app'] != 'sonora' || m['v'] != _proto || m['id'] == deviceId) {
+      return;
+    }
+    final id = m['id'] as String;
+    var existing = devices[id];
+    final isNew = existing == null;
+    if (existing != null) {
+      existing
+        ..name = m['name'] as String
+        ..address = from
+        ..port = (m['port'] as num).toInt()
+        ..lastSeen = DateTime.now();
+    } else {
+      existing = devices[id] = RemoteDevice(
+        id,
+        m['name'] as String,
+        from,
+        (m['port'] as num).toInt(),
+        m['kind'] as String? ?? '',
+      );
+      notifyListeners();
+    }
+    existing
+      ..group = m['g'] as String? ?? ''
+      ..rev = (m['r'] as num?)?.toInt() ?? 0
+      ..build = (m['b'] as num?)?.toInt() ?? 0
+      ..form = m['f'] as String? ?? '';
+    // Contestar directo al que se anunció: aunque los avisos solo viajen
+    // en un sentido, los dos equipos se ven.
+    if (isNew) {
+      if (_known.add(from.address)) {
+        final l = _known.toList();
+        _prefs.setStringList(
+          'connectKnownIps',
+          l.sublist(l.length > 12 ? l.length - 12 : 0),
+        );
+      }
+      try {
+        _udp?.send(utf8.encode(jsonEncode(_hello())), from, _discoveryPort);
+      } catch (_) {}
+    }
+    onSeen?.call(existing);
+  }
+
+  bool scanning = false;
+
+  /// Busca Sonora probando cada dirección de la red (puerto fijo): sirve
+  /// cuando el router bloquea los avisos entre equipos.
+  Future<int> scan() async {
+    if (scanning) return 0;
+    scanning = true;
+    notifyListeners();
+    var found = 0;
+    try {
+      _targetsAt = DateTime(2000);
+      await _refreshTargets();
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(milliseconds: 700);
+      final hosts = <String>{
+        for (final ip in _myIps)
+          for (var i = 1; i < 255; i++)
+            '${ip.substring(0, ip.lastIndexOf('.'))}.$i',
+      }..removeAll(_myIps);
+      final list = hosts.toList();
+      // De a 48 a la vez para no saturar la Wi-Fi.
+      for (var k = 0; k < list.length; k += 48) {
+        await Future.wait([
+          for (final h in list.skip(k).take(48))
+            () async {
+              try {
+                final req = await client.getUrl(
+                  Uri(
+                    scheme: 'http',
+                    host: h,
+                    port: kConnectPort,
+                    path: '/hello',
+                  ),
+                );
+                final res = await req.close().timeout(
+                  const Duration(seconds: 2),
+                );
+                if (res.statusCode != 200) return;
+                final m = jsonDecode(await utf8.decodeStream(res));
+                if (m is Map<String, dynamic>) {
+                  _seen(m, InternetAddress(h));
+                  found++;
+                }
+              } catch (_) {}
+            }(),
+        ]);
+      }
+      client.close(force: true);
+    } finally {
+      scanning = false;
+      notifyListeners();
+    }
+    Diag.log('Connect: búsqueda en la red, $found equipo(s)');
+    return found;
+  }
+
+  void _keepAlive() {
+    final now = DateTime.now();
+    final ips = <String>{
+      for (final d in devices.values)
+        if (now.difference(d.lastSeen).inSeconds > 8) d.address.address,
+      for (final ip in _known)
+        if (!devices.values.any((d) => d.address.address == ip)) ip,
+    };
+    for (final ip in ips) {
+      if (_probing.add(ip)) {
+        unawaited(addByIp(ip).whenComplete(() => _probing.remove(ip)));
+      }
+    }
+  }
+
+  /// Agrega un equipo escribiendo su IP (la muestra la TV en Ajustes).
+  Future<bool> addByIp(String ip) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client.getUrl(
+        Uri(
+          scheme: 'http',
+          host: ip.trim(),
+          port: kConnectPort,
+          path: '/hello',
+        ),
+      );
+      final res = await req.close().timeout(const Duration(seconds: 5));
+      final m = jsonDecode(await utf8.decodeStream(res));
+      if (m is! Map<String, dynamic>) return false;
+      _seen(m, InternetAddress(ip.trim()));
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   void _onDatagram(Datagram? d) {
     if (d == null) return;
     try {
-      final m = jsonDecode(utf8.decode(d.data)) as Map<String, dynamic>;
-      if (m['app'] != 'sonora' || m['v'] != _proto || m['id'] == deviceId) {
-        return;
-      }
-      final id = m['id'] as String;
-      var existing = devices[id];
-      if (existing != null) {
-        existing
-          ..name = m['name'] as String
-          ..address = d.address
-          ..port = (m['port'] as num).toInt()
-          ..lastSeen = DateTime.now();
-      } else {
-        existing = devices[id] = RemoteDevice(
-          id,
-          m['name'] as String,
-          d.address,
-          (m['port'] as num).toInt(),
-          m['kind'] as String? ?? '',
-        );
-        notifyListeners();
-      }
-      existing
-        ..group = m['g'] as String? ?? ''
-        ..rev = (m['r'] as num?)?.toInt() ?? 0
-        ..build = (m['b'] as num?)?.toInt() ?? 0
-        ..form = m['f'] as String? ?? '';
-      onSeen?.call(existing);
+      _seen(jsonDecode(utf8.decode(d.data)) as Map<String, dynamic>, d.address);
     } catch (_) {}
   }
 
@@ -237,6 +414,20 @@ class ConnectService extends ChangeNotifier {
 
   Future<void> _onRequest(HttpRequest req) async {
     final ip0 = req.connectionInfo?.remoteAddress;
+    if (req.uri.path == '/hello' && ip0 != null && isLocalAddress(ip0)) {
+      req.response
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(_hello()));
+      await req.response.close();
+      // Quien pregunta también es Sonora: se lo agrega de vuelta, así la TV
+      // ve al celular aunque los avisos no lleguen.
+      final ip = ip0.address;
+      if (!devices.values.any((d) => d.address.address == ip) &&
+          _probing.add(ip)) {
+        unawaited(addByIp(ip).whenComplete(() => _probing.remove(ip)));
+      }
+      return;
+    }
     if (httpHandler != null &&
         ip0 != null &&
         isLocalAddress(ip0) &&
@@ -260,7 +451,9 @@ class ConnectService extends ChangeNotifier {
     final from = req.uri.queryParameters['id'] ?? '';
     final who = req.uri.queryParameters['name'] ?? ip.address;
     if (from.isEmpty || !trusted.contains(from)) {
-      final ok = await _askPermission(from, who);
+      // TV (o si se eligió así): acepta sola a los equipos de la misma Wi-Fi,
+      // sin tener que contestar con el control remoto.
+      final ok = autoAccept || await _askPermission(from, who);
       if (!ok) {
         req.response
           ..statusCode = HttpStatus.forbidden
@@ -467,6 +660,7 @@ class ConnectService extends ChangeNotifier {
   void dispose() {
     player.removeListener(_pushStateIfChanged);
     _announce?.cancel();
+    _keep?.cancel();
     _stateTimer?.cancel();
     _udp?.close();
     _server?.close(force: true);
