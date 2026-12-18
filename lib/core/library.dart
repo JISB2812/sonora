@@ -244,6 +244,24 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Nombres genéricos de perfil: no identifican a una persona.
+  static bool genericName(String n) =>
+      const {'yo', 'perfil', 'usuario'}.contains(n.trim().toLowerCase());
+
+  /// Perfil de la persona [name] (por nombre, sin importar mayúsculas):
+  /// lo elige, o lo crea si en este equipo no existe. Así la TV pasa sola
+  /// al perfil de quien la usa desde su celular. Un nombre genérico ("Yo")
+  /// no cambia nada.
+  void switchToPerson(String name) {
+    if (genericName(name)) return;
+    final key = name.trim().toLowerCase();
+    if (current?.name.trim().toLowerCase() == key) return;
+    final p =
+        profiles.where((x) => x.name.trim().toLowerCase() == key).firstOrNull ??
+        addProfile(name);
+    selectProfile(p);
+  }
+
   void selectProfile(Profile p) {
     _select(p);
     notifyListeners();

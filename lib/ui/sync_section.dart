@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/library.dart';
 import '../core/sync_service.dart';
+import 'profiles_page.dart' show askName;
 
 String _ago(int ms) {
   if (ms == 0) return 'todavía no';
@@ -17,6 +19,16 @@ String _ago(int ms) {
 Future<void> pairWith(BuildContext context, RemoteDevice d) async {
   final msg = ScaffoldMessenger.of(context);
   final sync = context.read<SyncService>();
+  final lib = context.read<Library>();
+  // El historial se comparte por persona: hace falta un nombre propio
+  // (si tu perfil se llama "Yo", tu mamá y tú quedarían juntos).
+  final me = lib.current;
+  if (me != null && Library.genericName(me.name)) {
+    final n = await askName(context, '¿Cómo te llamas?', '');
+    if (n == null || n.trim().isEmpty || Library.genericName(n)) return;
+    lib.renameProfile(me, n);
+  }
+  if (!context.mounted) return;
   msg.showSnackBar(
     SnackBar(
       content: Text('Acepta "Vincular" en ${d.name}…'),
@@ -63,7 +75,10 @@ class SyncSection extends StatelessWidget {
             'mismo historial, favoritos, listas, artistas que sigues y '
             'podcasts. Sin cuentas, sin códigos y gratis: se vinculan con un '
             'toque y se ponen al día solos cada vez que están en la misma '
-            'Wi-Fi con Sonora abierta.',
+            'Wi-Fi con Sonora abierta.\n\n'
+            'Cada persona tiene su perfil con su nombre: el tuyo es el mismo '
+            'en todos tus equipos. Si tu mamá pone música en la TV desde su '
+            'celular, la TV cambia sola a su perfil y tu historial no se toca.',
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
         ),

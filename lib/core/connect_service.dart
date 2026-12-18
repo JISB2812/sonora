@@ -299,6 +299,9 @@ class ConnectService extends ChangeNotifier {
     if (player.isRemote) await player.detachRemote(resumeHere: false);
     switch (m['t']) {
       case 'load':
+        // Lo que manda alguien desde su celular cuenta en su perfil.
+        final who = m['profile'] as String?;
+        if (who != null) player.library.switchToPerson(who);
         await player.playList(
           _tracks(m['queue']),
           start: (m['index'] as num).toInt(),

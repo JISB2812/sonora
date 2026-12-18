@@ -177,6 +177,15 @@ class SyncService extends ChangeNotifier {
         await res.close();
         return;
       }
+      // Equipo nuevo con un solo perfil "Yo": pasa a ser de quien lo
+      // vincula, para que su historial quede en su perfil en todos lados.
+      final person = j['person'] as String?;
+      if (person != null &&
+          !Library.genericName(person) &&
+          library.profiles.length == 1 &&
+          Library.genericName(library.profiles.first.name)) {
+        library.renameProfile(library.profiles.first, person);
+      }
       // Si este equipo ya tenía grupo, el otro se suma a él.
       _key ??= j['key'] as String? ?? _newKey();
       await _prefs.setString('syncKey', _key!);
@@ -260,6 +269,7 @@ class SyncService extends ChangeNotifier {
           'id': connect.deviceId,
           'name': connect.deviceName,
           'key': _key,
+          'person': library.current?.name,
         }),
       );
       final res = await req.close().timeout(const Duration(seconds: 40));

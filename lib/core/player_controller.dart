@@ -190,6 +190,8 @@ class PlayerController extends ChangeNotifier {
     'index': index,
     'pos': pos.inMilliseconds,
     'play': play,
+    // Quién escucha: el otro equipo cambia a su perfil (su historial).
+    if (library.current != null) 'profile': library.current!.name,
   });
 
   void _sendQueue() => remote?.send({
