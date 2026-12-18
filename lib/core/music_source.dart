@@ -458,6 +458,32 @@ class MusicSource {
     return _ytm.searchAlbums(query).timeout(_t);
   }
 
+  /// Artistas de YouTube Music (no en la versión web).
+  bool get artistsSupported => !kIsWeb;
+  final Map<String, ArtistData> _artistCache = {};
+  final Map<String, List<ArtistInfo>> _artistSearchCache = {};
+
+  Future<List<ArtistInfo>> searchArtists(String query) async {
+    if (!artistsSupported) return const [];
+    final k = query.trim().toLowerCase();
+    final hit = _artistSearchCache[k];
+    if (hit != null) return hit;
+    final r = await _ytm.searchArtists(query).timeout(_t);
+    _artistSearchCache[k] = r;
+    return r;
+  }
+
+  Future<ArtistData> artist(String browseId) async {
+    final hit = _artistCache[browseId];
+    if (hit != null) return hit;
+    final r = await _ytm.artist(browseId).timeout(Timeouts.resolve);
+    _artistCache[browseId] = r;
+    return r;
+  }
+
+  Future<List<Track>> playlistSongs(String browseId, String artist) =>
+      _ytm.playlistSongs(browseId, artist).timeout(Timeouts.resolve);
+
   Future<(Album, List<Track>)> album(String browseId) =>
       _ytm.album(browseId).timeout(Timeouts.resolve);
 

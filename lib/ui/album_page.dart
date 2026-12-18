@@ -212,76 +212,85 @@ class _AlbumShelfState extends State<AlbumShelf> {
       .catchError((_) => <Album>[]);
 
   @override
+  Widget build(BuildContext context) => FutureBuilder<List<Album>>(
+    future: _albums,
+    builder: (context, snap) =>
+        AlbumRow(title: 'Álbumes', albums: snap.data ?? const []),
+  );
+}
+
+/// Fila horizontal de álbumes con título.
+class AlbumRow extends StatelessWidget {
+  const AlbumRow({super.key, required this.title, required this.albums});
+  final String title;
+  final List<Album> albums;
+
+  @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Album>>(
-      future: _albums,
-      builder: (context, snap) {
-        final l = snap.data ?? const <Album>[];
-        if (l.isEmpty) return const SizedBox.shrink();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'Álbumes',
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-            SizedBox(
-              height: 200,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: l.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (context, i) {
-                  final a = l[i];
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => openAlbum(context, a),
-                    child: SizedBox(
-                      width: 140,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox.square(
-                              dimension: 140,
-                              child: a.thumb == null
-                                  ? const ColoredBox(
-                                      color: Colors.black26,
-                                      child: Icon(Icons.album, size: 48),
-                                    )
-                                  : Image(
-                                      image: CachedNetImage.of(a.thumb!),
-                                      fit: BoxFit.cover,
-                                    ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            a.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            a.year ?? a.artist,
-                            maxLines: 1,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
+    final l = albums;
+    if (l.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        ),
+        SizedBox(
+          height: 200,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: l.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, i) {
+              final a = l[i];
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => openAlbum(context, a),
+                child: SizedBox(
+                  width: 140,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: SizedBox.square(
+                          dimension: 140,
+                          child: a.thumb == null
+                              ? const ColoredBox(
+                                  color: Colors.black26,
+                                  child: Icon(Icons.album, size: 48),
+                                )
+                              : Image(
+                                  image: CachedNetImage.of(a.thumb!),
+                                  fit: BoxFit.cover,
+                                ),
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
+                      const SizedBox(height: 6),
+                      Text(
+                        a.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        a.year ?? a.artist,
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

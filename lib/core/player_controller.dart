@@ -68,7 +68,10 @@ class PlayerController extends ChangeNotifier {
       }),
       _player.stream.duration.listen((v) {
         if (isRemote) return;
-        if (v > Duration.zero) duration = v;
+        if (v > Duration.zero) {
+          duration = v;
+          _realDur = v;
+        }
         notifyListeners();
       }),
       _player.stream.buffering.listen((v) {
@@ -77,7 +80,19 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
       }),
       _player.stream.completed.listen((done) {
-        if (done && !isRemote) _onCompleted();
+        // Durante una recuperación el reproductor "termina" el audio viejo:
+        // no es el final de la canción.
+        if (!done || isRemote || _recovering || loading) return;
+        if (_premature()) {
+          _resumeAfterDrop('fin prematuro');
+          return;
+        }
+        if (_drops >= AudioMath.maxDrops) {
+          _notice(
+            '«${current?.title}» se cortó muchas veces: pasamos a la siguiente',
+          );
+        }
+        _onCompleted();
       }),
       _player.stream.error.listen((e) {
         if (isRemote) return;
@@ -90,7 +105,13 @@ class PlayerController extends ChangeNotifier {
         }
         // Fallo al abrir el stream (URL rechazada, caducada, etc.).
         Diag.log('mpv: $e');
-        if (index >= 0) _onLoadFailure(index, e);
+        if (index < 0) return;
+        // Ya estaba sonando: es un corte, se retoma donde iba (no se salta).
+        if (!loading && _premature()) {
+          _resumeAfterDrop('error: $e');
+        } else if (!_recovering) {
+          _onLoadFailure(index, e);
+        }
       }),
     ]);
   }
@@ -342,6 +363,12 @@ class PlayerController extends ChangeNotifier {
     position = Duration.zero;
     duration = queue[i].duration;
     final token = ++_loadToken;
+    if (!retry) {
+      _drops = 0;
+      _lastDropPos = Duration.zero;
+    }
+    _resumeAt = startAt;
+    _realDur = Duration.zero;
     notifyListeners();
     try {
       final t = queue[i];
@@ -417,7 +444,7 @@ class PlayerController extends ChangeNotifier {
         _lastSessionSave = startAt.inSeconds;
         library.saveSession(queue, i, startAt.inSeconds);
       }
-      if (t.isSong) {
+      if (t.isSong && !retry) {
         library.addToHistory(t);
         _scheduleScrobble(t, token);
       }
@@ -700,6 +727,75 @@ class PlayerController extends ChangeNotifier {
   final List<StreamSubscription> _tailSubs = [];
   Timer? _tailGuard;
 
+  /// Duración real del audio abierto (0 hasta que el reproductor la sabe).
+  Duration _realDur = Duration.zero;
+  int _drops = 0;
+
+  /// Hasta dónde llegó de verdad la canción: al retomar, [position] vuelve
+  /// a 0 mientras carga, pero el punto bueno es [_resumeAt].
+  Duration _resumeAt = Duration.zero, _lastDropPos = Duration.zero;
+  bool _recovering = false;
+  Duration get _goodPos => position > _resumeAt ? position : _resumeAt;
+
+  /// ¿El audio "terminó" lejos del final? Pasa cuando se corta la red o
+  /// el enlace de YouTube: antes saltaba a la siguiente a mitad de canción.
+  bool _premature() {
+    final c = current;
+    if (c == null || c.isRadio) return false;
+    return AudioMath.isMidSongDrop(
+      position: _goodPos,
+      total: _realDur > Duration.zero ? _realDur : duration,
+      drops: _drops,
+    );
+  }
+
+  /// Retoma la misma canción donde se cortó (otra URL u otra fuente si hace
+  /// falta, con esperas cada vez más largas).
+  Future<void> _resumeAfterDrop(String why) async {
+    if (_recovering) return;
+    _recovering = true;
+    final i = index;
+    try {
+      final at = _goodPos;
+      // Si sonó bien un buen rato desde el último corte, se empieza de cero.
+      if ((at - _lastDropPos).abs() > const Duration(seconds: 45)) _drops = 0;
+      _lastDropPos = at;
+      _drops++;
+      _attempts.remove(i);
+      _fileTried.remove(current?.id);
+      final total = _realDur > Duration.zero ? _realDur : duration;
+      Diag.log(
+        'corte a mitad de canción ($why) en ${fmtDuration(at)} de '
+        '${fmtDuration(total)}: retomo (intento $_drops)',
+      );
+      _notice('Se cortó en ${fmtDuration(at)}: retomando', toast: false);
+      error = 'Se cortó la conexión. Retomando…';
+      notifyListeners();
+      final c = current;
+      if (c != null) source.forgetUrl(c.id);
+      if (_drops > 1) await Future.delayed(Duration(seconds: _drops - 1));
+      if (i != index) return;
+      await _playAt(i, startAt: at, retry: true, altSource: _drops.isEven);
+    } finally {
+      _recovering = false;
+    }
+  }
+
+  // --- Avisos: quedan a la vista y en una lista para leerlos después ---
+
+  /// Últimos avisos de reproducción (lo más nuevo primero).
+  final List<PlayerNotice> notices = [];
+
+  /// Cambia con cada aviso importante (la app lo muestra unos segundos).
+  final ValueNotifier<PlayerNotice?> lastNotice = ValueNotifier(null);
+
+  void _notice(String message, {bool toast = true}) {
+    final n = PlayerNotice(message, current?.title ?? '', toast: toast);
+    notices.insert(0, n);
+    if (notices.length > 40) notices.removeLast();
+    if (toast) lastNotice.value = n;
+  }
+
   /// La cola está tocando el final de la canción anterior.
   bool get tailPlaying => _tailPlaying;
 
@@ -721,7 +817,14 @@ class PlayerController extends ChangeNotifier {
       AudioMath.tailLead(settings.crossfadeSec, settings.gapless);
 
   void _checkHandoff(Duration pos) {
-    final phase = AudioMath.handoffPhase(pos, duration, _lead);
+    // Solo con la duración real que informa el reproductor (la de la
+    // búsqueda puede no coincidir con el audio y cortaría la canción).
+    if (_realDur <= Duration.zero || pos < const Duration(seconds: 20)) return;
+    // Si la duración del audio no cuadra con la de la canción (stream mal
+    // medido), no se hace relevo: se espera al final real.
+    final meta = current?.durationSec ?? 0;
+    if (meta > 0 && (_realDur.inSeconds - meta).abs() > 10) return;
+    final phase = AudioMath.handoffPhase(pos, _realDur, _lead);
     if (phase == 0 || !_canHandoff) return;
     if (_tailToken != _loadToken) {
       _prepareTail();
@@ -736,7 +839,7 @@ class PlayerController extends ChangeNotifier {
     final token = _loadToken;
     _tailToken = token;
     _tailReady = false;
-    final start = duration - Duration(milliseconds: (_lead * 1000).round());
+    final start = _realDur - Duration(milliseconds: (_lead * 1000).round());
     try {
       final t = _tail ??= Player(
         configuration: const PlayerConfiguration(title: 'Sonora'),
@@ -757,6 +860,12 @@ class PlayerController extends ChangeNotifier {
       await t.stream.duration
           .firstWhere((d) => d > Duration.zero)
           .timeout(const Duration(seconds: 8));
+      // La cola debe ver el mismo audio (misma duración) para empalmar.
+      final td = t.state.duration;
+      if ((td - _realDur).inMilliseconds.abs() > 1500) {
+        Diag.log('relevo: duración distinta (${fmtDuration(td)}), se omite');
+        return;
+      }
       await t.seek(start);
       if (token != _loadToken) return;
       _tailReady = true;
@@ -790,7 +899,7 @@ class PlayerController extends ChangeNotifier {
       _stopTail();
       return;
     }
-    final end = duration;
+    final end = _realDur;
     _tailSubs.addAll([
       t.stream.completed.listen((done) {
         if (done) _endTail();
@@ -887,7 +996,14 @@ class PlayerController extends ChangeNotifier {
         final path = await AudioProxy.instance.toFile(pu);
         if (i != index) return;
         error = null;
+        final at = _goodPos;
         await _player.open(Media(Uri.file(path).toString()), play: true);
+        if (at > Duration.zero) {
+          await _player.stream.duration
+              .firstWhere((d) => d > Duration.zero)
+              .timeout(const Duration(seconds: 10), onTimeout: () => at);
+          await _player.seek(at);
+        }
         return;
       } catch (e2) {
         Diag.log('archivo temporal falló: $e2');
@@ -902,7 +1018,7 @@ class PlayerController extends ChangeNotifier {
     if (n == 1 && t.url == null) {
       error = 'Probando otra fuente…';
       notifyListeners();
-      return _playAt(i, startAt: position, altSource: true, retry: true);
+      return _playAt(i, startAt: _goodPos, altSource: true, retry: true);
     }
     if (n == 2 && t.isSong) {
       error = 'Buscando otra versión…';
@@ -915,8 +1031,12 @@ class PlayerController extends ChangeNotifier {
             .where((x) => x.id != t.id && !queue.contains(x))
             .firstOrNull;
         if (alt != null && i == index) {
+          // Misma duración = misma grabación: sigue donde iba.
+          final same = (alt.durationSec - t.durationSec).abs() <= 4;
+          final at = same ? _goodPos : Duration.zero;
           queue[i] = alt;
-          await _playAt(i, retry: true);
+          _notice('«${t.title}» falló: suena otra versión', toast: false);
+          await _playAt(i, startAt: at, retry: true);
           return;
         }
       } catch (_) {}
@@ -924,9 +1044,10 @@ class PlayerController extends ChangeNotifier {
     error = _shortError(e);
     library.addLoadError();
     loading = false;
+    _notice('«${t.title}»: $error');
     notifyListeners();
     if (i < queue.length - 1) {
-      Future.delayed(const Duration(seconds: 2), () {
+      Future.delayed(const Duration(seconds: 4), () {
         if (index == i && !playing) next();
       });
     }
@@ -1017,4 +1138,13 @@ class PlayerController extends ChangeNotifier {
     _player.dispose();
     super.dispose();
   }
+}
+
+/// Aviso de reproducción (p. ej. "no se pudo cargar, pasando a la siguiente").
+class PlayerNotice {
+  PlayerNotice(this.message, this.track, {this.toast = true});
+  final String message;
+  final String track;
+  final bool toast;
+  final DateTime at = DateTime.now();
 }

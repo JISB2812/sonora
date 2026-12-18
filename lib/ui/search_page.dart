@@ -5,6 +5,9 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
+import '../core/playlist_tools.dart' show artistMatches;
+import 'album_page.dart' show AlbumRow;
+import 'artist_page.dart';
 import 'widgets.dart';
 
 class SearchPage extends StatefulWidget {
@@ -23,6 +26,25 @@ class _SearchPageState extends State<SearchPage> {
   bool _loading = false;
   bool _loadingMore = false;
   String? _error;
+
+  /// Artista que coincide con la búsqueda (tarjeta arriba de las canciones).
+  ArtistInfo? _artist;
+  ArtistData? _artistData;
+  int _artistToken = 0;
+
+  Future<void> _findArtist(String q) async {
+    final token = ++_artistToken;
+    final src = context.read<MusicSource>();
+    if (!src.artistsSupported) return;
+    try {
+      final found = await src.searchArtists(q);
+      final a = found.where((x) => artistMatches(q, x.name)).firstOrNull;
+      if (a == null || token != _artistToken || !mounted) return;
+      setState(() => _artist = a);
+      final d = await src.artist(a.id);
+      if (token == _artistToken && mounted) setState(() => _artistData = d);
+    } catch (_) {}
+  }
 
   @override
   void initState() {
@@ -44,7 +66,10 @@ class _SearchPageState extends State<SearchPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _artist = null;
+      _artistData = null;
     });
+    _findArtist(q.trim());
     if (widget.showBar) context.read<Library>().addSearch(q);
     try {
       final r = await context.read<MusicSource>().search(q.trim());
@@ -87,6 +112,41 @@ class _SearchPageState extends State<SearchPage> {
         ? lib.searchLocal(typed, limit: 3)
         : const <Track>[];
     final list = showRecent ? history.take(30).toList() : _results;
+    final artist = showRecent ? null : _artist;
+    final d = _artistData;
+    final Widget? header = artist == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ArtistCard(artist: artist),
+              if (d != null) ...[
+                AlbumRow(
+                  title: 'Álbumes de ${artist.name}',
+                  albums: [...d.albums, ...d.singles].take(12).toList(),
+                ),
+                if (d.related.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      'Artistas parecidos',
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  ArtistRow(artists: d.related),
+                ],
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                child: Text(
+                  'Canciones',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          );
 
     return Column(
       children: [
@@ -104,6 +164,9 @@ class _SearchPageState extends State<SearchPage> {
                     onPressed: () => setState(() {
                       _ctrl.clear();
                       _results = [];
+                      _artist = null;
+                      _artistData = null;
+                      _artistToken++;
                     }),
                   ),
               ],
@@ -181,18 +244,22 @@ class _SearchPageState extends State<SearchPage> {
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => Stagger(
-                    key: ValueKey('s-${list[i].id}'),
-                    index: i,
-                    child: TrackTile(
-                      track: list[i],
-                      onTap: () => context.read<PlayerController>().playList(
-                        list,
-                        start: i,
+                  itemCount: list.length + (header == null ? 0 : 1),
+                  itemBuilder: (_, j) {
+                    if (header != null && j == 0) return header;
+                    final i = header == null ? j : j - 1;
+                    return Stagger(
+                      key: ValueKey('s-${list[i].id}'),
+                      index: i,
+                      child: TrackTile(
+                        track: list[i],
+                        onTap: () => context.read<PlayerController>().playList(
+                          list,
+                          start: i,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
         ),
       ],

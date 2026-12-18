@@ -18,7 +18,11 @@ import '../core/player_controller.dart';
 import '../core/settings.dart';
 import 'controls.dart';
 import 'devices_sheet.dart';
+import 'artist_page.dart' show openArtist;
+import 'immersive.dart';
 import 'lyrics_view.dart';
+import 'notices.dart';
+import 'player_skins.dart';
 import 'sleep_timer.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -35,18 +39,26 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   late bool _lyrics = context.read<Settings>().showLyrics;
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: buildTheme(
-      Brightness.dark,
-      seed: Color(context.watch<Settings>().accent),
-      style: context.watch<Settings>().style,
-    ),
-    child: Builder(builder: _build),
-  );
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final o = SkinOpts.of(s);
+    final skinned = o.skin.id != 'original';
+    return Theme(
+      data: buildTheme(
+        skinned && o.light && !s.immersive ? Brightness.light : Brightness.dark,
+        seed: skinned ? o.color : Color(s.accent),
+        style: s.style,
+      ),
+      child: Builder(builder: _build),
+    );
+  }
 
   Widget _build(BuildContext context) {
     final p = context.watch<PlayerController>();
     final dl = context.watch<Downloads>();
+    final s = context.watch<Settings>();
+    final o = SkinOpts.of(s);
+    final skinned = o.skin.id != 'original';
     final t = p.current;
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
@@ -61,111 +73,160 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       );
     }
 
-    final details = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: landscape
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    String up(String v) => o.skin.upper ? v.toUpperCase() : v;
+    final titleStyle = theme.textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.bold,
+      fontFamily: skinned ? o.skin.font : null,
+      color: skinned ? Color.lerp(scheme.onSurface, o.color, 0.15) : null,
+      letterSpacing: o.skin.upper ? 1.2 : null,
+    );
+    final align = landscape
+        ? CrossAxisAlignment.start
+        : CrossAxisAlignment.start;
+
+    // Título + artista (tocar el artista abre su página) + favorito.
+    final heading = Row(
       children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: Text(
-            t.title,
-            key: ValueKey(t.id),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: landscape ? TextAlign.start : TextAlign.center,
-            style: Theme.of(context).textTheme.headlineMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: align,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: Text(
+                  up(t.title),
+                  key: ValueKey(t.id),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle,
+                ),
+              ),
+              const SizedBox(height: 4),
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: t.isSong && t.artist.isNotEmpty
+                    ? () => openArtist(context, t.artist)
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          up(t.artist),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFamily: skinned ? o.skin.font : null,
+                          ),
+                        ),
+                      ),
+                      if (t.isSong && t.artist.isNotEmpty)
+                        Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          t.artist,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        FavoriteButton(t),
+      ],
+    );
+
+    final actions = Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        IconButton(
+          tooltip: _lyrics ? 'Ocultar letra' : 'Ver letra',
+          isSelected: _lyrics,
+          onPressed: () => setState(() => _lyrics = !_lyrics),
+          icon: const Icon(Icons.lyrics_outlined),
         ),
+        IconButton(
+          tooltip: 'Sonido y calidad',
+          onPressed: () => showSoundSheet(context),
+          icon: const Icon(Icons.equalizer),
+        ),
+        IconButton(
+          tooltip: 'Cola',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('Cola')),
+                body: const QueuePage(),
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.queue_music),
+        ),
+        IconButton(
+          tooltip: 'Compartir',
+          onPressed: () => shareTrack(t),
+          icon: const Icon(Icons.share_outlined),
+        ),
+        IconButton(
+          tooltip: 'Añadir a una lista',
+          onPressed: () => addToPlaylistSheet(context, t),
+          icon: const Icon(Icons.playlist_add),
+        ),
+        if (!kIsWeb) const SleepTimerButton(),
+        if (dl.supported && t.isSong)
+          dl.isDownloading(t)
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : IconButton(
+                  tooltip: dl.isDownloaded(t) ? 'Descargada' : 'Descargar',
+                  onPressed: dl.isDownloaded(t) ? null : () => dl.download(t),
+                  icon: Icon(
+                    dl.isDownloaded(t) ? Icons.download_done : Icons.download,
+                  ),
+                ),
+        if (!kIsWeb) const DevicesButton(),
+      ],
+    );
+
+    final details = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heading,
         if (p.error != null) ...[
           const SizedBox(height: 8),
           Text(p.error!, style: const TextStyle(color: Colors.redAccent)),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        if (skinned && o.viz) ...[
+          SkinBars(o, height: 28),
+          const SizedBox(height: 4),
+        ],
         const SeekBar(),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const TransportControls(big: true, autofocusPlay: true),
-            const SizedBox(width: 8),
-            FavoriteButton(t),
-          ],
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: _lyrics ? 'Ocultar letra' : 'Ver letra',
-              isSelected: _lyrics,
-              onPressed: () => setState(() => _lyrics = !_lyrics),
-              icon: const Icon(Icons.lyrics_outlined),
-            ),
-            IconButton(
-              tooltip: 'Sonido y calidad',
-              onPressed: () => showSoundSheet(context),
-              icon: const Icon(Icons.equalizer),
-            ),
-            IconButton(
-              tooltip: 'Cola',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Cola')),
-                    body: const QueuePage(),
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.queue_music),
-            ),
-            IconButton(
-              tooltip: 'Compartir',
-              onPressed: () => shareTrack(t),
-              icon: const Icon(Icons.share_outlined),
-            ),
-            IconButton(
-              tooltip: 'Añadir a una lista',
-              onPressed: () => addToPlaylistSheet(context, t),
-              icon: const Icon(Icons.playlist_add),
-            ),
-            if (!kIsWeb) const SleepTimerButton(),
-            if (dl.supported && t.isSong)
-              dl.isDownloading(t)
-                  ? const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : IconButton(
-                      tooltip: dl.isDownloaded(t) ? 'Descargada' : 'Descargar',
-                      onPressed: dl.isDownloaded(t)
-                          ? null
-                          : () => dl.download(t),
-                      icon: Icon(
-                        dl.isDownloaded(t)
-                            ? Icons.download_done
-                            : Icons.download,
-                      ),
-                    ),
-            if (!kIsWeb) const DevicesButton(),
-          ],
-        ),
+        const SizedBox(height: 4),
+        const Center(child: TransportControls(big: true, autofocusPlay: true)),
+        const SizedBox(height: 4),
+        actions,
         if (p.isRemote) ...[
           const SizedBox(height: 8),
           Text(
             'Reproduciendo en ${p.remoteName}',
-            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.primary),
           ),
         ],
         if (hasVolumeControl || p.isRemote) ...[
@@ -173,6 +234,58 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           const VolumeControl(),
         ],
       ],
+    );
+
+    // Arriba: cerrar · "Reproduciendo n de N" · estilo · inmersivo.
+    final topBar = Row(
+      children: [
+        IconButton(
+          tooltip: 'Cerrar',
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.keyboard_arrow_down, size: 32),
+        ),
+        Expanded(
+          child: Column(
+            children: [
+              Text(
+                up('Reproduciendo'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              if (p.queue.length > 1)
+                Text(
+                  '${p.index + 1} de ${p.queue.length}',
+                  style: theme.textTheme.labelMedium,
+                ),
+            ],
+          ),
+        ),
+        if (p.notices.isNotEmpty)
+          IconButton(
+            tooltip: 'Avisos recientes',
+            onPressed: () => showNotices(context, p),
+            icon: const Icon(Icons.notifications_none),
+          ),
+        IconButton(
+          tooltip: s.immersive ? 'Salir del modo inmersivo' : 'Modo inmersivo',
+          isSelected: s.immersive,
+          onPressed: () => s.setImmersive(!s.immersive),
+          icon: const Icon(Icons.blur_on),
+        ),
+        IconButton(
+          tooltip: 'Estilo del reproductor',
+          onPressed: () => showSkinSheet(context),
+          icon: const Icon(Icons.palette_outlined),
+        ),
+      ],
+    );
+
+    final lyricsBox = LyricsView(
+      t,
+      // Sin letra: se ve la portada en su lugar.
+      fallback: _cover(context, p, t, art * (landscape ? 0.9 : 0.85), o),
     );
 
     return Scaffold(
@@ -183,23 +296,27 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         },
         child: Stack(
           children: [
-            // Fondo: degradado con el color de la carátula o la carátula difuminada.
-            Positioned.fill(child: Backdrop(t)),
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 500),
+                child: s.immersive
+                    ? ImmersiveBackground(t, key: const ValueKey('imm'))
+                    : skinned
+                    ? SkinBackground(o, key: ValueKey('sk-${o.skin.id}'))
+                    : Backdrop(t, key: const ValueKey('bd')),
+              ),
+            ),
             SafeArea(
               child: Column(
                 children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Cerrar',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.keyboard_arrow_down, size: 32),
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: topBar,
                   ),
                   Expanded(
                     child: Center(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
                         child: landscape
                             ? Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -208,10 +325,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                     SizedBox(
                                       width: art * 1.2,
                                       height: size.height * 0.75,
-                                      child: LyricsView(t),
+                                      child: lyricsBox,
                                     )
                                   else
-                                    _cover(context, p, t, art),
+                                    _cover(context, p, t, art, o),
                                   const SizedBox(width: 48),
                                   Flexible(
                                     child: ConstrainedBox(
@@ -224,19 +341,22 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                 ],
                               )
                             : SingleChildScrollView(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (_lyrics && t.isSong)
-                                      SizedBox(
-                                        height: art,
-                                        child: LyricsView(t),
-                                      )
-                                    else
-                                      _cover(context, p, t, art),
-                                    const SizedBox(height: 32),
-                                    details,
-                                  ],
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 560,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const SizedBox(height: 8),
+                                      if (_lyrics && t.isSong)
+                                        SizedBox(height: art, child: lyricsBox)
+                                      else
+                                        _cover(context, p, t, art, o),
+                                      const SizedBox(height: 24),
+                                      details,
+                                    ],
+                                  ),
                                 ),
                               ),
                       ),
@@ -252,8 +372,36 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   }
 
   /// Portada con gestos (deslizar = siguiente/anterior) y cambio animado.
-  Widget _cover(BuildContext context, PlayerController p, Track t, double art) {
+  Widget _cover(
+    BuildContext context,
+    PlayerController p,
+    Track t,
+    double art,
+    SkinOpts o,
+  ) {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final immersive = context.select<Settings, bool>((s) => s.immersive);
+    Widget cover = o.skin.id == 'original'
+        ? Artwork(t, key: ValueKey(t.id), size: art, high: true)
+        : SkinCover(o, t, art, key: ValueKey(t.id));
+    if (immersive && o.skin.id == 'original') {
+      // Inmersivo: la portada flota con una sombra de su propio color.
+      cover = DecoratedBox(
+        key: ValueKey(t.id),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: (CoverPalette.cached(t.id)?.colors.first ?? Colors.black)
+                  .withValues(alpha: 0.6),
+              blurRadius: 48,
+              spreadRadius: 4,
+            ),
+          ],
+        ),
+        child: cover,
+      );
+    }
     return GestureDetector(
       onHorizontalDragEnd: (d) {
         final v = d.primaryVelocity ?? 0;
@@ -288,7 +436,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
             );
           },
-          child: Artwork(t, key: ValueKey(t.id), size: art, high: true),
+          child: cover,
         ),
       ),
     );

@@ -24,6 +24,7 @@ import '../core/updater.dart';
 import '../core/web_share.dart';
 import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
+import 'player_skins.dart' show PlayerSkin, showSkinSheet;
 import 'sound_controls.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
@@ -183,6 +184,16 @@ class _AppearanceSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _Header('Estilo'),
+        ListTile(
+          leading: const Icon(Icons.palette_outlined),
+          title: const Text('Estilo del reproductor'),
+          subtitle: Text(
+            '${PlayerSkin.byId(s.playerSkin).name}'
+            '${s.immersive ? ' · inmersivo' : ''}',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => showSkinSheet(context),
+        ),
         SizedBox(
           height: 128,
           child: ListView(

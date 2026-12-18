@@ -8,8 +8,11 @@ import '../core/settings.dart';
 
 /// Letras que siguen la canción línea por línea (si hay versión sincronizada).
 class LyricsView extends StatefulWidget {
-  const LyricsView(this.track, {super.key});
+  const LyricsView(this.track, {super.key, this.fallback});
   final Track track;
+
+  /// Lo que se muestra mientras carga o si no hay letra (p. ej. la portada).
+  final Widget? fallback;
 
   @override
   State<LyricsView> createState() => _LyricsViewState();
@@ -109,11 +112,32 @@ class _LyricsViewState extends State<LyricsView> {
     return FutureBuilder<Lyrics>(
       future: _future,
       builder: (context, snap) {
+        final fb = widget.fallback;
+        if (snap.hasError) {
+          return Center(child: fb ?? const Text('No se pudo cargar la letra'));
+        }
         if (!snap.hasData) {
-          return const Center(child: CircularProgressIndicator());
+          if (fb == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Center(child: fb),
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ],
+          );
         }
         final l = snap.data!;
         if (l.isEmpty) {
+          if (fb != null) return Center(child: fb);
           return const Center(
             child: Text('No se encontró la letra de esta canción'),
           );

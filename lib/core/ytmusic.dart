@@ -12,6 +12,7 @@ class YtMusic {
   static final _base = Uri.parse('https://music.youtube.com/youtubei/v1/');
   static const _songsFilter = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
   static const _albumsFilter = 'EgWKAQIYAWoMEA4QChADEAQQCRAF';
+  static const _artistsFilter = 'EgWKAQIgAWoMEA4QChADEAQQCRAF';
   static const _ua =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
@@ -312,6 +313,204 @@ class YtMusic {
       );
     }
     return (a, tracks);
+  }
+
+  // --- Artistas ---
+
+  /// Busca artistas por nombre.
+  Future<List<ArtistInfo>> searchArtists(String query) async {
+    final data = await _post('search', {
+      'query': query,
+      'params': _artistsFilter,
+    });
+    return parseArtistResults(data);
+  }
+
+  /// Resultados de búsqueda de artistas (público para pruebas).
+  static List<ArtistInfo> parseArtistResults(Map<String, dynamic> data) {
+    final out = <ArtistInfo>[];
+    final seen = <String>{};
+    for (final r in _all(data, 'musicResponsiveListItemRenderer')) {
+      final id = _dig(r, ['navigationEndpoint', 'browseEndpoint', 'browseId']);
+      if (id is! String || !id.startsWith('UC') || !seen.add(id)) continue;
+      final cols = (r['flexColumns'] as List?) ?? const [];
+      String col(int i) => i < cols.length
+          ? _runs(
+              _dig(cols[i], [
+                'musicResponsiveListItemFlexColumnRenderer',
+                'text',
+              ]),
+            ).map((x) => x.text).join()
+          : '';
+      final name = col(0).trim();
+      if (name.isEmpty) continue;
+      out.add(
+        ArtistInfo(
+          id: id,
+          name: name,
+          thumb: _thumb(r['thumbnail']),
+          subtitle: col(1).trim(),
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Página completa de un artista.
+  Future<ArtistData> artist(String browseId) async {
+    final data = await _post('browse', {'browseId': browseId});
+    return parseArtist(browseId, data);
+  }
+
+  /// Página de artista (público para pruebas). Se recorre todo el árbol y se
+  /// clasifica por el tipo de enlace, así resiste cambios de estructura.
+  static ArtistData parseArtist(String browseId, Map<String, dynamic> data) {
+    final header =
+        _dig(data, ['header', 'musicImmersiveHeaderRenderer']) ??
+        _dig(data, ['header', 'musicVisualHeaderRenderer']) ??
+        _dig(data, ['header', 'musicHeaderRenderer']) ??
+        _all(data['header'], 'musicImmersiveHeaderRenderer').firstOrNull;
+    final name = _runs(_dig(header, ['title'])).map((x) => x.text).join();
+    final desc = _runs(_dig(header, ['description'])).map((x) => x.text).join();
+    final info = ArtistInfo(
+      id: browseId,
+      name: name,
+      thumb:
+          _thumb(_dig(header, ['thumbnail'])) ??
+          _thumb(_dig(header, ['foregroundThumbnail'])),
+    );
+    final contents = _dig(data, ['contents']);
+    // Canciones populares: el primer musicShelfRenderer.
+    final shelf = _all(contents, 'musicShelfRenderer').firstOrNull;
+    final songs = <Track>[];
+    for (final r in _all(shelf, 'musicResponsiveListItemRenderer')) {
+      final t = _songFromListItemStatic(r);
+      if (t == null || songs.any((x) => x.id == t.id)) continue;
+      songs.add(
+        t.artist.isEmpty
+            ? Track(
+                id: t.id,
+                title: t.title,
+                artist: name,
+                durationSec: t.durationSec,
+              )
+            : t,
+      );
+    }
+    String? songsId;
+    for (final b in _all(shelf, 'browseEndpoint')) {
+      final id = b['browseId'];
+      if (id is String && id.startsWith('VL')) {
+        songsId = id;
+        break;
+      }
+    }
+    final albums = <Album>[], singles = <Album>[];
+    final related = <ArtistInfo>[];
+    final seen = <String>{};
+    for (final c in _all(contents, 'musicCarouselShelfRenderer')) {
+      final title = _runs(
+        _dig(c, ['header', 'musicCarouselShelfBasicHeaderRenderer', 'title']),
+      ).map((x) => x.text).join().toLowerCase();
+      final singleShelf =
+          title.contains('sencillo') ||
+          title.contains('single') ||
+          RegExp(r'\bep\b').hasMatch(title);
+      for (final r in _all(c, 'musicTwoRowItemRenderer')) {
+        final id = _dig(r, [
+          'navigationEndpoint',
+          'browseEndpoint',
+          'browseId',
+        ]);
+        if (id is! String || id == browseId || !seen.add(id)) continue;
+        final t = _runs(_dig(r, ['title'])).map((x) => x.text).join();
+        final sub = _runs(_dig(r, ['subtitle']))
+            .map((x) => x.text.trim())
+            .where((x) => x.isNotEmpty && x != '•');
+        final thumb = _thumb(_dig(r, ['thumbnailRenderer']));
+        if (id.startsWith('MPRE')) {
+          final year = sub
+              .where((x) => RegExp(r'^\d{4}$').hasMatch(x))
+              .firstOrNull;
+          final kind = sub.firstOrNull?.toLowerCase() ?? '';
+          final a = Album(
+            id: id,
+            title: t,
+            artist: name,
+            year: year,
+            thumb: thumb,
+          );
+          final isSingle =
+              singleShelf ||
+              kind.startsWith('sencillo') ||
+              kind.startsWith('single') ||
+              kind == 'ep';
+          (isSingle ? singles : albums).add(a);
+        } else if (id.startsWith('UC')) {
+          related.add(
+            ArtistInfo(
+              id: id,
+              name: t,
+              thumb: thumb,
+              subtitle: sub.join(' · '),
+            ),
+          );
+        }
+      }
+    }
+    return ArtistData(
+      info: info,
+      songs: songs,
+      albums: albums,
+      singles: singles,
+      related: related,
+      songsBrowseId: songsId,
+      description: desc.isEmpty ? null : desc,
+    );
+  }
+
+  /// Todas las canciones de una lista (p. ej. "Canciones" del artista).
+  Future<List<Track>> playlistSongs(String browseId, String artist) async {
+    final data = await _post('browse', {'browseId': browseId});
+    final out = <Track>[];
+    for (final r in _all(data['contents'], 'musicResponsiveListItemRenderer')) {
+      final t = _songFromListItemStatic(r);
+      if (t == null || out.any((x) => x.id == t.id)) continue;
+      out.add(
+        t.artist.isEmpty
+            ? Track(
+                id: t.id,
+                title: t.title,
+                artist: artist,
+                durationSec: t.durationSec,
+              )
+            : t,
+      );
+    }
+    return out;
+  }
+
+  /// Todos los nodos con la clave [key] (búsqueda en profundidad, en orden).
+  static List<Map<String, dynamic>> _all(dynamic node, String key) {
+    final out = <Map<String, dynamic>>[];
+    void walk(dynamic o) {
+      if (o is Map) {
+        final hit = o[key];
+        if (hit is Map<String, dynamic>) {
+          out.add(hit);
+        }
+        for (final v in o.values) {
+          walk(v);
+        }
+      } else if (o is List) {
+        for (final v in o) {
+          walk(v);
+        }
+      }
+    }
+
+    walk(node);
+    return out;
   }
 
   /// URL de la miniatura más grande.

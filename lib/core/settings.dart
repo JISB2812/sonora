@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -151,6 +152,15 @@ class Settings extends ChangeNotifier {
   /// Canal de actualizaciones: true = beta (pruebas antes que el resto).
   bool betaChannel = false;
 
+  /// Estilo de la pantalla de reproducción ('original', 'futurista'…).
+  String playerSkin = 'original';
+
+  /// Personalización de cada estilo: {skin: {color, motion, viz, variant}}.
+  Map<String, Map<String, dynamic>> skinOpts = {};
+
+  /// Modo inmersivo: fondo animado con los colores de la portada.
+  bool immersive = false;
+
   /// Vibración corta al dar favorito, encolar o cambiar de pista.
   bool haptics = true;
 
@@ -202,6 +212,17 @@ class Settings extends ChangeNotifier {
     crossfadeSec = (_p.getDouble('crossfade') ?? 0).clamp(0, 12).toDouble();
     gapless = _p.getBool('gapless') ?? true;
     betaChannel = _p.getBool('betaChannel') ?? false;
+    playerSkin = _p.getString('playerSkin') ?? 'original';
+    immersive = _p.getBool('immersive') ?? false;
+    try {
+      skinOpts = {
+        for (final e
+            in (jsonDecode(_p.getString('skinOpts') ?? '{}') as Map).entries)
+          '${e.key}': (e.value as Map).cast<String, dynamic>(),
+      };
+    } catch (_) {
+      skinOpts = {};
+    }
     Haptics.enabled = haptics;
     listenBrainzToken = await Secrets.load(_p, 'lbToken');
     survey = _p.getInt('survey') ?? -1;
@@ -301,6 +322,23 @@ class Settings extends ChangeNotifier {
     crossfadeSec = v;
     _p.setDouble('crossfade', v);
   });
+  void setPlayerSkin(String v) => _set(() {
+    playerSkin = v;
+    _p.setString('playerSkin', v);
+  });
+
+  void setImmersive(bool v) => _set(() {
+    immersive = v;
+    _p.setBool('immersive', v);
+  });
+
+  /// Cambia una opción ([key]: color, motion, viz, variant) de un estilo.
+  void setSkinOpt(String skin, String key, Object? value) => _set(() {
+    final m = skinOpts.putIfAbsent(skin, () => {});
+    value == null ? m.remove(key) : m[key] = value;
+    _p.setString('skinOpts', jsonEncode(skinOpts));
+  });
+
   void setBetaChannel(bool v) => _set(() {
     betaChannel = v;
     _p.setBool('betaChannel', v);

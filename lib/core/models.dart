@@ -77,6 +77,44 @@ class Album {
   final String? thumb;
 }
 
+/// Artista de YouTube Music (resultado de búsqueda o "fans también…").
+class ArtistInfo {
+  const ArtistInfo({
+    required this.id,
+    required this.name,
+    this.thumb,
+    this.subtitle = '',
+  });
+
+  /// browseId de YouTube Music (UC…).
+  final String id;
+  final String name;
+  final String? thumb;
+  final String subtitle;
+}
+
+/// Página de artista de YouTube Music.
+class ArtistData {
+  const ArtistData({
+    required this.info,
+    this.songs = const [],
+    this.albums = const [],
+    this.singles = const [],
+    this.related = const [],
+    this.songsBrowseId,
+    this.description,
+  });
+  final ArtistInfo info;
+  final List<Track> songs;
+  final List<Album> albums;
+  final List<Album> singles;
+  final List<ArtistInfo> related;
+
+  /// Lista con todas sus canciones (VL…), si YouTube la ofrece.
+  final String? songsBrowseId;
+  final String? description;
+}
+
 String fmtDuration(Duration d) {
   final h = d.inHours;
   final m = d.inMinutes.remainder(60).toString().padLeft(h > 0 ? 2 : 1, '0');

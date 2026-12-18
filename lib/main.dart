@@ -27,6 +27,7 @@ import 'core/player_controller.dart';
 import 'core/updater.dart';
 import 'core/web_share.dart';
 import 'ui/app_shell.dart';
+import 'ui/notices.dart';
 import 'ui/profiles_page.dart';
 import 'ui/theme.dart';
 import 'ui/welcome_page.dart';
@@ -59,6 +60,7 @@ Future<void> main() async {
   final downloads = Downloads(source, settings, library.db);
   await downloads.load();
   final player = PlayerController(source, library, settings, downloads);
+  attachNotices(player);
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
@@ -113,6 +115,8 @@ class SonoraApp extends StatelessWidget {
     final settings = context.watch<Settings>();
     return MaterialApp(
       title: 'Sonora',
+      scaffoldMessengerKey: messengerKey,
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(
         Brightness.light,

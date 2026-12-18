@@ -60,4 +60,19 @@ class AudioMath {
     if (left <= lead + 8) return 1;
     return 0;
   }
+
+  /// Cortes seguidos que se intentan retomar antes de rendirse.
+  static const maxDrops = 6;
+
+  /// ¿El audio se cortó a mitad de canción (y no es el final de verdad)?
+  /// [total] = duración real (o la de los datos si aún no se sabe).
+  static bool isMidSongDrop({
+    required Duration position,
+    required Duration total,
+    required int drops,
+  }) =>
+      drops < maxDrops &&
+      total > const Duration(seconds: 30) &&
+      position > const Duration(seconds: 2) &&
+      position < total - const Duration(seconds: 5);
 }

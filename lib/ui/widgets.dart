@@ -14,6 +14,7 @@ import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
+import '../core/playlist_tools.dart' show sameSong;
 
 /// Color estable para una canción o artista sin portada (placeholder).
 Color placeholderColor(String seed, Brightness b) {
@@ -123,14 +124,29 @@ class TrackTile extends StatelessWidget {
     final player = context.watch<PlayerController>();
     final lib = context.watch<Library>();
     final dl = context.watch<Downloads>();
-    final isCurrent = player.current == track;
+    final isCurrent = sameSong(player.current, track);
     final sel = selected;
+    final scheme = Theme.of(context).colorScheme;
     return ListTile(
       autofocus: autofocus,
       selected: sel ?? isCurrent,
+      selectedTileColor: sel == null && isCurrent
+          ? scheme.primary.withValues(alpha: 0.12)
+          : null,
+      shape: sel == null && isCurrent
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+          : null,
       onLongPress: onLongPress,
       leading: sel == null
-          ? Artwork(track)
+          ? (isCurrent
+                ? Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Opacity(opacity: 0.45, child: Artwork(track)),
+                      PlayingBars(size: 20, color: scheme.primary),
+                    ],
+                  )
+                : Artwork(track))
           : Stack(
               alignment: Alignment.center,
               children: [
@@ -141,7 +157,14 @@ class TrackTile extends StatelessWidget {
                 ),
               ],
             ),
-      title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        track.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: isCurrent && sel == null
+            ? const TextStyle(fontWeight: FontWeight.bold)
+            : null,
+      ),
       subtitle: Text(
         subtitleExtra == null
             ? track.artist

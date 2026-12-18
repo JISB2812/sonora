@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../core/mini_window.dart';
 import '../core/platform.dart';
 import '../core/player_controller.dart';
+import 'artist_page.dart' show openArtist;
 import 'controls.dart';
 import 'devices_sheet.dart';
 import 'now_playing.dart';
@@ -71,18 +72,29 @@ class PlayerBar extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      Text(
-                        p.error ??
-                            (p.loading ? 'Buscando la mejor fuente…' : null) ??
-                            (p.isRemote
-                                ? 'En ${p.remoteName} · ${t.artist}'
-                                : t.artist),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: p.error != null
-                              ? Colors.redAccent
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                      GestureDetector(
+                        // Tocar el artista abre su página.
+                        onTap:
+                            p.error == null && !p.loading && t.artist.isNotEmpty
+                            ? () => openArtist(context, t.artist)
+                            : null,
+                        child: Text(
+                          p.error ??
+                              (p.loading
+                                  ? 'Buscando la mejor fuente…'
+                                  : null) ??
+                              (p.isRemote
+                                  ? 'En ${p.remoteName} · ${t.artist}'
+                                  : t.artist),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: p.error != null
+                                ? Colors.redAccent
+                                : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],

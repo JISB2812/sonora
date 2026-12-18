@@ -6,34 +6,89 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
+import '../core/playlist_tools.dart' show artistMatches;
 import 'album_page.dart';
 import 'widgets.dart';
 
-void openArtist(BuildContext context, String artist) {
-  Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => ArtistPage(artist: artist)));
+void openArtist(BuildContext context, String artist, {String? browseId}) {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => ArtistPage(artist: artist, browseId: browseId),
+    ),
+  );
 }
 
-/// Página de artista: populares, lo tuyo de ese artista, radio y "Seguir".
+/// Busca la página de YouTube Music del artista (por id o por nombre).
+Future<ArtistData?> loadArtistData(
+  MusicSource src,
+  String name, {
+  String? browseId,
+}) async {
+  if (!src.artistsSupported) return null;
+  var id = browseId;
+  if (id == null) {
+    final found = await src.searchArtists(name);
+    id =
+        found.where((a) => artistMatches(name, a.name)).firstOrNull?.id ??
+        found.firstOrNull?.id;
+  }
+  if (id == null) return null;
+  return src.artist(id);
+}
+
+/// Página de artista: foto, reproducir, populares, álbumes, sencillos,
+/// artistas parecidos, lo tuyo y "Seguir".
 class ArtistPage extends StatefulWidget {
-  const ArtistPage({super.key, required this.artist});
+  const ArtistPage({super.key, required this.artist, this.browseId});
   final String artist;
+  final String? browseId;
 
   @override
   State<ArtistPage> createState() => _ArtistPageState();
 }
 
 class _ArtistPageState extends State<ArtistPage> {
+  late Future<ArtistData?> _data = _loadData();
   late Future<List<Track>> _top = _load();
+  bool _allSongs = false;
+
+  String get _name => widget.artist;
 
   /// ¿La canción es de este artista? (los resultados traen colaboraciones).
-  bool _isBy(Track t) =>
-      t.artist.toLowerCase().contains(widget.artist.toLowerCase());
+  bool _isBy(Track t) => t.artist.toLowerCase().contains(_name.toLowerCase());
+
+  Future<ArtistData?> _loadData() => loadArtistData(
+    context.read<MusicSource>(),
+    _name,
+    browseId: widget.browseId,
+  ).catchError((_) => null);
 
   Future<List<Track>> _load() async {
-    final all = await context.read<MusicSource>().shelf(widget.artist);
+    final src = context.read<MusicSource>();
+    final d = await _data;
+    if (d != null && d.songs.isNotEmpty) return d.songs;
+    final all = await src.shelf(_name);
     final mine = all.where(_isBy).toList();
     return mine.length >= 5 ? mine : all;
+  }
+
+  Future<void> _showAll(ArtistData d) async {
+    final id = d.songsBrowseId;
+    if (id == null) return setState(() => _allSongs = true);
+    final src = context.read<MusicSource>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final all = await src.playlistSongs(id, d.info.name);
+      if (!mounted) return;
+      setState(() {
+        _top = Future.value(all.isEmpty ? d.songs : all);
+        _allSongs = true;
+      });
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('No se pudieron cargar todas.')),
+      );
+    }
   }
 
   Future<void> _radio(List<Track> top) async {
@@ -44,121 +99,147 @@ class _ArtistPageState extends State<ArtistPage> {
     await p.playList([top.first, ...rel.where((t) => t.id != top.first.id)]);
   }
 
+  Future<void> _refresh() async {
+    setState(() {
+      _data = _loadData();
+      _top = _load();
+      _allSongs = false;
+    });
+    await _top.catchError((_) => <Track>[]);
+  }
+
   @override
   Widget build(BuildContext context) {
+    return FutureBuilder<ArtistData?>(
+      future: _data,
+      builder: (context, dsnap) => FutureBuilder<List<Track>>(
+        future: _top,
+        builder: (context, snap) => _page(context, dsnap.data, snap),
+      ),
+    );
+  }
+
+  Widget _page(
+    BuildContext context,
+    ArtistData? d,
+    AsyncSnapshot<List<Track>> snap,
+  ) {
     final lib = context.watch<Library>();
+    final scheme = Theme.of(context).colorScheme;
     final yours = [
       ...lib.favorites.where(_isBy),
       ...lib.history.where((t) => _isBy(t) && !lib.favorites.contains(t)),
     ].take(10).toList();
-    final plays = lib.artistPlays[widget.artist] ?? 0;
-    final following = lib.isFollowing(widget.artist);
+    final plays = lib.artistPlays[_name] ?? 0;
+    final following = lib.isFollowing(_name);
+    final top = snap.data ?? const <Track>[];
+    final shown = _allSongs ? top : top.take(5).toList();
+    final photo =
+        d?.info.thumb ??
+        (top.isNotEmpty
+            ? top.first.thumbHigh
+            : (yours.isNotEmpty ? yours.first.thumbHigh : null));
+    final player = context.read<PlayerController>();
+    final width = MediaQuery.sizeOf(context).width;
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.artist)),
-      body: FutureBuilder<List<Track>>(
-        future: _top,
-        builder: (context, snap) {
-          final top = snap.data ?? const <Track>[];
-          final cover = top.isNotEmpty
-              ? top.first
-              : (yours.isNotEmpty ? yours.first : null);
-          return RefreshIndicator(
-            onRefresh: () async {
-              setState(() => _top = _load());
-              await _top.catchError((_) => <Track>[]);
-            },
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 24),
-              children: [
-                const SizedBox(height: 12),
-                Center(
-                  child: CircleAvatar(
-                    radius: 64,
-                    backgroundColor: placeholderColor(
-                      widget.artist,
-                      Theme.of(context).brightness,
-                    ),
-                    foregroundImage: cover == null
-                        ? null
-                        : CachedNetImage.of(cover.thumb),
-                    child: Text(
-                      widget.artist.isEmpty
-                          ? '?'
-                          : widget.artist.characters.first.toUpperCase(),
-                      style: const TextStyle(fontSize: 40),
-                    ),
-                  ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              expandedHeight: (width * 0.75).clamp(220.0, 380.0),
+              flexibleSpace: FlexibleSpaceBar(
+                title: Text(
+                  _name,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  widget.artist,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                if (plays > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      plays == 1
-                          ? 'Lo escuchaste 1 vez'
-                          : 'Lo escuchaste $plays veces',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
+                background: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    FilledButton.icon(
-                      onPressed: top.isEmpty
-                          ? null
-                          : () =>
-                                context.read<PlayerController>().playList(top),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Reproducir'),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: top.isEmpty
-                          ? null
-                          : () => context.read<PlayerController>().playList(
-                              List.of(top)..shuffle(),
-                            ),
-                      icon: const Icon(Icons.shuffle),
-                      label: const Text('Aleatorio'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: top.isEmpty ? null : () => _radio(top),
-                      icon: const Icon(Icons.radio),
-                      label: const Text('Radio del artista'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => lib.toggleFollow(widget.artist),
-                      icon: Icon(following ? Icons.check : Icons.person_add),
-                      label: Text(following ? 'Siguiendo' : 'Seguir'),
+                    if (photo != null)
+                      Image(
+                        image: CachedNetImage.of(photo),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox(),
+                      )
+                    else
+                      ColoredBox(
+                        color: placeholderColor(
+                          _name,
+                          Theme.of(context).brightness,
+                        ),
+                      ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            scheme.surface.withValues(alpha: 0.95),
+                          ],
+                          stops: const [0.45, 1],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                if (context.read<MusicSource>().albumsSupported)
-                  AlbumShelf(query: widget.artist),
-                if (yours.isNotEmpty) ...[
-                  _title(context, 'Lo tuyo de ${widget.artist}'),
-                  for (final (i, t) in yours.indexed)
-                    TrackTile(
-                      track: t,
-                      onTap: () => context.read<PlayerController>().playList(
-                        yours,
-                        start: i,
+              ),
+            ),
+            SliverList.list(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                  child: Text(
+                    [
+                      if (d != null && d.info.subtitle.isNotEmpty)
+                        d.info.subtitle,
+                      if (plays > 0)
+                        plays == 1
+                            ? 'Lo escuchaste 1 vez'
+                            : 'Lo escuchaste $plays veces',
+                    ].join(' · '),
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+                  child: Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => lib.toggleFollow(_name),
+                        icon: Icon(following ? Icons.check : Icons.person_add),
+                        label: Text(following ? 'Siguiendo' : 'Seguir'),
                       ),
-                    ),
-                ],
-                _title(context, 'Canciones populares'),
+                      IconButton(
+                        tooltip: 'Radio del artista',
+                        onPressed: top.isEmpty ? null : () => _radio(top),
+                        icon: const Icon(Icons.radio),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: 'Aleatorio',
+                        onPressed: top.isEmpty
+                            ? null
+                            : () => player.playList(List.of(top)..shuffle()),
+                        icon: const Icon(Icons.shuffle),
+                      ),
+                      const SizedBox(width: 4),
+                      FloatingActionButton(
+                        heroTag: null,
+                        tooltip: 'Reproducir',
+                        shape: const CircleBorder(),
+                        onPressed: top.isEmpty
+                            ? null
+                            : () => player.playList(top),
+                        child: const Icon(Icons.play_arrow, size: 32),
+                      ),
+                    ],
+                  ),
+                ),
+                _title(context, 'Populares'),
                 if (snap.connectionState != ConnectionState.done)
                   const Padding(
                     padding: EdgeInsets.all(32),
@@ -172,35 +253,223 @@ class _ArtistPageState extends State<ArtistPage> {
                         const Text('No pudimos cargar sus canciones.'),
                         const SizedBox(height: 8),
                         TextButton(
-                          onPressed: () => setState(() => _top = _load()),
+                          onPressed: _refresh,
                           child: const Text('Reintentar'),
                         ),
                       ],
                     ),
                   )
-                else
-                  for (final (i, t) in top.indexed)
+                else ...[
+                  for (final (i, t) in shown.indexed)
                     Stagger(
                       key: ValueKey('a-${t.id}'),
                       index: i,
                       child: TrackTile(
                         track: t,
-                        onTap: () => context.read<PlayerController>().playList(
-                          top,
-                          start: i,
-                        ),
+                        onTap: () => player.playList(top, start: i),
                       ),
                     ),
+                  if (!_allSongs &&
+                      (top.length > 5 || d?.songsBrowseId != null))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => d == null
+                            ? setState(() => _allSongs = true)
+                            : _showAll(d),
+                        child: const Text('Ver todas sus canciones'),
+                      ),
+                    ),
+                ],
+                if (d != null) ...[
+                  AlbumRow(title: 'Álbumes', albums: d.albums),
+                  AlbumRow(title: 'Sencillos y EP', albums: d.singles),
+                ] else if (context.read<MusicSource>().albumsSupported)
+                  AlbumShelf(query: _name),
+                if (d != null && d.related.isNotEmpty) ...[
+                  _title(context, 'Fans también escuchan'),
+                  ArtistRow(artists: d.related),
+                ],
+                if (yours.isNotEmpty) ...[
+                  _title(context, 'Lo tuyo de $_name'),
+                  for (final (i, t) in yours.indexed)
+                    TrackTile(
+                      track: t,
+                      onTap: () => player.playList(yours, start: i),
+                    ),
+                ],
+                if (d?.description != null) ...[
+                  _title(context, 'Acerca de'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      d!.description!,
+                      maxLines: 8,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 24),
               ],
             ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
 
   Widget _title(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-    child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.titleLarge
+          ?.copyWith(fontWeight: FontWeight.bold),
+    ),
   );
+}
+
+/// Fila horizontal de artistas (círculos) que abre su página.
+class ArtistRow extends StatelessWidget {
+  const ArtistRow({super.key, required this.artists});
+  final List<ArtistInfo> artists;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 150,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: artists.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 12),
+      itemBuilder: (context, i) {
+        final a = artists[i];
+        return InkWell(
+          borderRadius: BorderRadius.circular(60),
+          onTap: () => openArtist(context, a.name, browseId: a.id),
+          child: SizedBox(
+            width: 110,
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 50,
+                  backgroundColor: placeholderColor(
+                    a.name,
+                    Theme.of(context).brightness,
+                  ),
+                  foregroundImage: a.thumb == null
+                      ? null
+                      : CachedNetImage.of(a.thumb!),
+                  child: Text(
+                    a.name.isEmpty ? '?' : a.name.characters.first,
+                    style: const TextStyle(fontSize: 28),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  a.name,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// Tarjeta de artista arriba de los resultados de búsqueda.
+class ArtistCard extends StatelessWidget {
+  const ArtistCard({super.key, required this.artist});
+  final ArtistInfo artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final lib = context.watch<Library>();
+    final following = lib.isFollowing(artist.name);
+    Future<void> play({bool shuffle = false}) async {
+      final p = context.read<PlayerController>();
+      final d = await context.read<MusicSource>().artist(artist.id);
+      if (d.songs.isEmpty) return;
+      await p.playList(shuffle ? (List.of(d.songs)..shuffle()) : d.songs);
+    }
+
+    return Card(
+      margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      color: scheme.surfaceContainerHigh,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => openArtist(context, artist.name, browseId: artist.id),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 40,
+                backgroundColor: placeholderColor(
+                  artist.name,
+                  Theme.of(context).brightness,
+                ),
+                foregroundImage: artist.thumb == null
+                    ? null
+                    : CachedNetImage.of(artist.thumb!),
+                child: Text(
+                  artist.name.isEmpty ? '?' : artist.name.characters.first,
+                  style: const TextStyle(fontSize: 28),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      artist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    Text(
+                      artist.subtitle.isEmpty ? 'Artista' : artist.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        FilledButton.icon(
+                          onPressed: play,
+                          icon: const Icon(Icons.play_arrow),
+                          label: const Text('Reproducir'),
+                        ),
+                        IconButton(
+                          tooltip: 'Aleatorio',
+                          onPressed: () => play(shuffle: true),
+                          icon: const Icon(Icons.shuffle),
+                        ),
+                        IconButton(
+                          tooltip: following ? 'Siguiendo' : 'Seguir',
+                          isSelected: following,
+                          onPressed: () => lib.toggleFollow(artist.name),
+                          icon: Icon(
+                            following ? Icons.check : Icons.person_add_alt,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

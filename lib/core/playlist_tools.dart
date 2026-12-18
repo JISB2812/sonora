@@ -211,3 +211,38 @@ class TrackFilter {
     DurationFilter.long => t.durationSec > 300,
   };
 }
+
+/// Clave para comparar canciones aunque sean otra versión del mismo tema:
+/// sin tildes, sin lo que va entre paréntesis/corchetes y solo letras/números.
+String songKey(String title, String artist) {
+  String clean(String s) => TrackFilter._fold(s)
+      .replaceAll(RegExp(r'[\(\[][^\)\]]*[\)\]]'), ' ')
+      .replaceAll(
+        RegExp(r'\b(official|video|audio|lyrics?|letra|hd|4k)\b'),
+        ' ',
+      )
+      .replaceAll(RegExp(r'[^a-z0-9ñ]+'), '');
+  final a = clean(artist.split(RegExp(r',|&| feat| ft\.?| x ')).first);
+  return '${clean(title)}|$a';
+}
+
+/// ¿[a] y [b] son la misma canción? (mismo id o mismo título y artista).
+bool sameSong(Track? a, Track? b) {
+  if (a == null || b == null) return false;
+  if (a.id == b.id) return true;
+  if (a.title.isEmpty || b.title.isEmpty) return false;
+  return songKey(a.title, a.artist) == songKey(b.title, b.artist);
+}
+
+/// ¿La búsqueda [query] apunta al artista [name]? (para mostrar su tarjeta).
+bool artistMatches(String query, String name) {
+  String c(String s) =>
+      TrackFilter._fold(s).replaceAll(RegExp(r'[^a-z0-9ñ ]+'), '').trim();
+  final q = c(query), n = c(name);
+  if (q.length < 2 || n.isEmpty) return false;
+  if (q == n) return true;
+  // "yiruma river flows" → Yiruma; "soda" → Soda Stereo.
+  if (q.startsWith('$n ')) return true;
+  if (q.length >= 3 && n.startsWith('$q ')) return true;
+  return q.length >= 3 && n.startsWith(q) && q.length * 2 >= n.length;
+}
