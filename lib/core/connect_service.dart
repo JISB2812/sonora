@@ -430,6 +430,24 @@ class ConnectService extends ChangeNotifier {
       }
       return;
     }
+    if (req.uri.path == '/resolve' && ip0 != null && isLocalAddress(ip0)) {
+      final res = req.response..headers.contentType = ContentType.json;
+      try {
+        final q =
+            AudioQuality.values.asNameMap()[req.uri.queryParameters['q']] ??
+            AudioQuality.high;
+        final a = await player.source.rawAudioUrl(
+          req.uri.queryParameters['id'] ?? '',
+          q,
+        );
+        res.write(jsonEncode({'url': a.url.toString(), 'h': a.headers}));
+      } catch (e) {
+        res.statusCode = HttpStatus.serviceUnavailable;
+        res.write(jsonEncode({'err': '$e'}));
+      }
+      await res.close();
+      return;
+    }
     if (httpHandler != null &&
         ip0 != null &&
         isLocalAddress(ip0) &&
@@ -500,7 +518,7 @@ class ConnectService extends ChangeNotifier {
     String id,
     AudioQuality quality,
   ) async {
-    if (_clients.isEmpty) return null;
+    if (_clients.isEmpty) return _resolveViaLan(id, quality);
     final rid = ++_rid;
     final c = _resolving[rid] = Completer();
     final msg = jsonEncode({
@@ -525,10 +543,47 @@ class ConnectService extends ChangeNotifier {
         (m['h'] as Map? ?? const {}).map((k, v) => MapEntry('$k', '$v')),
       );
     } catch (_) {
-      return null;
+      return _resolveViaLan(id, quality);
     } finally {
       _resolving.remove(rid);
     }
+  }
+
+  /// Sin celular conectado: se pregunta a los otros Sonora de la casa
+  /// (celulares, tablet, PC) por HTTP.
+  Future<AudioSource?> _resolveViaLan(String id, AudioQuality quality) async {
+    final list = visibleDevices
+        .where((d) => d.build > 0 && d.form != 'tv')
+        .toList();
+    for (final d in list) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 3);
+      try {
+        final req = await client.getUrl(
+          Uri(
+            scheme: 'http',
+            host: d.address.address,
+            port: d.port,
+            path: '/resolve',
+            queryParameters: {'id': id, 'q': quality.name},
+          ),
+        );
+        final res = await req.close().timeout(const Duration(seconds: 20));
+        final m = jsonDecode(await utf8.decodeStream(res));
+        if (res.statusCode == 200 && m is Map && m['url'] is String) {
+          Diag.log('Connect: audio resuelto por ${d.name}');
+          return AudioSource(
+            Uri.parse(m['url'] as String),
+            (m['h'] as Map? ?? const {}).map((k, v) => MapEntry('$k', '$v')),
+          );
+        }
+        Diag.log('Connect: ${d.name} tampoco pudo (${res.statusCode})');
+      } catch (_) {
+      } finally {
+        client.close(force: true);
+      }
+    }
+    return null;
   }
 
   /// Pregunta al dueño de este equipo (diálogo de 30 s). [purpose]:
