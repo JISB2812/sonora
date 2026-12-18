@@ -17,9 +17,10 @@ import 'models.dart';
 /// tarda microsegundos), así la UI sigue trabajando con listas en memoria
 /// y cada cambio queda guardado al instante dentro de una transacción.
 class LibraryDb {
-  LibraryDb(this.db) {
+  /// [upTo]: solo para pruebas de migración (esquemas viejos).
+  LibraryDb(this.db, {int upTo = schemaVersion}) {
     db.execute('PRAGMA foreign_keys = ON');
-    _migrate();
+    _migrate(upTo);
   }
 
   /// Base en memoria (pruebas o cuando el equipo no permite archivo).
@@ -28,7 +29,7 @@ class LibraryDb {
   final CommonDatabase db;
 
   /// Versión del esquema. Cada cambio suma un paso en [_steps].
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
 
   /// Abre la base del equipo. Si el archivo está dañado lo aparta y crea
   /// uno nuevo (los datos se vuelven a importar de la copia anterior).
@@ -103,23 +104,33 @@ class LibraryDb {
         path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
         quality TEXT, at INTEGER NOT NULL)''',
     ],
+    // v3: listas con descripción, fijadas y fecha de agregado; estilos.
+    [
+      'ALTER TABLE playlists ADD COLUMN description TEXT',
+      'ALTER TABLE playlists ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE playlist_items ADD COLUMN added INTEGER NOT NULL DEFAULT 0',
+      '''CREATE TABLE IF NOT EXISTS track_styles(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL, style TEXT NOT NULL,
+        PRIMARY KEY(profile_id, track_id))''',
+    ],
   ];
 
   int get userVersion =>
       db.select('PRAGMA user_version').first.values.first as int;
 
-  void _migrate() {
+  void _migrate(int to) {
     final from = userVersion;
-    if (from >= schemaVersion) return;
+    if (from >= to) return;
     tx(() {
-      for (var v = from; v < schemaVersion; v++) {
+      for (var v = from; v < to; v++) {
         for (final sql in _steps[v]) {
           db.execute(sql);
         }
       }
-      db.execute('PRAGMA user_version = $schemaVersion');
+      db.execute('PRAGMA user_version = $to');
     });
-    Diag.log('base: esquema $from → $schemaVersion');
+    Diag.log('base: esquema $from → $to');
   }
 
   /// Ejecuta [f] en una transacción: todo o nada.
@@ -216,6 +227,7 @@ class LibraryDb {
       'kv',
       'podcast_subs',
       'podcast_progress',
+      'track_styles',
     ]) {
       db.execute('DELETE FROM $t WHERE profile_id = ?', [pid]);
     }
@@ -318,6 +330,13 @@ class LibraryDb {
       (_track(r), r['n'] as int),
   ];
 
+  /// Veces que se escuchó cada canción.
+  Map<String, int> playsByTrack(String pid) => _group(
+    'SELECT track_id k, count(*) n FROM plays WHERE profile_id = ? '
+    'GROUP BY track_id',
+    [pid],
+  );
+
   /// Veces que se saltó cada canción.
   Map<String, int> skipsByTrack(String pid) => _group(
     'SELECT track_id k, count(*) n FROM plays '
@@ -333,16 +352,25 @@ class LibraryDb {
       'SELECT * FROM playlists WHERE profile_id = ? ORDER BY pos',
       [pid],
     )) {
-      out.add(
-        Playlist(r['id'] as String, r['name'] as String, [
-          for (final t in db.select(
-            'SELECT t.json FROM playlist_items i JOIN tracks t '
-            'ON t.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.pos',
-            [r['id']],
-          ))
-            _track(t),
-        ], r['src'] as String?),
-      );
+      final l =
+          Playlist(
+              r['id'] as String,
+              r['name'] as String,
+              [],
+              r['src'] as String?,
+            )
+            ..description = r['description'] as String?
+            ..pinned = r['pinned'] == 1;
+      for (final t in db.select(
+        'SELECT t.json, i.added FROM playlist_items i JOIN tracks t '
+        'ON t.id = i.track_id WHERE i.playlist_id = ? ORDER BY i.pos',
+        [r['id']],
+      )) {
+        final tr = _track(t);
+        l.tracks.add(tr);
+        if (t['added'] as int > 0) l.added[tr.id] = t['added'] as int;
+      }
+      out.add(l);
     }
     return out;
   }
@@ -351,19 +379,20 @@ class LibraryDb {
   void setPlaylists(String pid, List<Playlist> lists) => tx(() {
     db.execute('DELETE FROM playlists WHERE profile_id = ?', [pid]);
     final item = db.prepare(
-      'INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES(?,?,?)',
+      'INSERT INTO playlist_items(playlist_id, pos, track_id, added) '
+      'VALUES(?,?,?,?)',
     );
     try {
       for (var i = 0; i < lists.length; i++) {
         final l = lists[i];
         db.execute(
-          'INSERT INTO playlists(id, profile_id, name, src, pos) '
-          'VALUES(?,?,?,?,?)',
-          [l.id, pid, l.name, l.source, i],
+          'INSERT INTO playlists(id, profile_id, name, src, pos, description, '
+          'pinned) VALUES(?,?,?,?,?,?,?)',
+          [l.id, pid, l.name, l.source, i, l.description, l.pinned ? 1 : 0],
         );
         for (var j = 0; j < l.tracks.length; j++) {
           putTrack(l.tracks[j]);
-          item.execute([l.id, j, l.tracks[j].id]);
+          item.execute([l.id, j, l.tracks[j].id, l.added[l.tracks[j].id] ?? 0]);
         }
       }
     } finally {
@@ -487,6 +516,35 @@ class LibraryDb {
   void removeDownload(String id) =>
       db.execute('DELETE FROM downloads WHERE track_id = ?', [id]);
 
+  // --- Estilos (género que el usuario o la app le pone a cada canción) ---
+
+  Map<String, String> styles(String pid) => {
+    for (final r in db.select(
+      'SELECT track_id, style FROM track_styles WHERE profile_id = ?',
+      [pid],
+    ))
+      r['track_id'] as String: r['style'] as String,
+  };
+
+  void setStyles(String pid, Iterable<String> trackIds, String? style) =>
+      tx(() {
+        for (final id in trackIds) {
+          if (style == null || style.trim().isEmpty) {
+            db.execute(
+              'DELETE FROM track_styles WHERE profile_id = ? AND track_id = ?',
+              [pid, id],
+            );
+          } else {
+            db.execute(
+              'INSERT INTO track_styles(profile_id, track_id, style) '
+              'VALUES(?,?,?) ON CONFLICT(profile_id, track_id) '
+              'DO UPDATE SET style = excluded.style',
+              [pid, id, style.trim()],
+            );
+          }
+        }
+      });
+
   // --- Copia de seguridad ---
 
   static const _dumpTables = [
@@ -500,6 +558,7 @@ class LibraryDb {
     'kv',
     'podcast_subs',
     'podcast_progress',
+    'track_styles',
   ];
 
   /// Todas las filas, tabla por tabla (para exportar).
@@ -546,15 +605,28 @@ class Playlist {
   /// Origen (por ejemplo "Spotify"), solo informativo.
   final String? source;
 
+  /// Descripción opcional.
+  String? description;
+
+  /// Fijada arriba en "Tus listas".
+  bool pinned = false;
+
+  /// Cuándo se agregó cada canción (id → ms desde 1970).
+  final Map<String, int> added = {};
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'src': source,
+    if (description != null) 'desc': description,
+    if (pinned) 'pin': true,
     'tracks': tracks.map((t) => t.toJson()).toList(),
   };
   factory Playlist.fromJson(Map<String, dynamic> j) =>
       Playlist(j['id'] as String, j['name'] as String, [
-        for (final t in (j['tracks'] as List? ?? const []))
-          Track.fromJson(t as Map<String, dynamic>),
-      ], j['src'] as String?);
+          for (final t in (j['tracks'] as List? ?? const []))
+            Track.fromJson(t as Map<String, dynamic>),
+        ], j['src'] as String?)
+        ..description = j['desc'] as String?
+        ..pinned = j['pin'] == true;
 }

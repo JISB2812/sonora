@@ -8,7 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/image_cache.dart';
 
 import 'artist_page.dart';
-import 'playlists_page.dart' show addToPlaylistSheet;
+import 'playlists_page.dart' show addToPlaylistSheet, pickStyle;
 
 import '../core/downloads.dart';
 import '../core/library.dart';
@@ -101,10 +101,22 @@ class TrackTile extends StatelessWidget {
     required this.track,
     required this.onTap,
     this.autofocus = false,
+    this.onLongPress,
+    this.selected,
+    this.subtitleExtra,
   });
   final Track track;
   final VoidCallback onTap;
   final bool autofocus;
+
+  /// Mantener pulsado (p. ej. para empezar a seleccionar).
+  final VoidCallback? onLongPress;
+
+  /// En modo selección: true/false muestra la casilla; null = normal.
+  final bool? selected;
+
+  /// Texto extra tras el artista (p. ej. el estilo).
+  final String? subtitleExtra;
 
   @override
   Widget build(BuildContext context) {
@@ -112,119 +124,169 @@ class TrackTile extends StatelessWidget {
     final lib = context.watch<Library>();
     final dl = context.watch<Downloads>();
     final isCurrent = player.current == track;
+    final sel = selected;
     return ListTile(
       autofocus: autofocus,
-      selected: isCurrent,
-      leading: Artwork(track),
+      selected: sel ?? isCurrent,
+      onLongPress: onLongPress,
+      leading: sel == null
+          ? Artwork(track)
+          : Stack(
+              alignment: Alignment.center,
+              children: [
+                Opacity(opacity: sel ? 0.35 : 1, child: Artwork(track)),
+                Icon(
+                  sel ? Icons.check_circle : Icons.radio_button_unchecked,
+                  semanticLabel: sel ? 'Seleccionada' : 'Sin seleccionar',
+                ),
+              ],
+            ),
       title: Text(track.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        track.artist,
+        subtitleExtra == null
+            ? track.artist
+            : '${track.artist} · $subtitleExtra',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Anillo de progreso que se convierte en check al terminar.
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-            child: dl.isDownloading(track)
-                ? Padding(
-                    key: const ValueKey('dl'),
-                    padding: const EdgeInsets.only(right: 8),
-                    child: SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        value: dl.progress[track.id],
+      trailing: sel != null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Anillo de progreso que se convierte en check al terminar.
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  transitionBuilder: (c, a) =>
+                      ScaleTransition(scale: a, child: c),
+                  child: dl.isDownloading(track)
+                      ? Padding(
+                          key: const ValueKey('dl'),
+                          padding: const EdgeInsets.only(right: 8),
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: dl.progress[track.id],
+                            ),
+                          ),
+                        )
+                      : dl.isDownloaded(track)
+                      ? const Padding(
+                          key: ValueKey('ok'),
+                          padding: EdgeInsets.only(right: 8),
+                          child: Icon(
+                            Icons.download_done,
+                            size: 18,
+                            semanticLabel: 'Descargada',
+                          ),
+                        )
+                      : const SizedBox(key: ValueKey('none')),
+                ),
+                if (track.durationSec > 0)
+                  Text(
+                    fmtDuration(track.duration),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                PopupMenuButton<String>(
+                  tooltip: 'Opciones',
+                  onSelected: (v) {
+                    final p = context.read<PlayerController>();
+                    switch (v) {
+                      case 'next':
+                        p.playNext(track);
+                      case 'queue':
+                        p.addToQueue(track);
+                      case 'fav':
+                        lib.toggleFavorite(track);
+                      case 'list':
+                        addToPlaylistSheet(context, track);
+                      case 'dl':
+                        dl.download(track);
+                      case 'undl':
+                        dl.remove(track);
+                      case 'link':
+                        copyTrackLink(context, track);
+                      case 'share':
+                        shareTrack(track);
+                      case 'artist':
+                        openArtist(context, track.artist);
+                      case 'follow':
+                        lib.toggleFollow(track.artist);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              lib.isFollowing(track.artist)
+                                  ? 'Ahora sigues a ${track.artist}'
+                                  : 'Dejaste de seguir a ${track.artist}',
+                            ),
+                          ),
+                        );
+                      case 'style':
+                        pickStyle(context, [track]);
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'next',
+                      child: Text('Reproducir a continuación'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'queue',
+                      child: Text('Añadir a la cola'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'list',
+                      child: Text('Añadir a una lista'),
+                    ),
+                    if (track.isSong && track.artist.isNotEmpty) ...[
+                      const PopupMenuItem(
+                        value: 'artist',
+                        child: Text('Ir al artista'),
+                      ),
+                      PopupMenuItem(
+                        value: 'follow',
+                        child: Text(
+                          lib.isFollowing(track.artist)
+                              ? 'Dejar de seguir a ${track.artist}'
+                              : 'Seguir a ${track.artist}',
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'style',
+                        child: Text('Poner estilo'),
+                      ),
+                    ],
+                    const PopupMenuItem(
+                      value: 'share',
+                      child: Text('Compartir'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'link',
+                      child: Text('Copiar enlace'),
+                    ),
+                    PopupMenuItem(
+                      value: 'fav',
+                      child: Text(
+                        lib.isFavorite(track)
+                            ? 'Quitar de favoritos'
+                            : 'Añadir a favoritos',
                       ),
                     ),
-                  )
-                : dl.isDownloaded(track)
-                ? const Padding(
-                    key: ValueKey('ok'),
-                    padding: EdgeInsets.only(right: 8),
-                    child: Icon(
-                      Icons.download_done,
-                      size: 18,
-                      semanticLabel: 'Descargada',
-                    ),
-                  )
-                : const SizedBox(key: ValueKey('none')),
-          ),
-          if (track.durationSec > 0)
-            Text(
-              fmtDuration(track.duration),
-              style: Theme.of(context).textTheme.bodySmall,
+                    if (dl.supported && !dl.isDownloading(track))
+                      PopupMenuItem(
+                        value: dl.isDownloaded(track) ? 'undl' : 'dl',
+                        child: Text(
+                          dl.isDownloaded(track)
+                              ? 'Borrar descarga'
+                              : 'Descargar para escuchar sin conexión',
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ),
-          PopupMenuButton<String>(
-            tooltip: 'Opciones',
-            onSelected: (v) {
-              final p = context.read<PlayerController>();
-              switch (v) {
-                case 'next':
-                  p.playNext(track);
-                case 'queue':
-                  p.addToQueue(track);
-                case 'fav':
-                  lib.toggleFavorite(track);
-                case 'list':
-                  addToPlaylistSheet(context, track);
-                case 'dl':
-                  dl.download(track);
-                case 'undl':
-                  dl.remove(track);
-                case 'link':
-                  copyTrackLink(context, track);
-                case 'share':
-                  shareTrack(track);
-                case 'artist':
-                  openArtist(context, track.artist);
-              }
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'next',
-                child: Text('Reproducir a continuación'),
-              ),
-              const PopupMenuItem(
-                value: 'queue',
-                child: Text('Añadir a la cola'),
-              ),
-              const PopupMenuItem(
-                value: 'list',
-                child: Text('Añadir a una lista'),
-              ),
-              if (track.isSong && track.artist.isNotEmpty)
-                const PopupMenuItem(
-                  value: 'artist',
-                  child: Text('Ir al artista'),
-                ),
-              const PopupMenuItem(value: 'share', child: Text('Compartir')),
-              const PopupMenuItem(value: 'link', child: Text('Copiar enlace')),
-              PopupMenuItem(
-                value: 'fav',
-                child: Text(
-                  lib.isFavorite(track)
-                      ? 'Quitar de favoritos'
-                      : 'Añadir a favoritos',
-                ),
-              ),
-              if (dl.supported && !dl.isDownloading(track))
-                PopupMenuItem(
-                  value: dl.isDownloaded(track) ? 'undl' : 'dl',
-                  child: Text(
-                    dl.isDownloaded(track)
-                        ? 'Borrar descarga'
-                        : 'Descargar para escuchar sin conexión',
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
       onTap: onTap,
     );
   }

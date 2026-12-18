@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'db.dart';
 import 'haptics.dart';
 import 'models.dart';
+import 'playlist_tools.dart';
 
 export 'db.dart' show LibraryDb, Playlist;
 
@@ -183,6 +184,10 @@ class Library extends ChangeNotifier {
       ..clear()
       ..addAll(_db.playlists(p.id));
     _loadStats(p);
+    _styles
+      ..clear()
+      ..addAll(_db.styles(p.id));
+    _byArtist = null;
     followed
       ..clear()
       ..addAll([
@@ -495,6 +500,10 @@ class Library extends ChangeNotifier {
       tracks,
       source,
     );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final t in l.tracks) {
+      l.added[t.id] = now;
+    }
     playlists.insert(0, l);
     _savePlaylists();
     return l;
@@ -514,6 +523,7 @@ class Library extends ChangeNotifier {
   void addToPlaylist(Playlist l, Track t) {
     if (l.tracks.contains(t)) return;
     l.tracks.add(t);
+    l.added[t.id] = DateTime.now().millisecondsSinceEpoch;
     _savePlaylists();
   }
 
@@ -533,6 +543,228 @@ class Library extends ChangeNotifier {
     if (to > from) to--;
     l.tracks.insert(to, l.tracks.removeAt(from));
     _savePlaylists();
+  }
+
+  /// Listas con las fijadas primero.
+  List<Playlist> get sortedPlaylists => [
+    ...playlists.where((l) => l.pinned),
+    ...playlists.where((l) => !l.pinned),
+  ];
+
+  void updatePlaylist(Playlist l, {String? name, String? description}) {
+    if (name != null && name.trim().isNotEmpty) l.name = name.trim();
+    if (description != null) {
+      l.description = description.trim().isEmpty ? null : description.trim();
+    }
+    _savePlaylists();
+  }
+
+  void togglePin(Playlist l) {
+    l.pinned = !l.pinned;
+    _savePlaylists();
+  }
+
+  /// Copia de la lista con otro nombre.
+  Playlist duplicatePlaylist(Playlist l) {
+    final c = Playlist(
+      _newId(),
+      '${l.name} (copia)',
+      List.of(l.tracks),
+      l.source,
+    )..description = l.description;
+    c.added.addAll(l.added);
+    playlists.insert(playlists.indexOf(l) + 1, c);
+    _savePlaylists();
+    return c;
+  }
+
+  /// Agrega a [l] las canciones que no tiene. Devuelve cuántas entraron.
+  int addManyToPlaylist(Playlist l, Iterable<Track> tracks) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var n = 0;
+    for (final t in tracks) {
+      if (l.tracks.contains(t)) continue;
+      l.tracks.add(t);
+      l.added[t.id] = now;
+      n++;
+    }
+    _savePlaylists();
+    return n;
+  }
+
+  /// Une [sources] dentro de [target] (sin repetir). Con [deleteSources]
+  /// borra las listas unidas. Devuelve cuántas canciones se sumaron.
+  int mergePlaylists(
+    Playlist target,
+    List<Playlist> sources, {
+    bool deleteSources = false,
+  }) {
+    var n = 0;
+    for (final s in sources) {
+      if (identical(s, target)) continue;
+      for (final t in s.tracks) {
+        if (target.tracks.contains(t)) continue;
+        target.tracks.add(t);
+        target.added[t.id] =
+            s.added[t.id] ?? DateTime.now().millisecondsSinceEpoch;
+        n++;
+      }
+      if (deleteSources) playlists.remove(s);
+    }
+    _savePlaylists();
+    return n;
+  }
+
+  /// Quita canciones repetidas (mismo id o mismo título y artista).
+  int removeDuplicates(Playlist l) {
+    final seen = <String>{};
+    final before = l.tracks.length;
+    l.tracks.retainWhere(
+      (t) =>
+          seen.add(t.id) &&
+          seen.add('k:${Library.fold(t.title)}|${Library.fold(t.artist)}'),
+    );
+    final n = before - l.tracks.length;
+    if (n > 0) _savePlaylists();
+    return n;
+  }
+
+  /// Quita varias canciones; devuelve lo quitado (posición, canción) para
+  /// poder deshacer con [restoreTracks].
+  List<(int, Track)> removeTracksFrom(Playlist l, Set<String> ids) {
+    final removed = <(int, Track)>[
+      for (var i = 0; i < l.tracks.length; i++)
+        if (ids.contains(l.tracks[i].id)) (i, l.tracks[i]),
+    ];
+    l.tracks.removeWhere((t) => ids.contains(t.id));
+    _savePlaylists();
+    return removed;
+  }
+
+  void restoreTracks(Playlist l, List<(int, Track)> removed) {
+    for (final (i, t) in removed) {
+      if (!l.tracks.contains(t)) {
+        l.tracks.insert(i.clamp(0, l.tracks.length), t);
+      }
+    }
+    _savePlaylists();
+  }
+
+  /// Mueve (o copia con [copy]) canciones de [from] a [to].
+  /// Devuelve cuántas quedaron nuevas en [to].
+  int moveTracks(
+    Playlist from,
+    Playlist to,
+    List<Track> tracks, {
+    bool copy = false,
+  }) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var n = 0;
+    for (final t in tracks) {
+      if (!to.tracks.contains(t)) {
+        to.tracks.add(t);
+        to.added[t.id] = now;
+        n++;
+      }
+      if (!copy && !identical(from, to)) from.tracks.remove(t);
+    }
+    _savePlaylists();
+    return n;
+  }
+
+  /// Quita varias favoritas (devuelve lo quitado para deshacer).
+  List<(int, Track)> removeFavorites(Set<String> ids) {
+    final p = current;
+    if (p == null) return const [];
+    final removed = <(int, Track)>[
+      for (var i = 0; i < favorites.length; i++)
+        if (ids.contains(favorites[i].id)) (i, favorites[i]),
+    ];
+    favorites.removeWhere((t) => ids.contains(t.id));
+    _db.setFavorites(p.id, favorites);
+    notifyListeners();
+    return removed;
+  }
+
+  void restoreFavorites(List<(int, Track)> removed) {
+    final p = current;
+    if (p == null) return;
+    for (final (i, t) in removed) {
+      if (!favorites.contains(t)) {
+        favorites.insert(i.clamp(0, favorites.length), t);
+      }
+    }
+    _db.setFavorites(p.id, favorites);
+    notifyListeners();
+  }
+
+  // --- Estilos ---
+  final Map<String, String> _styles = {};
+
+  /// Estilo de la canción: el que le pusiste, el de otras canciones del
+  /// mismo artista que marcaste, o uno adivinado por el título.
+  String? styleOf(Track t) =>
+      _styles[t.id] ?? _artistStyle(t.artist) ?? guessStyle(t);
+
+  /// true si el estilo lo puso el usuario (no adivinado).
+  bool styleIsManual(Track t) => _styles.containsKey(t.id);
+
+  Map<String, String>? _byArtist;
+
+  /// Estilo más usado por artista según lo que marcaste (se recalcula
+  /// solo cuando cambian tus estilos o el perfil).
+  String? _artistStyle(String artist) {
+    final m = _byArtist ??= () {
+      final ids = <String, Track>{
+        for (final l in [
+          favorites,
+          history,
+          for (final p in playlists) p.tracks,
+        ])
+          for (final t in l) t.id: t,
+      };
+      final counts = <String, Map<String, int>>{};
+      for (final e in _styles.entries) {
+        final a = ids[e.key]?.artist;
+        if (a == null) continue;
+        final c = counts.putIfAbsent(a, () => {});
+        c[e.value] = (c[e.value] ?? 0) + 1;
+      }
+      return {
+        for (final e in counts.entries)
+          e.key:
+              (e.value.entries.toList()
+                    ..sort((a, b) => b.value.compareTo(a.value)))
+                  .first
+                  .key,
+      };
+    }();
+    return m[artist];
+  }
+
+  /// Pone (o quita con null) el estilo de varias canciones.
+  void setStyle(Iterable<Track> tracks, String? style) {
+    final p = current;
+    if (p == null) return;
+    final ids = [for (final t in tracks) t.id];
+    _db.setStyles(p.id, ids, style);
+    _byArtist = null;
+    for (final id in ids) {
+      style == null || style.trim().isEmpty
+          ? _styles.remove(id)
+          : _styles[id] = style.trim();
+    }
+    notifyListeners();
+  }
+
+  /// Estilos para elegir: los de siempre más los que creaste.
+  List<String> get knownStyles =>
+      {...defaultStyles, ..._styles.values}.toList();
+
+  /// Veces que se escuchó cada canción (id → veces).
+  Map<String, int> playsByTrack() {
+    final p = current;
+    return p == null ? const {} : _db.playsByTrack(p.id);
   }
 
   // --- Búsquedas recientes (por perfil) ---

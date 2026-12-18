@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/image_cache.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
@@ -8,9 +9,12 @@ import '../core/player_controller.dart';
 import '../core/spotify_import.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'profiles_page.dart' show askName;
+import 'artist_page.dart' show openArtist;
+import 'track_list_editor.dart';
 import 'widgets.dart';
 
-/// Listas: inteligentes (automáticas), propias e importadas de Spotify.
+/// Listas: inteligentes (automáticas), propias e importadas de Spotify,
+/// más tus artistas seguidos.
 class PlaylistsPage extends StatelessWidget {
   const PlaylistsPage({super.key});
 
@@ -21,7 +25,7 @@ class PlaylistsPage extends StatelessWidget {
       (
         Icons.local_fire_department,
         'Lo más escuchado',
-        'Tus artistas top',
+        'Tus canciones que más repites',
         lib.mostPlayed,
       ),
       (
@@ -29,12 +33,6 @@ class PlaylistsPage extends StatelessWidget {
         'Descubrimientos recientes',
         'Artistas nuevos para ti',
         lib.recentDiscoveries,
-      ),
-      (
-        Icons.favorite,
-        'Favoritas',
-        '${lib.favorites.length} canciones',
-        lib.favorites,
       ),
     ];
     return ListView(
@@ -53,6 +51,13 @@ class PlaylistsPage extends StatelessWidget {
               label: const Text('Nueva lista'),
             ),
             FilledButton.tonalIcon(
+              onPressed: lib.playlists.length < 2
+                  ? null
+                  : () => mergeDialog(context, null),
+              icon: const Icon(Icons.merge),
+              label: const Text('Unir listas'),
+            ),
+            FilledButton.tonalIcon(
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => const ImportPage())),
               icon: const Icon(Icons.download),
@@ -60,7 +65,21 @@ class PlaylistsPage extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
+        ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.person_add_alt_1)),
+          title: const Text('Artistas que sigues'),
+          subtitle: Text(
+            lib.followed.isEmpty
+                ? 'Sigue cantantes para verlos primero en tu Inicio'
+                : '${lib.followed.length} artistas',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const FollowedArtistsPage()),
+          ),
+        ),
+        const SizedBox(height: 8),
         Text(
           'Listas inteligentes',
           style: Theme.of(context).textTheme.titleMedium,
@@ -74,7 +93,10 @@ class PlaylistsPage extends StatelessWidget {
             onTap: () => _open(context, name, tracks),
           ),
         const SizedBox(height: 12),
-        Text('Tus listas', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Tus listas (${lib.playlists.length})',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         if (lib.playlists.isEmpty)
           const Padding(
             padding: EdgeInsets.all(16),
@@ -82,20 +104,54 @@ class PlaylistsPage extends StatelessWidget {
               'Crea una lista o importa tus playlists de Spotify con su enlace.',
             ),
           ),
-        for (final l in lib.playlists)
+        for (final l in lib.sortedPlaylists)
           ListTile(
             leading: l.tracks.isEmpty
                 ? const CircleAvatar(child: Icon(Icons.queue_music))
                 : Artwork(l.tracks.first),
-            title: Text(l.name),
-            subtitle: Text(
-              '${l.tracks.length} canciones${l.source != null ? ' · ${l.source}' : ''}',
+            title: Row(
+              children: [
+                if (l.pinned)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 4),
+                    child: Icon(
+                      Icons.push_pin,
+                      size: 16,
+                      semanticLabel: 'Fijada',
+                    ),
+                  ),
+                Expanded(
+                  child: Text(
+                    l.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.play_arrow),
-              onPressed: l.tracks.isEmpty
-                  ? null
-                  : () => context.read<PlayerController>().playList(l.tracks),
+            subtitle: Text(
+              [
+                '${l.tracks.length} canciones',
+                ?l.source,
+                ?l.description,
+              ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Reproducir',
+                  icon: const Icon(Icons.play_arrow),
+                  onPressed: l.tracks.isEmpty
+                      ? null
+                      : () => context.read<PlayerController>().playList(
+                          List.of(l.tracks),
+                        ),
+                ),
+                PlaylistMenu(l),
+              ],
             ),
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => PlaylistDetailPage(l))),
@@ -119,157 +175,466 @@ class PlaylistsPage extends StatelessWidget {
       );
 }
 
+/// Menú ⋮ de una lista: editar, fijar, duplicar, unir, quitar repetidas,
+/// borrar.
+class PlaylistMenu extends StatelessWidget {
+  const PlaylistMenu(this.list, {super.key, this.onDeleted});
+  final Playlist list;
+  final VoidCallback? onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.read<Library>();
+    return PopupMenuButton<String>(
+      tooltip: 'Opciones de la lista',
+      onSelected: (v) async {
+        final m = ScaffoldMessenger.of(context);
+        switch (v) {
+          case 'edit':
+            await editPlaylistDialog(context, list);
+          case 'pin':
+            lib.togglePin(list);
+          case 'dup':
+            final c = lib.duplicatePlaylist(list);
+            m.showSnackBar(SnackBar(content: Text('Creaste "${c.name}"')));
+          case 'merge':
+            await mergeDialog(context, list);
+          case 'dedupe':
+            final n = lib.removeDuplicates(list);
+            m.showSnackBar(
+              SnackBar(
+                content: Text(
+                  n == 0
+                      ? 'No había canciones repetidas'
+                      : 'Quitaste $n repetidas',
+                ),
+              ),
+            );
+          case 'delete':
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text('¿Borrar la lista "${list.name}"?'),
+                content: const Text(
+                  'Las canciones siguen en tu biblioteca. No se puede deshacer.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancelar'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Borrar lista'),
+                  ),
+                ],
+              ),
+            );
+            if (ok == true) {
+              lib.deletePlaylist(list);
+              onDeleted?.call();
+            }
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: 'edit',
+          child: Text('Editar nombre y descripción'),
+        ),
+        PopupMenuItem(
+          value: 'pin',
+          child: Text(list.pinned ? 'Desfijar' : 'Fijar arriba'),
+        ),
+        const PopupMenuItem(value: 'dup', child: Text('Duplicar')),
+        const PopupMenuItem(
+          value: 'merge',
+          child: Text('Unir otras listas aquí'),
+        ),
+        const PopupMenuItem(value: 'dedupe', child: Text('Quitar repetidas')),
+        const PopupMenuItem(value: 'delete', child: Text('Borrar lista')),
+      ],
+    );
+  }
+}
+
+/// Editar nombre y descripción de una lista.
+Future<void> editPlaylistDialog(BuildContext context, Playlist l) async {
+  final name = TextEditingController(text: l.name);
+  final desc = TextEditingController(text: l.description ?? '');
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Editar lista'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: name,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Nombre'),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: desc,
+            maxLines: 3,
+            minLines: 1,
+            decoration: const InputDecoration(
+              labelText: 'Descripción (opcional)',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Guardar'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true && context.mounted) {
+    context.read<Library>().updatePlaylist(
+      l,
+      name: name.text,
+      description: desc.text,
+    );
+  }
+  name.dispose();
+  desc.dispose();
+}
+
+/// Unir listas: elige cuáles; van a [target] o a una lista nueva.
+Future<void> mergeDialog(BuildContext context, Playlist? target) async {
+  final lib = context.read<Library>();
+  final picked = <Playlist>{};
+  var deleteAfter = false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        title: Text(target == null ? 'Unir listas' : 'Unir a "${target.name}"'),
+        content: SizedBox(
+          width: 400,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Text(
+                target == null
+                    ? 'Elige dos o más: se crea una lista nueva con todas sus canciones, sin repetir.'
+                    : 'Elige qué listas sumar a esta, sin repetir canciones.',
+              ),
+              for (final l in lib.playlists)
+                if (!identical(l, target))
+                  CheckboxListTile(
+                    value: picked.contains(l),
+                    title: Text(l.name),
+                    subtitle: Text('${l.tracks.length} canciones'),
+                    onChanged: (v) =>
+                        set(() => v == true ? picked.add(l) : picked.remove(l)),
+                  ),
+              SwitchListTile(
+                title: const Text('Borrar las listas unidas'),
+                value: deleteAfter,
+                onChanged: (v) => set(() => deleteAfter = v),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: picked.length < (target == null ? 2 : 1)
+                ? null
+                : () => Navigator.pop(ctx, true),
+            child: const Text('Unir'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final into =
+      target ??
+      lib.createPlaylist(picked.map((l) => l.name).take(3).join(' + '));
+  final n = lib.mergePlaylists(
+    into,
+    picked.toList(),
+    deleteSources: deleteAfter,
+  );
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text('"${into.name}": se sumaron $n canciones')),
+  );
+}
+
 class PlaylistDetailPage extends StatelessWidget {
   const PlaylistDetailPage(this.list, {super.key});
   final Playlist list;
 
   @override
   Widget build(BuildContext context) {
-    final lib = context.watch<Library>();
-    final player = context.read<PlayerController>();
+    context.watch<Library>();
+    final total = list.tracks.fold<int>(0, (s, t) => s + t.durationSec);
     return Scaffold(
       appBar: AppBar(
         title: Text(list.name),
         actions: [
           IconButton(
-            tooltip: 'Cambiar nombre',
+            tooltip: 'Editar',
             icon: const Icon(Icons.edit),
-            onPressed: () async {
-              final n = await askName(context, 'Cambiar nombre', list.name);
-              if (n != null) lib.renamePlaylist(list, n);
-            },
+            onPressed: () => editPlaylistDialog(context, list),
           ),
-          IconButton(
-            tooltip: 'Borrar lista',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('¿Borrar la lista "${list.name}"?'),
-                  content: const Text(
-                    'Las canciones siguen en tu biblioteca. No se puede deshacer.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Borrar lista'),
-                    ),
-                  ],
-                ),
-              );
-              if (ok == true && context.mounted) {
-                lib.deletePlaylist(list);
-                Navigator.pop(context);
-              }
-            },
-          ),
+          PlaylistMenu(list, onDeleted: () => Navigator.pop(context)),
         ],
       ),
-      body: list.tracks.isEmpty
-          ? const EmptyState(
-              Icons.queue_music,
-              'Lista vacía. Añade canciones desde el menú ⋮ de cualquier canción.',
-            )
-          : ReorderableListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              header: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => player.playList(list.tracks),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Reproducir'),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        if (!player.shuffle) player.toggleShuffle();
-                        player.playList(list.tracks);
-                      },
-                      icon: const Icon(Icons.shuffle),
-                      label: const Text('Aleatorio'),
-                    ),
-                  ],
-                ),
-              ),
-              itemCount: list.tracks.length,
-              onReorder: (a, b) => lib.reorderPlaylist(list, a, b),
-              itemBuilder: (_, i) {
-                final t = list.tracks[i];
-                return Dismissible(
-                  key: ValueKey('${list.id}-${t.id}'),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 20),
-                    color: Colors.red.withValues(alpha: 0.6),
-                    child: const Icon(Icons.delete),
-                  ),
-                  onDismissed: (_) {
-                    lib.removeFromPlaylist(list, t);
-                    final m = ScaffoldMessenger.of(context);
-                    m.hideCurrentSnackBar();
-                    m.showSnackBar(
-                      SnackBar(
-                        content: Text('Quitaste "${t.title}" de la lista'),
-                        action: SnackBarAction(
-                          label: 'Deshacer',
-                          onPressed: () => lib.insertIntoPlaylist(list, i, t),
-                        ),
-                      ),
-                    );
-                  },
-                  child: TrackTile(
-                    track: t,
-                    onTap: () => player.playList(list.tracks, start: i),
-                  ),
-                );
-              },
+      body: TrackListEditor(
+        playlist: list,
+        header: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Text(
+            [
+              '${list.tracks.length} canciones',
+              if (total > 0) fmtDuration(Duration(seconds: total)),
+              ?list.description,
+            ].join(' · '),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// Elige una lista (o crea una nueva). Null si se cancela.
+Future<Playlist?> pickPlaylist(
+  BuildContext context, {
+  String title = 'Elegir lista',
+  Playlist? exclude,
+}) async {
+  final lib = context.read<Library>();
+  return showModalBottomSheet<Playlist>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+            ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Nueva lista'),
+              onTap: () async {
+                final n = await askName(ctx, 'Nueva lista');
+                if (n != null && ctx.mounted) {
+                  Navigator.pop(ctx, lib.createPlaylist(n));
+                }
+              },
+            ),
+            for (final l in lib.sortedPlaylists)
+              if (!identical(l, exclude))
+                ListTile(
+                  leading: const Icon(Icons.queue_music),
+                  title: Text(l.name),
+                  subtitle: Text('${l.tracks.length} canciones'),
+                  onTap: () => Navigator.pop(ctx, l),
+                ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Elige una lista (o crea una) para añadir [track].
 Future<void> addToPlaylistSheet(BuildContext context, Track track) async {
   final lib = context.read<Library>();
-  await showModalBottomSheet<void>(
+  final m = ScaffoldMessenger.of(context);
+  final l = await pickPlaylist(context, title: 'Añadir a una lista');
+  if (l == null) return;
+  if (l.tracks.contains(track)) {
+    m.showSnackBar(SnackBar(content: Text('Ya estaba en "${l.name}"')));
+    return;
+  }
+  lib.addToPlaylist(l, track);
+  m.showSnackBar(SnackBar(content: Text('Añadida a "${l.name}"')));
+}
+
+/// Poner estilo (género) a una o varias canciones.
+Future<void> pickStyle(BuildContext context, List<Track> tracks) async {
+  final lib = context.read<Library>();
+  final current = tracks.length == 1 ? lib.styleOf(tracks.first) : null;
+  final style = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => ListView(
-      shrinkWrap: true,
-      children: [
-        ListTile(
-          leading: const Icon(Icons.add),
-          title: const Text('Nueva lista'),
-          onTap: () async {
-            Navigator.pop(ctx);
-            final n = await askName(context, 'Nueva lista');
-            if (n != null) lib.createPlaylist(n, tracks: [track]);
-          },
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tracks.length == 1
+                  ? 'Estilo de "${tracks.first.title}"'
+                  : 'Estilo de ${tracks.length} canciones',
+              style: Theme.of(ctx).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Sirve para filtrar tus listas. Las demás canciones del mismo artista lo toman solas.',
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final s in lib.knownStyles)
+                  ChoiceChip(
+                    label: Text(s),
+                    selected: s == current,
+                    onSelected: (_) => Navigator.pop(ctx, s),
+                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 18),
+                  label: const Text('Otro…'),
+                  onPressed: () async {
+                    final n = await askName(ctx, 'Nuevo estilo');
+                    if (n != null && ctx.mounted) Navigator.pop(ctx, n);
+                  },
+                ),
+                if (tracks.any(lib.styleIsManual))
+                  ActionChip(
+                    avatar: const Icon(Icons.close, size: 18),
+                    label: const Text('Quitar estilo'),
+                    onPressed: () => Navigator.pop(ctx, ''),
+                  ),
+              ],
+            ),
+          ],
         ),
-        for (final l in lib.playlists)
-          ListTile(
-            leading: const Icon(Icons.queue_music),
-            title: Text(l.name),
-            subtitle: Text('${l.tracks.length} canciones'),
-            onTap: () {
-              lib.addToPlaylist(l, track);
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text('Añadida a "${l.name}"')));
-            },
-          ),
-      ],
+      ),
     ),
   );
+  if (style == null) return;
+  lib.setStyle(tracks, style.isEmpty ? null : style);
+}
+
+/// Artistas que sigues: abrirlos, reproducir lo suyo o dejar de seguir.
+class FollowedArtistsPage extends StatelessWidget {
+  const FollowedArtistsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final known = <String, Track>{
+      for (final t in [...lib.history.reversed, ...lib.favorites]) t.artist: t,
+    };
+    final suggestions = lib.topArtists
+        .where((a) => a.isNotEmpty && !lib.isFollowing(a))
+        .take(8)
+        .toList();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Artistas que sigues')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: FilledButton.tonalIcon(
+              onPressed: () async {
+                final n = await askName(context, 'Seguir a un artista');
+                if (n != null && !lib.isFollowing(n)) lib.toggleFollow(n);
+              },
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Seguir a un artista'),
+            ),
+          ),
+          if (lib.followed.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Todavía no sigues a nadie. Toca "Seguir" en la página de un artista o en el menú ⋮ de una canción.',
+              ),
+            ),
+          for (final a in lib.followed)
+            ListTile(
+              leading: CircleAvatar(
+                backgroundColor: placeholderColor(
+                  a,
+                  Theme.of(context).brightness,
+                ),
+                foregroundImage: known[a] == null
+                    ? null
+                    : CachedNetImage.of(known[a]!.thumb),
+                child: Text(a.isEmpty ? '?' : a.characters.first.toUpperCase()),
+              ),
+              title: Text(a),
+              subtitle: Text(
+                (lib.artistPlays[a] ?? 0) == 0
+                    ? 'Aún no lo escuchaste'
+                    : 'Lo escuchaste ${lib.artistPlays[a]} veces',
+              ),
+              trailing: TextButton(
+                onPressed: () {
+                  lib.toggleFollow(a);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Dejaste de seguir a $a'),
+                      action: SnackBarAction(
+                        label: 'Deshacer',
+                        onPressed: () => lib.toggleFollow(a),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Dejar de seguir'),
+              ),
+              onTap: () => openArtist(context, a),
+            ),
+          if (suggestions.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Quizás quieras seguir',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final a in suggestions)
+                    ActionChip(
+                      avatar: const Icon(Icons.add, size: 18),
+                      label: Text(a),
+                      onPressed: () => lib.toggleFollow(a),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// Importar playlists: enlace público de Spotify o texto/CSV pegado.

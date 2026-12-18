@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
+import 'track_list_editor.dart';
 import 'widgets.dart';
 
 class TrackListPage extends StatelessWidget {
@@ -76,11 +77,7 @@ class FavoritesPage extends StatelessWidget {
   const FavoritesPage({super.key});
 
   @override
-  Widget build(BuildContext context) => TrackListPage(
-    title: 'Favoritos',
-    tracks: List.of(context.watch<Library>().favorites),
-    empty: 'Aún no tienes favoritos',
-  );
+  Widget build(BuildContext context) => const TrackListEditor();
 }
 
 class HistoryPage extends StatelessWidget {

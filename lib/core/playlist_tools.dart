@@ -1,0 +1,213 @@
+import 'models.dart';
+
+/// Estilos que se ofrecen siempre (además de los que el usuario crea).
+const defaultStyles = [
+  'Pop',
+  'Rock',
+  'Reggaetón',
+  'Cumbia',
+  'Trap',
+  'Hip hop',
+  'Electrónica',
+  'Baladas',
+  'Salsa',
+  'Bachata',
+  'Cuarteto',
+  'Folklore',
+  'Tango',
+  'Jazz',
+  'Clásica',
+  'Lo-fi',
+  'Metal',
+  'Indie',
+  'K-pop',
+];
+
+/// Adivina el estilo por palabras del título o del artista (sin internet).
+/// Devuelve null si no hay pistas claras.
+String? guessStyle(Track t) {
+  final s = ' ${t.title} ${t.artist} '.toLowerCase();
+  const rules = <(List<String>, String)>[
+    (['reggaeton', 'reggaetón', 'perreo', 'dembow'], 'Reggaetón'),
+    (['cumbia', 'cumbión'], 'Cumbia'),
+    (['cuarteto'], 'Cuarteto'),
+    (['bachata'], 'Bachata'),
+    (['salsa'], 'Salsa'),
+    (['tango', 'milonga'], 'Tango'),
+    (['chacarera', 'zamba', 'folklore', 'folclore'], 'Folklore'),
+    ([' trap', 'trap '], 'Trap'),
+    (['rap ', ' rap', 'hip hop', 'hip-hop', 'freestyle', 'bzrp'], 'Hip hop'),
+    (['lofi', 'lo-fi', 'lo fi'], 'Lo-fi'),
+    ([' edm', 'techno', 'house', ' remix', 'electro'], 'Electrónica'),
+    (['metal'], 'Metal'),
+    (['rock'], 'Rock'),
+    (['jazz'], 'Jazz'),
+    (['piano', 'symphony', 'sinfon', 'concerto', 'sonata'], 'Clásica'),
+    (['balada', 'bolero'], 'Baladas'),
+    (['k-pop', 'kpop'], 'K-pop'),
+  ];
+  for (final (words, style) in rules) {
+    if (words.any(s.contains)) return style;
+  }
+  return null;
+}
+
+/// Duración para filtrar.
+enum DurationFilter { any, short, medium, long }
+
+/// Orden de una lista.
+enum TrackSort {
+  custom,
+  title,
+  artist,
+  durationAsc,
+  durationDesc,
+  recent,
+  plays,
+}
+
+/// Filtros dentro de una lista: texto, artistas, estilos, duración,
+/// agregadas hace poco, solo favoritas o sin escuchar.
+class TrackFilter {
+  const TrackFilter({
+    this.query = '',
+    this.artists = const {},
+    this.styles = const {},
+    this.duration = DurationFilter.any,
+    this.addedDays,
+    this.onlyFavorites = false,
+    this.notPlayed = false,
+    this.sort = TrackSort.custom,
+  });
+
+  final String query;
+  final Set<String> artists;
+  final Set<String> styles;
+  final DurationFilter duration;
+  final int? addedDays;
+  final bool onlyFavorites;
+  final bool notPlayed;
+  final TrackSort sort;
+
+  bool get active =>
+      query.isNotEmpty ||
+      artists.isNotEmpty ||
+      styles.isNotEmpty ||
+      duration != DurationFilter.any ||
+      addedDays != null ||
+      onlyFavorites ||
+      notPlayed;
+
+  /// Cuántos filtros hay puestos (para la insignia del botón).
+  int get count => [
+    artists.isNotEmpty,
+    styles.isNotEmpty,
+    duration != DurationFilter.any,
+    addedDays != null,
+    onlyFavorites,
+    notPlayed,
+  ].where((x) => x).length;
+
+  TrackFilter copyWith({
+    String? query,
+    Set<String>? artists,
+    Set<String>? styles,
+    DurationFilter? duration,
+    int? Function()? addedDays,
+    bool? onlyFavorites,
+    bool? notPlayed,
+    TrackSort? sort,
+  }) => TrackFilter(
+    query: query ?? this.query,
+    artists: artists ?? this.artists,
+    styles: styles ?? this.styles,
+    duration: duration ?? this.duration,
+    addedDays: addedDays == null ? this.addedDays : addedDays(),
+    onlyFavorites: onlyFavorites ?? this.onlyFavorites,
+    notPlayed: notPlayed ?? this.notPlayed,
+    sort: sort ?? this.sort,
+  );
+
+  /// Artistas de una canción ("A, B & C feat. D" → A, B, C, D).
+  static List<String> artistsOf(Track t) => t.artist
+      .split(
+        RegExp(r'\s*(?:,|&| y | x | feat\.?| ft\.?)\s*', caseSensitive: false),
+      )
+      .map((a) => a.trim())
+      .where((a) => a.isNotEmpty)
+      .toList();
+
+  static String _fold(String s) {
+    const from = 'áàäâéèëêíìïîóòöôúùüûñ';
+    const to = 'aaaaeeeeiiiioooouuuun';
+    final b = StringBuffer();
+    for (final c in s.toLowerCase().split('')) {
+      final i = from.indexOf(c);
+      b.write(i < 0 ? c : to[i]);
+    }
+    return b.toString();
+  }
+
+  /// Aplica filtros y orden. [styleOf] da el estilo de cada canción,
+  /// [addedAt] cuándo se agregó (ms), [plays] veces escuchada.
+  List<Track> apply(
+    List<Track> tracks, {
+    required String? Function(Track) styleOf,
+    int? Function(Track)? addedAt,
+    Set<String> favorites = const {},
+    Map<String, int> plays = const {},
+    DateTime? now,
+  }) {
+    final words = _fold(query)
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final limit = addedDays == null
+        ? null
+        : (now ?? DateTime.now())
+              .subtract(Duration(days: addedDays!))
+              .millisecondsSinceEpoch;
+    final out = <Track>[
+      for (final t in tracks)
+        if ((words.isEmpty ||
+                words.every(_fold('${t.title} ${t.artist}').contains)) &&
+            (artists.isEmpty || artistsOf(t).any(artists.contains)) &&
+            (styles.isEmpty || styles.contains(styleOf(t) ?? 'Sin estilo')) &&
+            _durationOk(t) &&
+            (limit == null || (addedAt?.call(t) ?? 0) >= limit) &&
+            (!onlyFavorites || favorites.contains(t.id)) &&
+            (!notPlayed || (plays[t.id] ?? 0) == 0))
+          t,
+    ];
+    int cmpText(String a, String b) => _fold(a).compareTo(_fold(b));
+    switch (sort) {
+      case TrackSort.custom:
+        break;
+      case TrackSort.title:
+        out.sort((a, b) => cmpText(a.title, b.title));
+      case TrackSort.artist:
+        out.sort((a, b) {
+          final c = cmpText(a.artist, b.artist);
+          return c != 0 ? c : cmpText(a.title, b.title);
+        });
+      case TrackSort.durationAsc:
+        out.sort((a, b) => a.durationSec.compareTo(b.durationSec));
+      case TrackSort.durationDesc:
+        out.sort((a, b) => b.durationSec.compareTo(a.durationSec));
+      case TrackSort.recent:
+        out.sort(
+          (a, b) => (addedAt?.call(b) ?? 0).compareTo(addedAt?.call(a) ?? 0),
+        );
+      case TrackSort.plays:
+        out.sort((a, b) => (plays[b.id] ?? 0).compareTo(plays[a.id] ?? 0));
+    }
+    return out;
+  }
+
+  bool _durationOk(Track t) => switch (duration) {
+    DurationFilter.any => true,
+    DurationFilter.short => t.durationSec > 0 && t.durationSec < 180,
+    DurationFilter.medium => t.durationSec >= 180 && t.durationSec <= 300,
+    DurationFilter.long => t.durationSec > 300,
+  };
+}

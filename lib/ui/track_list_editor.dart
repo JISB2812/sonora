@@ -1,0 +1,633 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/library.dart';
+import '../core/models.dart';
+import '../core/player_controller.dart';
+import '../core/playlist_tools.dart';
+import 'playlists_page.dart' show pickPlaylist, pickStyle;
+import 'widgets.dart';
+
+/// Lista de canciones editable (una lista propia o tus favoritos):
+/// buscar, filtrar por artista, estilo, duración y fecha, ordenar,
+/// seleccionar varias para quitar, mover, copiar o ponerles estilo,
+/// y reordenar arrastrando.
+class TrackListEditor extends StatefulWidget {
+  const TrackListEditor({super.key, this.playlist, this.header});
+
+  /// null = favoritos.
+  final Playlist? playlist;
+  final Widget? header;
+
+  @override
+  State<TrackListEditor> createState() => _TrackListEditorState();
+}
+
+class _TrackListEditorState extends State<TrackListEditor> {
+  TrackFilter _f = const TrackFilter();
+  final Set<String> _sel = {};
+  final _search = TextEditingController();
+  bool _selecting = false;
+
+  Playlist? get _pl => widget.playlist;
+
+  List<Track> _source(Library lib) => _pl?.tracks ?? lib.favorites;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _toggle(Track t) => setState(() {
+    _sel.contains(t.id) ? _sel.remove(t.id) : _sel.add(t.id);
+    if (_sel.isEmpty) _selecting = false;
+  });
+
+  void _endSelection() => setState(() {
+    _sel.clear();
+    _selecting = false;
+  });
+
+  List<Track> _selected(List<Track> all) => [
+    for (final t in all)
+      if (_sel.contains(t.id)) t,
+  ];
+
+  void _snack(String text, {VoidCallback? undo}) {
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: undo == null
+            ? null
+            : SnackBarAction(label: 'Deshacer', onPressed: undo),
+      ),
+    );
+  }
+
+  Future<void> _remove(Library lib, List<Track> tracks) async {
+    final ids = {for (final t in tracks) t.id};
+    final pl = _pl;
+    _endSelection();
+    if (pl != null) {
+      final removed = lib.removeTracksFrom(pl, ids);
+      _snack(
+        removed.length == 1
+            ? 'Quitaste "${removed.first.$2.title}" de la lista'
+            : 'Quitaste ${removed.length} canciones de la lista',
+        undo: () => lib.restoreTracks(pl, removed),
+      );
+    } else {
+      final removed = lib.removeFavorites(ids);
+      _snack(
+        removed.length == 1
+            ? 'Quitada de favoritos'
+            : 'Quitaste ${removed.length} canciones de favoritos',
+        undo: () => lib.restoreFavorites(removed),
+      );
+    }
+  }
+
+  Future<void> _moveOrCopy(Library lib, List<Track> tracks, bool copy) async {
+    final pl = _pl;
+    final to = await pickPlaylist(
+      context,
+      title: copy ? 'Copiar a…' : 'Mover a…',
+      exclude: pl,
+    );
+    if (to == null || !mounted) return;
+    _endSelection();
+    if (pl == null || copy) {
+      final n = lib.addManyToPlaylist(to, tracks);
+      _snack(
+        n == tracks.length
+            ? 'Copiaste $n a "${to.name}"'
+            : 'Copiaste $n a "${to.name}" (${tracks.length - n} ya estaban)',
+      );
+    } else {
+      final removed = [
+        for (var i = 0; i < pl.tracks.length; i++)
+          if (tracks.contains(pl.tracks[i])) (i, pl.tracks[i]),
+      ];
+      final before = List.of(to.tracks);
+      lib.moveTracks(pl, to, tracks);
+      _snack(
+        'Moviste ${tracks.length} a "${to.name}"',
+        undo: () {
+          to.tracks
+            ..clear()
+            ..addAll(before);
+          lib.restoreTracks(pl, removed);
+        },
+      );
+    }
+  }
+
+  Future<void> _openFilters(List<Track> all, Library lib) async {
+    final counts = <String, int>{};
+    for (final t in all) {
+      for (final a in TrackFilter.artistsOf(t)) {
+        counts[a] = (counts[a] ?? 0) + 1;
+      }
+    }
+    final artists = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    final styleCounts = <String, int>{};
+    for (final t in all) {
+      final s = lib.styleOf(t) ?? 'Sin estilo';
+      styleCounts[s] = (styleCounts[s] ?? 0) + 1;
+    }
+    final styles = styleCounts.keys.toList()
+      ..sort((a, b) => styleCounts[b]!.compareTo(styleCounts[a]!));
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          void upd(TrackFilter f) {
+            setState(() => _f = f);
+            setSheet(() {});
+          }
+
+          Widget title(String t) => Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+            child: Text(t, style: Theme.of(ctx).textTheme.titleMedium),
+          );
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.7,
+            maxChildSize: 0.95,
+            builder: (ctx, scroll) => ListView(
+              controller: scroll,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Filtrar canciones',
+                        style: Theme.of(ctx).textTheme.titleLarge,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _f.count == 0
+                          ? null
+                          : () => upd(
+                              TrackFilter(query: _f.query, sort: _f.sort),
+                            ),
+                      child: const Text('Quitar filtros'),
+                    ),
+                  ],
+                ),
+                title('Estilo'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final s in styles)
+                      FilterChip(
+                        label: Text('$s (${styleCounts[s]})'),
+                        selected: _f.styles.contains(s),
+                        onSelected: (v) => upd(
+                          _f.copyWith(
+                            styles: v
+                                ? {..._f.styles, s}
+                                : (_f.styles.toSet()..remove(s)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                title('Artista'),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final a in artists.take(40))
+                      FilterChip(
+                        label: Text('$a (${counts[a]})'),
+                        selected: _f.artists.contains(a),
+                        onSelected: (v) => upd(
+                          _f.copyWith(
+                            artists: v
+                                ? {..._f.artists, a}
+                                : (_f.artists.toSet()..remove(a)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                title('Duración'),
+                SegmentedButton<DurationFilter>(
+                  segments: const [
+                    ButtonSegment(
+                      value: DurationFilter.any,
+                      label: Text('Todas'),
+                    ),
+                    ButtonSegment(
+                      value: DurationFilter.short,
+                      label: Text('< 3 min'),
+                    ),
+                    ButtonSegment(
+                      value: DurationFilter.medium,
+                      label: Text('3–5 min'),
+                    ),
+                    ButtonSegment(
+                      value: DurationFilter.long,
+                      label: Text('> 5 min'),
+                    ),
+                  ],
+                  selected: {_f.duration},
+                  onSelectionChanged: (v) =>
+                      upd(_f.copyWith(duration: v.first)),
+                ),
+                if (_pl != null) ...[
+                  title('Agregadas'),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final (d, label) in [
+                        (null, 'Cuando sea'),
+                        (7, 'Última semana'),
+                        (30, 'Último mes'),
+                        (90, 'Últimos 3 meses'),
+                      ])
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _f.addedDays == d,
+                          onSelected: (_) =>
+                              upd(_f.copyWith(addedDays: () => d)),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                if (_pl != null)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Solo mis favoritas'),
+                    value: _f.onlyFavorites,
+                    onChanged: (v) => upd(_f.copyWith(onlyFavorites: v)),
+                  ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Que todavía no escuché'),
+                  value: _f.notPlayed,
+                  onChanged: (v) => upd(_f.copyWith(notPlayed: v)),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  static const _sortNames = {
+    TrackSort.custom: 'Tu orden',
+    TrackSort.recent: 'Agregadas hace poco',
+    TrackSort.title: 'Título (A–Z)',
+    TrackSort.artist: 'Artista (A–Z)',
+    TrackSort.durationAsc: 'Más cortas primero',
+    TrackSort.durationDesc: 'Más largas primero',
+    TrackSort.plays: 'Más escuchadas',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final player = context.read<PlayerController>();
+    final all = _source(lib);
+    final pl = _pl;
+    final plays = _f.notPlayed || _f.sort == TrackSort.plays
+        ? lib.playsByTrack()
+        : const <String, int>{};
+    final shown = _f.apply(
+      all,
+      styleOf: lib.styleOf,
+      addedAt: pl == null ? null : (t) => pl.added[t.id],
+      favorites: {for (final t in lib.favorites) t.id},
+      plays: plays,
+    );
+    // Se limpia lo seleccionado que ya no existe.
+    _sel.removeWhere((id) => !all.any((t) => t.id == id));
+    final canReorder =
+        pl != null && _f.sort == TrackSort.custom && !_f.active && !_selecting;
+    final scheme = Theme.of(context).colorScheme;
+
+    final top = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ?widget.header,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: shown.isEmpty
+                    ? null
+                    : () => player.playList(List.of(shown)),
+                icon: const Icon(Icons.play_arrow),
+                label: Text(_f.active ? 'Reproducir filtradas' : 'Reproducir'),
+              ),
+              OutlinedButton.icon(
+                onPressed: shown.isEmpty
+                    ? null
+                    : () => player.playList(List.of(shown)..shuffle()),
+                icon: const Icon(Icons.shuffle),
+                label: const Text('Aleatorio'),
+              ),
+              OutlinedButton.icon(
+                onPressed: all.isEmpty
+                    ? null
+                    : () => setState(() => _selecting = !_selecting),
+                icon: const Icon(Icons.checklist),
+                label: Text(_selecting ? 'Listo' : 'Seleccionar'),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  onChanged: (v) => setState(() => _f = _f.copyWith(query: v)),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Buscar en esta lista',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _f.query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Borrar búsqueda',
+                            icon: const Icon(Icons.close),
+                            onPressed: () {
+                              _search.clear();
+                              setState(() => _f = _f.copyWith(query: ''));
+                            },
+                          ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Badge(
+                isLabelVisible: _f.count > 0,
+                label: Text('${_f.count}'),
+                child: IconButton.filledTonal(
+                  tooltip: 'Filtros',
+                  icon: const Icon(Icons.filter_list),
+                  onPressed: () => _openFilters(all, lib),
+                ),
+              ),
+              PopupMenuButton<TrackSort>(
+                tooltip: 'Ordenar',
+                icon: const Icon(Icons.sort),
+                initialValue: _f.sort,
+                onSelected: (s) => setState(() => _f = _f.copyWith(sort: s)),
+                itemBuilder: (_) => [
+                  for (final e in _sortNames.entries)
+                    if (pl != null ||
+                        (e.key != TrackSort.recent &&
+                            e.key != TrackSort.custom))
+                      PopupMenuItem(value: e.key, child: Text(e.value)),
+                  if (pl == null)
+                    const PopupMenuItem(
+                      value: TrackSort.custom,
+                      child: Text('Recientes primero'),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (_f.active || _f.sort != TrackSort.custom)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Text(
+              [
+                '${shown.length} de ${all.length} canciones',
+                if (_f.sort != TrackSort.custom) _sortNames[_f.sort]!,
+                if (pl != null && !canReorder && !_selecting)
+                  'para arrastrar, quita filtros y orden',
+              ].join(' · '),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        const SizedBox(height: 4),
+      ],
+    );
+
+    Widget tile(int i, Track t) {
+      final sel = _selecting ? _sel.contains(t.id) : null;
+      final style = lib.styleOf(t);
+      return TrackTile(
+        key: ValueKey('${pl?.id ?? 'fav'}-${t.id}'),
+        track: t,
+        selected: sel,
+        subtitleExtra: style,
+        onLongPress: () => setState(() {
+          _selecting = true;
+          _sel.add(t.id);
+        }),
+        onTap: _selecting
+            ? () => _toggle(t)
+            : () => player.playList(List.of(shown), start: i),
+      );
+    }
+
+    Widget dismissible(int i, Track t) => Dismissible(
+      key: ValueKey('d-${pl?.id ?? 'fav'}-${t.id}'),
+      direction: _selecting
+          ? DismissDirection.none
+          : DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: scheme.errorContainer,
+        child: Icon(Icons.delete, color: scheme.onErrorContainer),
+      ),
+      onDismissed: (_) => _remove(lib, [t]),
+      child: tile(i, t),
+    );
+
+    final Widget list;
+    if (all.isEmpty) {
+      list = ListView(
+        children: [
+          top,
+          SizedBox(
+            height: 280,
+            child: EmptyState(
+              pl == null ? Icons.favorite_outline : Icons.queue_music,
+              pl == null ? 'Toca ♥ en una canción para guardarla aquí.' : 'Lista vacía. Añade canciones desde el menú ⋮ de cualquier canción.',
+            ),
+          ),
+        ],
+      );
+    } else if (canReorder) {
+      list = ReorderableListView.builder(
+        header: top,
+        padding: const EdgeInsets.only(bottom: 96),
+        itemCount: shown.length,
+        onReorder: (a, b) => lib.reorderPlaylist(pl, a, b),
+        itemBuilder: (_, i) => KeyedSubtree(
+          key: ValueKey('r-${shown[i].id}'),
+          child: dismissible(i, shown[i]),
+        ),
+      );
+    } else {
+      list = ListView.builder(
+        padding: const EdgeInsets.only(bottom: 96),
+        itemCount: shown.length + 1,
+        itemBuilder: (_, i) => i == 0 ? top : dismissible(i - 1, shown[i - 1]),
+      );
+    }
+
+    final picked = _selected(all);
+    return Stack(
+      children: [
+        Positioned.fill(child: list),
+        if (_selecting)
+          Positioned(
+            left: 8,
+            right: 8,
+            bottom: 8,
+            child: Material(
+              elevation: 6,
+              borderRadius: BorderRadius.circular(20),
+              color: scheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Cancelar',
+                          icon: const Icon(Icons.close),
+                          onPressed: _endSelection,
+                        ),
+                        Expanded(
+                          child: Text(
+                            picked.isEmpty
+                                ? 'Toca canciones para elegirlas'
+                                : '${picked.length} seleccionadas',
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            final allShown = shown.every(
+                              (t) => _sel.contains(t.id),
+                            );
+                            allShown
+                                ? _sel.removeAll(shown.map((t) => t.id))
+                                : _sel.addAll(shown.map((t) => t.id));
+                          }),
+                          child: Text(
+                            shown.every((t) => _sel.contains(t.id))
+                                ? 'Ninguna'
+                                : 'Todas',
+                          ),
+                        ),
+                      ],
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _Act(
+                            Icons.delete_outline,
+                            'Quitar',
+                            picked.isEmpty ? null : () => _remove(lib, picked),
+                          ),
+                          if (pl != null)
+                            _Act(
+                              Icons.drive_file_move_outline,
+                              'Mover a…',
+                              picked.isEmpty
+                                  ? null
+                                  : () => _moveOrCopy(lib, picked, false),
+                            ),
+                          _Act(
+                            Icons.copy_all,
+                            'Copiar a…',
+                            picked.isEmpty
+                                ? null
+                                : () => _moveOrCopy(lib, picked, true),
+                          ),
+                          _Act(
+                            Icons.queue_music,
+                            'A la cola',
+                            picked.isEmpty
+                                ? null
+                                : () {
+                                    for (final t in picked) {
+                                      player.addToQueue(t);
+                                    }
+                                    _endSelection();
+                                    _snack(
+                                      'Añadiste ${picked.length} a la cola',
+                                    );
+                                  },
+                          ),
+                          _Act(
+                            Icons.style_outlined,
+                            'Estilo',
+                            picked.isEmpty
+                                ? null
+                                : () async {
+                                    await pickStyle(context, picked);
+                                    _endSelection();
+                                  },
+                          ),
+                          _Act(
+                            Icons.play_arrow,
+                            'Reproducir',
+                            picked.isEmpty
+                                ? null
+                                : () {
+                                    player.playList(picked);
+                                    _endSelection();
+                                  },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Act extends StatelessWidget {
+  const _Act(this.icon, this.label, this.onTap);
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: TextButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon),
+      label: Text(label),
+    ),
+  );
+}
