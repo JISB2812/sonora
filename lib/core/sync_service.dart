@@ -174,6 +174,7 @@ class SyncService extends ChangeNotifier {
       // Si ya se le dio permiso para controlar este equipo, no se vuelve
       // a preguntar: conectar una vez alcanza para vincular.
       final ok =
+          connect.autoAccept ||
           connect.trusted.contains(id) ||
           await connect.askPermission(id, name, purpose: 'sync');
       if (!ok) {

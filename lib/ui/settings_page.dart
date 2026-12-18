@@ -469,6 +469,24 @@ class _DeviceSection extends StatelessWidget {
         ),
         if (isAndroid) const _FormTile(),
         const _Header('Conexión entre dispositivos'),
+        ListTile(
+          leading: const Icon(Icons.lan_outlined),
+          title: const Text('Dirección en la Wi-Fi'),
+          subtitle: Text(
+            c.myIp.isEmpty
+                ? 'Sin Wi-Fi'
+                : '${c.myIp} · si el celular no la ve, usa «Conectar por IP»',
+          ),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.how_to_reg_outlined),
+          title: const Text('Aceptar equipos de mi Wi-Fi sin preguntar'),
+          subtitle: const Text(
+            'Recomendado en la TV: conectar el celular no pide el control remoto',
+          ),
+          value: c.autoAccept,
+          onChanged: c.setAutoAccept,
+        ),
         if (c.trusted.isNotEmpty)
           ListTile(
             leading: const Icon(Icons.verified_user_outlined),
@@ -494,9 +512,21 @@ class _DeviceSection extends StatelessWidget {
           leading: const Icon(Icons.wifi_find),
           title: const Text('Dispositivos encontrados en tu Wi-Fi'),
           subtitle: Text(
-            c.visibleDevices.isEmpty
+            c.scanning
+                ? 'Buscando en toda la red…'
+                : c.visibleDevices.isEmpty
                 ? 'Ninguno. Abre Sonora en otro equipo de la misma red.'
                 : c.visibleDevices.map((d) => d.name).join(', '),
+          ),
+          trailing: IconButton(
+            tooltip: 'Buscar de nuevo',
+            icon: const Icon(Icons.refresh),
+            onPressed: c.scanning
+                ? null
+                : () {
+                    c.announceNow();
+                    c.scan();
+                  },
           ),
         ),
         if (isWindows) ...[
