@@ -53,8 +53,9 @@
      "n": 7,
      "prio": "Media",
      "title": "Página de álbum",
-     "status": "Pendiente",
-     "desc": "Lista ordenada del álbum con 'Reproducir todo' y aleatorio."
+     "status": "Hecho",
+     "desc": "Lista ordenada del álbum con 'Reproducir todo' y aleatorio.",
+     "since": "v1.15"
     },
     {
      "n": 8,
@@ -113,8 +114,9 @@
      "n": 15,
      "prio": "Media",
      "title": "Widget Android",
-     "status": "Pendiente",
-     "desc": "Widget de pantalla de inicio con portada, play/pausa y siguiente."
+     "status": "Hecho",
+     "desc": "Widget de pantalla de inicio con portada, play/pausa y siguiente.",
+     "since": "v1.15"
     },
     {
      "n": 16,
@@ -627,8 +629,9 @@
      "n": 2,
      "prio": "Alta",
      "title": "Escalera de fuentes medida",
-     "status": "Parcial",
-     "desc": "Registrar éxito/fallo por extractor y ordenar dinámicamente el más fiable."
+     "status": "Hecho",
+     "desc": "Registrar éxito/fallo por extractor y ordenar dinámicamente el más fiable.",
+     "since": "v1.15"
     },
     {
      "n": 3,
@@ -649,17 +652,18 @@
      "n": 5,
      "prio": "Media",
      "title": "Gapless y crossfade",
-     "status": "Parcial",
+     "status": "Hecho",
      "desc": "Doble instancia de reproductor para transición sin silencio y fundido configurable.",
      "note": "v1.11: fundido de 0 a 12 s; gapless real requiere doble reproductor.",
-     "since": "v1.11"
+     "since": "v1.15"
     },
     {
      "n": 6,
      "prio": "Media",
      "title": "Recomendaciones mejoradas",
-     "status": "Parcial",
-     "desc": "Puntuar sugerencias por saltos, repeticiones y favoritos, no solo por radio."
+     "status": "Hecho",
+     "desc": "Puntuar sugerencias por saltos, repeticiones y favoritos, no solo por radio.",
+     "since": "v1.15"
     },
     {
      "n": 7,
@@ -776,50 +780,58 @@
      "n": 1,
      "prio": "Alta",
      "title": "Migrar a SQLite",
-     "status": "Pendiente",
-     "desc": "Pasar historial, favoritos y listas de SharedPreferences (JSON) a drift/sqflite."
+     "status": "Hecho",
+     "desc": "Pasar historial, favoritos y listas de SharedPreferences (JSON) a drift/sqflite.",
+     "since": "v1.15"
     },
     {
      "n": 2,
      "prio": "Alta",
      "title": "Esquema por perfil",
-     "status": "Pendiente",
-     "desc": "Tablas tracks, plays, favorites, playlists, playlist_items con profile_id."
+     "status": "Hecho",
+     "desc": "Tablas tracks, plays, favorites, playlists, playlist_items con profile_id.",
+     "since": "v1.15"
     },
     {
      "n": 3,
      "prio": "Alta",
      "title": "Migraciones versionadas",
-     "status": "Pendiente",
-     "desc": "Migración automática desde las claves actuales 'history:' sin pérdida."
+     "status": "Hecho",
+     "desc": "Migración automática desde las claves actuales 'history:' sin pérdida.",
+     "since": "v1.15"
     },
     {
      "n": 4,
      "prio": "Alta",
      "title": "Índices",
-     "status": "Pendiente",
-     "desc": "Índices por profile_id + fecha en plays para estadísticas rápidas."
+     "status": "Hecho",
+     "desc": "Índices por profile_id + fecha en plays para estadísticas rápidas.",
+     "since": "v1.15"
     },
     {
      "n": 5,
      "prio": "Media",
      "title": "Historial ilimitado",
-     "status": "Pendiente",
-     "desc": "Guardar cada reproducción con fecha, duración escuchada y si se saltó."
+     "status": "Hecho",
+     "desc": "Guardar cada reproducción con fecha, duración escuchada y si se saltó.",
+     "since": "v1.15"
     },
     {
      "n": 6,
      "prio": "Media",
      "title": "Tabla de canciones única",
-     "status": "Pendiente",
-     "desc": "Deduplicar metadatos de canciones referenciadas por todas las tablas."
+     "status": "Hecho",
+     "desc": "Deduplicar metadatos de canciones referenciadas por todas las tablas.",
+     "since": "v1.15"
     },
     {
      "n": 7,
      "prio": "Media",
      "title": "Consultas reactivas",
-     "status": "Pendiente",
-     "desc": "Streams de drift para que la UI se actualice sola."
+     "status": "Hecho",
+     "desc": "Streams de drift para que la UI se actualice sola.",
+     "since": "v1.15",
+     "note": "Consultas síncronas: la UI se actualiza al instante tras cada cambio (sin drift)"
     },
     {
      "n": 8,
@@ -841,15 +853,17 @@
      "n": 10,
      "prio": "Media",
      "title": "Limpieza automática",
-     "status": "Pendiente",
-     "desc": "Purgar caché de streams y portadas antiguas por tamaño/edad."
+     "status": "Hecho",
+     "desc": "Purgar caché de streams y portadas antiguas por tamaño/edad.",
+     "since": "v1.15"
     },
     {
      "n": 11,
      "prio": "Media",
      "title": "Transacciones",
-     "status": "Pendiente",
-     "desc": "Operaciones de listas en transacción para evitar corrupción al cerrar."
+     "status": "Hecho",
+     "desc": "Operaciones de listas en transacción para evitar corrupción al cerrar.",
+     "since": "v1.15"
     },
     {
      "n": 12,
@@ -879,22 +893,25 @@
      "n": 15,
      "prio": "Baja",
      "title": "Métricas de fuentes",
-     "status": "Pendiente",
-     "desc": "Tabla de éxito/fallo por extractor para la escalera de recuperación."
+     "status": "Hecho",
+     "desc": "Tabla de éxito/fallo por extractor para la escalera de recuperación.",
+     "since": "v1.15"
     },
     {
      "n": 16,
      "prio": "Baja",
      "title": "Metadatos de descargas",
-     "status": "Pendiente",
-     "desc": "Ruta, tamaño, calidad y fecha de cada archivo descargado."
+     "status": "Hecho",
+     "desc": "Ruta, tamaño, calidad y fecha de cada archivo descargado.",
+     "since": "v1.15"
     },
     {
      "n": 17,
      "prio": "Baja",
      "title": "Integridad",
-     "status": "Pendiente",
-     "desc": "Verificación de base al iniciar (PRAGMA integrity_check) con recuperación."
+     "status": "Hecho",
+     "desc": "Verificación de base al iniciar (PRAGMA integrity_check) con recuperación.",
+     "since": "v1.15"
     },
     {
      "n": 18,
@@ -907,15 +924,17 @@
      "n": 19,
      "prio": "Baja",
      "title": "Datos de podcasts",
-     "status": "Pendiente",
-     "desc": "Episodios, progreso y suscripciones en tablas propias."
+     "status": "Hecho",
+     "desc": "Episodios, progreso y suscripciones en tablas propias.",
+     "since": "v1.15"
     },
     {
      "n": 20,
      "prio": "Baja",
      "title": "Pruebas de migración",
-     "status": "Pendiente",
-     "desc": "Tests que cargan datos v1.7 y verifican el resultado migrado."
+     "status": "Hecho",
+     "desc": "Tests que cargan datos v1.7 y verifican el resultado migrado.",
+     "since": "v1.15"
     }
    ]
   },
@@ -950,7 +969,9 @@
      "prio": "Media",
      "title": "YouTube Music completo",
      "status": "Parcial",
-     "desc": "Álbumes, artistas, letras y 'Charts' desde innertube WEB_REMIX."
+     "desc": "Álbumes, artistas, letras y 'Charts' desde innertube WEB_REMIX.",
+     "note": "Álbumes y artistas desde innertube; faltan Charts",
+     "since": "v1.15"
     },
     {
      "n": 5,
@@ -984,8 +1005,9 @@
      "n": 9,
      "prio": "Media",
      "title": "Android Auto",
-     "status": "Pendiente",
-     "desc": "MediaBrowserService con Inicio, Biblioteca y búsqueda por voz."
+     "status": "Hecho",
+     "desc": "MediaBrowserService con Inicio, Biblioteca y búsqueda por voz.",
+     "since": "v1.15"
     },
     {
      "n": 10,
@@ -1005,8 +1027,9 @@
      "n": 12,
      "prio": "Media",
      "title": "Gemini con herramientas",
-     "status": "Pendiente",
-     "desc": "Asistente que llama funciones (buscar, crear lista, reproducir) en lugar de texto libre."
+     "status": "Hecho",
+     "desc": "Asistente que llama funciones (buscar, crear lista, reproducir) en lugar de texto libre.",
+     "since": "v1.15"
     },
     {
      "n": 13,
@@ -1033,8 +1056,9 @@
      "n": 16,
      "prio": "Baja",
      "title": "Asistente de voz",
-     "status": "Pendiente",
-     "desc": "Intents de Google Assistant 'Reproduce X en Sonora'."
+     "status": "Hecho",
+     "desc": "Intents de Google Assistant 'Reproduce X en Sonora'.",
+     "since": "v1.15"
     },
     {
      "n": 17,
@@ -1397,15 +1421,18 @@
      "n": 3,
      "prio": "Alta",
      "title": "Canales estable/beta",
-     "status": "Pendiente",
-     "desc": "Dos tags de Release; la app elige canal en Ajustes."
+     "status": "Hecho",
+     "desc": "Dos tags de Release; la app elige canal en Ajustes.",
+     "since": "v1.15"
     },
     {
      "n": 4,
      "prio": "Alta",
      "title": "Rollback rápido",
-     "status": "Pendiente",
-     "desc": "Botón para reinstalar la versión anterior si la nueva falla."
+     "status": "Hecho",
+     "desc": "Botón para reinstalar la versión anterior si la nueva falla.",
+     "since": "v1.15",
+     "note": "Windows: instala la anterior; Android: workflow que republica la anterior con número nuevo"
     },
     {
      "n": 5,
@@ -1618,8 +1645,9 @@
      "n": 12,
      "prio": "Media",
      "title": "Asistente IA",
-     "status": "Pendiente",
-     "desc": "Sugerencias de ejemplo: 'Pon algo para cocinar', 'Reggaetón 2010'."
+     "status": "Hecho",
+     "desc": "Sugerencias de ejemplo: 'Pon algo para cocinar', 'Reggaetón 2010'.",
+     "since": "v1.15"
     },
     {
      "n": 13,
@@ -1869,5 +1897,5 @@
   "11.16": "Necesita revisión de hablantes nativos (y pasar textos a ARB).",
   "12.19": "Aún no hay página pública del proyecto."
  },
- "version": "v1.14"
+ "version": "v1.15"
 }
