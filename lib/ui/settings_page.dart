@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/device_form.dart';
 import '../core/backup.dart';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,7 @@ import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
 import 'player_skins.dart' show PlayerSkin, showSkinSheet;
 import 'sound_controls.dart';
+import 'sync_section.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
 class SettingsPage extends StatelessWidget {
@@ -65,6 +67,12 @@ class SettingsPage extends StatelessWidget {
         'Dispositivo y conexión',
         'Nombre, conectar con otros equipos${isWindows ? ', compartir por link' : ''}',
         const _DeviceSection(),
+      ),
+      (
+        Icons.sync,
+        'Sincronizar mis equipos',
+        'Mismo historial y biblioteca en celular, tablet, TV y PC',
+        const SyncSection(),
       ),
       (
         Icons.people_outline,
@@ -419,6 +427,7 @@ class _DeviceSection extends StatelessWidget {
             if (n != null) await c.rename(n);
           },
         ),
+        if (isAndroid) const _FormTile(),
         const _Header('Conexión entre dispositivos'),
         if (c.trusted.isNotEmpty)
           ListTile(
@@ -455,6 +464,64 @@ class _DeviceSection extends StatelessWidget {
           const _WebShareTile(),
         ],
       ],
+    );
+  }
+}
+
+/// Tipo de equipo: decide el diseño y qué versión baja al actualizar.
+class _FormTile extends StatelessWidget {
+  const _FormTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final f = DeviceInfo.form;
+    return ListTile(
+      leading: Icon(switch (f) {
+        DeviceForm.tv => Icons.tv,
+        DeviceForm.tablet => Icons.tablet_android,
+        _ => Icons.smartphone,
+      }),
+      title: const Text('Tipo de equipo'),
+      subtitle: Text(
+        '${f.label}${s.deviceForm == 'auto' ? ' (detectado)' : ''} · '
+        'se actualiza con la versión de ${f.label.toLowerCase()}'
+        '${DeviceInfo.mismatch ? '. Instalada: la de ${DeviceInfo.built!.label.toLowerCase()}; la próxima búsqueda la cambia.' : ''}',
+      ),
+      onTap: () async {
+        final v = await showDialog<String>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Tipo de equipo'),
+            children: [
+              for (final (k, l) in [
+                ('auto', 'Detectar solo (${DeviceInfo.detected.label})'),
+                ('phone', 'Celular'),
+                ('tablet', 'Tablet'),
+                ('tv', 'TV'),
+              ])
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, k),
+                  child: Row(
+                    children: [
+                      Icon(
+                        s.deviceForm == k
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(l),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+        if (v == null || !context.mounted) return;
+        context.read<Settings>().setDeviceForm(v);
+        if (DeviceInfo.mismatch) context.read<Updater>().check();
+      },
     );
   }
 }

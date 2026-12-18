@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/device_form.dart';
 import '../core/connect_service.dart';
 import '../core/diag.dart';
 import '../core/music_source.dart';
@@ -134,10 +135,16 @@ class _AppShellState extends State<AppShell> {
     showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.cast_connected),
-        title: Text('¿Permitir que ${r.name} controle este equipo?'),
-        content: const Text(
-          'Podrá elegir qué suena aquí. Solo se pregunta la primera vez.',
+        icon: Icon(r.purpose == 'sync' ? Icons.sync : Icons.cast_connected),
+        title: Text(
+          r.purpose == 'sync'
+              ? '¿Vincular con ${r.name}?'
+              : '¿Permitir que ${r.name} controle este equipo?',
+        ),
+        content: Text(
+          r.purpose == 'sync'
+              ? 'Los dos equipos tendrán el mismo historial, favoritos, listas y artistas que sigues. Se actualizan solos cuando están en la misma Wi-Fi.'
+              : 'Podrá elegir qué suena aquí. Solo se pregunta la primera vez.',
         ),
         actions: [
           TextButton(
@@ -147,7 +154,7 @@ class _AppShellState extends State<AppShell> {
           FilledButton(
             autofocus: true,
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Permitir'),
+            child: Text(r.purpose == 'sync' ? 'Vincular' : 'Permitir'),
           ),
         ],
       ),
@@ -185,7 +192,14 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerController>();
-    final wide = MediaQuery.sizeOf(context).width >= 760;
+    // TV y tablet: barra lateral (más cómoda con el control remoto y en
+    // pantallas grandes); celular: barra inferior.
+    context.select<Settings, String>((s) => s.deviceForm);
+    final form = DeviceInfo.form;
+    final wide =
+        form == DeviceForm.tv ||
+        MediaQuery.sizeOf(context).width >=
+            (form == DeviceForm.tablet ? 600 : 760);
 
     // Teclas multimedia (teclado de PC y control remoto de TV).
     final shortcuts = <ShortcutActivator, VoidCallback>{

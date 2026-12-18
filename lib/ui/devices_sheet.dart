@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../core/connect_service.dart';
 import '../core/platform.dart';
 import '../core/player_controller.dart';
+import '../core/sync_service.dart';
+import 'sync_section.dart';
 
 Future<void> showDevicesSheet(BuildContext context) => showModalBottomSheet(
   context: context,
@@ -41,6 +43,7 @@ class _DevicesSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.watch<ConnectService>();
     final p = context.watch<PlayerController>();
+    final sync = context.watch<SyncService>();
     final accent = Theme.of(context).colorScheme.primary;
     return SafeArea(
       child: Padding(
@@ -95,7 +98,16 @@ class _DevicesSheet extends StatelessWidget {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : null,
+                    : sync.peers.containsKey(d.id)
+                    ? Tooltip(
+                        message: 'Vinculado: comparten historial y biblioteca',
+                        child: Icon(Icons.sync, color: accent),
+                      )
+                    : IconButton(
+                        tooltip: 'Vincular (mismo historial y biblioteca)',
+                        icon: const Icon(Icons.add_link),
+                        onPressed: () => pairWith(context, d),
+                      ),
                 onTap: () async {
                   final nav = Navigator.of(context);
                   final msg = ScaffoldMessenger.of(context);

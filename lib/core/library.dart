@@ -210,6 +210,40 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vuelve a leer lo que trajo la sincronización con otro equipo, sin
+  /// cortar lo que se está escuchando.
+  void reloadAfterSync() {
+    final id = current?.id;
+    profiles
+      ..clear()
+      ..addAll(_db.profiles());
+    final p = profiles.where((x) => x.id == id).firstOrNull;
+    if (p != null) {
+      current = p;
+      favorites
+        ..clear()
+        ..addAll(_db.favorites(p.id));
+      history
+        ..clear()
+        ..addAll(_db.history(p.id));
+      playlists
+        ..clear()
+        ..addAll(_db.playlists(p.id));
+      _styles
+        ..clear()
+        ..addAll(_db.styles(p.id));
+      _byArtist = null;
+      followed
+        ..clear()
+        ..addAll([
+          for (final e in (_db.getJson(p.id, 'follow') as List? ?? const []))
+            '$e',
+        ]);
+      _loadStats(p);
+    }
+    notifyListeners();
+  }
+
   void selectProfile(Profile p) {
     _select(p);
     notifyListeners();

@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/connect_service.dart';
+import '../core/sync_service.dart';
+
+String _ago(int ms) {
+  if (ms == 0) return 'todavía no';
+  final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
+  if (d.inMinutes < 1) return 'recién';
+  if (d.inHours < 1) return 'hace ${d.inMinutes} min';
+  if (d.inDays < 1) return 'hace ${d.inHours} h';
+  return 'hace ${d.inDays} días';
+}
+
+/// Vincula con [d] y avisa el resultado.
+Future<void> pairWith(BuildContext context, RemoteDevice d) async {
+  final msg = ScaffoldMessenger.of(context);
+  final sync = context.read<SyncService>();
+  msg.showSnackBar(
+    SnackBar(
+      content: Text('Acepta "Vincular" en ${d.name}…'),
+      duration: const Duration(seconds: 30),
+    ),
+  );
+  try {
+    await sync.pair(d);
+    msg
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Vinculado con ${d.name}. ${sync.status ?? ''}'),
+        ),
+      );
+  } catch (e) {
+    msg
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('No se pudo vincular: $e')));
+  }
+}
+
+/// Ajustes › Sincronizar equipos.
+class SyncSection extends StatelessWidget {
+  const SyncSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final sync = context.watch<SyncService>();
+    final c = context.watch<ConnectService>();
+    final scheme = Theme.of(context).colorScheme;
+    final others = [
+      for (final d in c.visibleDevices)
+        if (!sync.peers.containsKey(d.id)) d,
+    ];
+    final online = {for (final d in sync.online) d.id};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text(
+            'Vincula tu celular, tablet, TV y PC para tener en todos el '
+            'mismo historial, favoritos, listas, artistas que sigues y '
+            'podcasts. Sin cuentas, sin códigos y gratis: se vinculan con un '
+            'toque y se ponen al día solos cada vez que están en la misma '
+            'Wi-Fi con Sonora abierta.',
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+        if (sync.peers.isNotEmpty) ...[
+          const _H('Equipos vinculados'),
+          for (final p in sync.peers.values)
+            ListTile(
+              leading: Icon(
+                online.contains(p.id) ? Icons.sync : Icons.sync_disabled,
+                color: online.contains(p.id) ? scheme.primary : null,
+              ),
+              title: Text(p.name),
+              subtitle: Text(
+                '${online.contains(p.id) ? 'En tu Wi-Fi' : 'No está en tu Wi-Fi ahora'}'
+                ' · última vez ${_ago(p.last)}',
+              ),
+              trailing: IconButton(
+                tooltip: 'Desvincular',
+                icon: const Icon(Icons.link_off),
+                onPressed: () => sync.unpair(p.id),
+              ),
+            ),
+          ListTile(
+            leading: const Icon(Icons.sync),
+            title: const Text('Sincronizar ahora'),
+            subtitle: Text(
+              sync.status ?? 'Se hace solo; esto es por si tienes apuro',
+            ),
+            enabled: sync.online.isNotEmpty,
+            onTap: sync.syncAll,
+          ),
+        ],
+        const _H('Vincular un equipo'),
+        if (others.isEmpty)
+          const ListTile(
+            leading: Icon(Icons.wifi_find),
+            title: Text('Buscando equipos…'),
+            subtitle: Text(
+              'Abre Sonora en el otro equipo (TV, tablet, PC) conectado a la '
+              'misma Wi-Fi. Aparecerá aquí.',
+            ),
+          ),
+        for (final d in others)
+          ListTile(
+            leading: const Icon(Icons.add_link),
+            title: Text(d.name),
+            subtitle: const Text(
+              'Toca para vincular; acepta en el otro equipo',
+            ),
+            onTap: () => pairWith(context, d),
+          ),
+      ],
+    );
+  }
+}
+
+class _H extends StatelessWidget {
+  const _H(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.primary,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}

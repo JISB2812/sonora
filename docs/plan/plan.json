@@ -242,7 +242,8 @@
      "prio": "Media",
      "title": "Diseño adaptable",
      "status": "Parcial",
-     "desc": "Rejillas que cambian de columnas por ancho: móvil, tablet, escritorio y TV."
+     "desc": "Rejillas que cambian de columnas por ancho: móvil, tablet, escritorio y TV.",
+     "note": "v1.18: diseño por tipo de equipo (celular, tablet, TV) con versión propia de cada uno."
     },
     {
      "n": 13,
@@ -846,8 +847,10 @@
      "n": 9,
      "prio": "Media",
      "title": "Sincronización opcional",
-     "status": "Pendiente",
-     "desc": "Copia en Google Drive del usuario (appDataFolder) gratis."
+     "status": "Hecho",
+     "desc": "Copia en Google Drive del usuario (appDataFolder) gratis.",
+     "since": "v1.18",
+     "note": "v1.18: vincular equipos con un toque en la misma Wi-Fi; historial, favoritos, listas, artistas, estilos y podcasts sin cuentas ni servidores."
     },
     {
      "n": 10,
@@ -1470,8 +1473,10 @@
      "n": 9,
      "prio": "Media",
      "title": "Tamaño por ABI",
-     "status": "Pendiente",
-     "desc": "Publicar también APK universal para equipos raros."
+     "status": "Hecho",
+     "desc": "Publicar también APK universal para equipos raros.",
+     "since": "v1.18",
+     "note": "v1.18: APK por tipo de equipo y ABI; cada uno baja solo el suyo."
     },
     {
      "n": 10,
@@ -1897,5 +1902,5 @@
   "11.16": "Necesita revisión de hablantes nativos (y pasar textos a ARB).",
   "12.19": "Aún no hay página pública del proyecto."
  },
- "version": "v1.15"
+ "version": "v1.18"
 }

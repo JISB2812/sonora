@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:ota_update/ota_update.dart';
 
+import 'device_form.dart';
 import 'diag.dart';
 import 'platform.dart';
 
@@ -145,7 +146,14 @@ class Updater extends ChangeNotifier {
     status = UpdateStatus.checking;
     notifyListeners();
     try {
-      final rel = pickRelease(await _releases(), beta: beta, current: kBuild);
+      // Si la versión instalada es de otro tipo de equipo (por ejemplo la
+      // de celular en la TV), se vuelve a bajar la misma, pero la correcta.
+      final fix = DeviceInfo.mismatch;
+      final rel = pickRelease(
+        await _releases(),
+        beta: beta,
+        current: fix ? kBuild - 1 : kBuild,
+      );
       if (rel == null) {
         status = UpdateStatus.upToDate;
         notifyListeners();
@@ -166,12 +174,24 @@ class Updater extends ChangeNotifier {
         }
         return;
       }
-      final abi = await androidAbi();
-      final asset = assets.firstWhere(
-        (a) => (a['name'] as String).contains(abi),
-        orElse: () => assets.firstWhere(
-          (a) => (a['name'] as String).contains('armeabi-v7a'),
-        ),
+      // Cada tipo de equipo (celular, tablet, TV) baja su propia versión
+      // y la arquitectura que su sistema ejecuta.
+      final abis = DeviceInfo.abis.isEmpty
+          ? [await androidAbi()]
+          : DeviceInfo.abis;
+      final asset = pickApk(assets, DeviceInfo.form, abis);
+      if (asset == null) {
+        throw Exception('la versión no trae APK para este equipo');
+      }
+      if (fix &&
+          buildOf(rel) == kBuild &&
+          !'${asset['name']}'.contains('-${DeviceInfo.form.name}-')) {
+        status = UpdateStatus.upToDate;
+        notifyListeners();
+        return;
+      }
+      Diag.log(
+        'actualización: ${asset['name']} (${DeviceInfo.form.label}, ${abis.join('/')})',
       );
       final sha = await _sha256For(asset, assets);
       if (sha == null) {
