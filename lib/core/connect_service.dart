@@ -218,7 +218,7 @@ class ConnectService extends ChangeNotifier {
 
   /// Direcciones de broadcast de cada red de este equipo (x.y.z.255), además
   /// de la general: muchos routers y celulares descartan 255.255.255.255.
-  List<InternetAddress> _targets = [InternetAddress('255.255.255.255')];
+  late List<InternetAddress> _targets = [InternetAddress('255.255.255.255')];
   List<String> _myIps = [];
   DateTime _targetsAt = DateTime(2000);
 
