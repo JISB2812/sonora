@@ -31,6 +31,7 @@ import 'core/web_share.dart';
 import 'ui/app_shell.dart';
 import 'ui/notices.dart';
 import 'ui/profiles_page.dart';
+import 'ui/player_skins.dart' show SkinOpts;
 import 'ui/theme.dart';
 import 'ui/welcome_page.dart';
 
@@ -121,6 +122,9 @@ class SonoraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<Settings>();
+    // Estilo del reproductor en toda la app (Ajustes › Personalización).
+    final skin = settings.appSkin ? SkinOpts.of(settings) : null;
+    final skinned = skin != null && skin.skin.id != 'original';
     return MaterialApp(
       title: 'Sonora',
       scaffoldMessengerKey: messengerKey,
@@ -131,6 +135,7 @@ class SonoraApp extends StatelessWidget {
         seed: Color(settings.accent),
         style: settings.style,
         density: settings.homeDensity,
+        skin: skin,
       ),
       darkTheme: buildTheme(
         Brightness.dark,
@@ -138,8 +143,11 @@ class SonoraApp extends StatelessWidget {
         pureBlack: settings.pureBlack,
         style: settings.style,
         density: settings.homeDensity,
+        skin: skin,
       ),
-      themeMode: settings.themeMode,
+      themeMode: skinned
+          ? (skin.light ? ThemeMode.light : ThemeMode.dark)
+          : settings.themeMode,
       // TV: todo un poco más grande, se mira desde el sillón.
       builder: (context, child) {
         if (DeviceInfo.form != DeviceForm.tv) return child!;

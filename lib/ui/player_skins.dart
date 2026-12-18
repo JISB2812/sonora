@@ -22,6 +22,7 @@ class PlayerSkin {
     this.light = false,
     this.font,
     this.upper = false,
+    this.bg = const Color(0xFF0B0B0D),
   });
 
   final String id;
@@ -39,6 +40,9 @@ class PlayerSkin {
   final String? font;
   final bool upper;
 
+  /// Color de fondo de las pantallas cuando el estilo se usa en toda la app.
+  final Color bg;
+
   static const all = [
     PlayerSkin(
       id: 'original',
@@ -49,6 +53,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'futurista',
+      bg: Color(0xFF04060C),
       name: 'Futurista',
       description: 'Interfaz holográfica con rejilla y anillos que giran',
       icon: Icons.memory,
@@ -65,6 +70,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'tocadiscos',
+      bg: Color(0xFF1E140C),
       name: 'Tocadiscos',
       description: 'Vinilo que gira con brazo y madera clásica',
       icon: Icons.album_outlined,
@@ -80,6 +86,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'anime',
+      bg: Color(0xFF241A44),
       name: 'Anime',
       description: 'Cielo pastel, pétalos de sakura y destellos',
       icon: Icons.local_florist,
@@ -94,6 +101,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'rock',
+      bg: Color(0xFF120606),
       name: 'Rock',
       description: 'Negro y rojo, llamas y portada tipo póster',
       icon: Icons.whatshot,
@@ -109,6 +117,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'retro80',
+      bg: Color(0xFF1A0B2E),
       name: 'Retro 80',
       description: 'Casete que gira sobre un atardecer synthwave',
       icon: Icons.radio,
@@ -123,6 +132,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'galaxia',
+      bg: Color(0xFF05030F),
       name: 'Galaxia',
       description: 'Estrellas, nebulosa y la portada como un planeta',
       icon: Icons.auto_awesome,
@@ -137,6 +147,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'oceano',
+      bg: Color(0xFF01223F),
       name: 'Océano',
       description: 'Olas que se mueven y burbujas que suben',
       icon: Icons.waves,
@@ -151,6 +162,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'minimal',
+      bg: Color(0xFFF4F1EA),
       name: 'Minimal',
       description: 'Claro, limpio y con letra grande',
       icon: Icons.crop_square,
@@ -166,6 +178,7 @@ class PlayerSkin {
     ),
     PlayerSkin(
       id: 'pixel',
+      bg: Color(0xFF0E0B1E),
       name: 'Pixel arcade',
       description: 'Videojuego de 8 bits con portada pixelada',
       icon: Icons.videogame_asset,
@@ -179,6 +192,83 @@ class PlayerSkin {
       variantLabel: 'Portada',
       font: 'monospace',
       upper: true,
+    ),
+    PlayerSkin(
+      id: 'cyberpunk',
+      bg: Color(0xFF0A0614),
+      name: 'Cyberpunk',
+      description: 'Ciudad de neón bajo la lluvia, de noche',
+      icon: Icons.location_city,
+      colors: [
+        Color(0xFFFF2E97),
+        Color(0xFF00F5D4),
+        Color(0xFFFEE440),
+        Color(0xFF9B5DE5),
+      ],
+      variants: ['Lluvia', 'Sin lluvia'],
+      variantLabel: 'Clima',
+      upper: true,
+    ),
+    PlayerSkin(
+      id: 'aurora',
+      bg: Color(0xFF031018),
+      name: 'Aurora boreal',
+      description: 'Cortinas de luz que ondulan sobre un cielo polar',
+      icon: Icons.nights_stay,
+      colors: [
+        Color(0xFF3DFFB0),
+        Color(0xFF7C4DFF),
+        Color(0xFF40C4FF),
+        Color(0xFFFF6E9C),
+      ],
+      variants: ['Verde', 'Multicolor'],
+      variantLabel: 'Luces',
+    ),
+    PlayerSkin(
+      id: 'lava',
+      bg: Color(0xFF1A0505),
+      name: 'Lámpara de lava',
+      description: 'Burbujas de colores que suben y bajan sin parar',
+      icon: Icons.bubble_chart,
+      colors: [
+        Color(0xFFFF6B35),
+        Color(0xFFFF3D7F),
+        Color(0xFFB388FF),
+        Color(0xFF00E5A0),
+      ],
+      variants: ['Clásica', 'Psicodélica'],
+      variantLabel: 'Mezcla',
+    ),
+    PlayerSkin(
+      id: 'matrix',
+      bg: Color(0xFF000A02),
+      name: 'Matrix',
+      description: 'Lluvia de código verde, como dentro de la máquina',
+      icon: Icons.terminal,
+      colors: [
+        Color(0xFF00FF41),
+        Color(0xFF00E5FF),
+        Color(0xFFFF1744),
+        Color(0xFFFFD600),
+      ],
+      variants: ['Lenta', 'Rápida'],
+      variantLabel: 'Lluvia',
+      font: 'monospace',
+    ),
+    PlayerSkin(
+      id: 'vaporwave',
+      bg: Color(0xFF1B0F2E),
+      name: 'Vaporwave',
+      description: 'Sol a rayas, pastel rosa y turquesa, figuras flotando',
+      icon: Icons.wb_twilight,
+      colors: [
+        Color(0xFFFF71CE),
+        Color(0xFF01CDFE),
+        Color(0xFF05FFA1),
+        Color(0xFFB967FF),
+      ],
+      variants: ['Atardecer', 'Medianoche'],
+      variantLabel: 'Cielo',
     ),
   ];
 
@@ -209,6 +299,26 @@ class SkinOpts {
   final int motion;
   final bool viz;
   final int variant;
+
+  /// Igual pero con movimiento suave (para el fondo de toda la app).
+  SkinOpts get calm => SkinOpts(skin, {
+    'color': color.toARGB32(),
+    'motion': math.min(motion, 1),
+    'viz': viz,
+    'variant': variant,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is SkinOpts &&
+      other.skin.id == skin.id &&
+      other.color == color &&
+      other.motion == motion &&
+      other.viz == viz &&
+      other.variant == variant;
+
+  @override
+  int get hashCode => Object.hash(skin.id, color, motion, viz, variant);
 
   /// Fondo claro (texto oscuro): minimal y la variante Sakura del anime.
   bool get light => skin.light || (skin.id == 'anime' && variant == 0);
@@ -633,6 +743,276 @@ class _BgPainter extends CustomPainter {
           Paint()
             ..color = o.variant == 1 ? Colors.white : const Color(0xFFF4F1EA),
         );
+      case 'cyberpunk':
+        c.drawRect(
+          r,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF12052B), Color(0xFF0A0614), Color(0xFF1A0420)],
+            ).createShader(r),
+        );
+        _glow(c, Offset(s.width * 0.7, s.height * 0.3), s.width * 0.8, a, 0.18);
+        // Edificios con ventanas encendidas.
+        final rnd = math.Random(21);
+        var x = 0.0;
+        while (x < s.width) {
+          final w = 26 + rnd.nextDouble() * 50;
+          final h = s.height * (0.25 + rnd.nextDouble() * 0.4);
+          final top = s.height - h;
+          c.drawRect(
+            Rect.fromLTWH(x, top, w - 3, h),
+            Paint()..color = const Color(0xFF07030F),
+          );
+          for (var wy = top + 8; wy < s.height - 6; wy += 12) {
+            for (var wx = x + 5; wx < x + w - 9; wx += 9) {
+              final on = rnd.nextDouble();
+              if (on < 0.35) {
+                final blink = on < 0.05 ? (math.sin(t * 3 + wx) + 1) / 2 : 1.0;
+                c.drawRect(
+                  Rect.fromLTWH(wx, wy, 4, 5),
+                  Paint()
+                    ..color = (on < 0.18 ? a : const Color(0xFF00F5D4))
+                        .withValues(alpha: 0.75 * blink),
+                );
+              }
+            }
+          }
+          x += w;
+        }
+        // Lluvia de neón.
+        if (o.variant == 0) {
+          final rain = Paint()
+            ..strokeWidth = 1.2
+            ..color = a.withValues(alpha: 0.35);
+          final rr = math.Random(4);
+          for (var i = 0; i < 70; i++) {
+            final rx = rr.nextDouble() * s.width;
+            final sp = 300 + rr.nextDouble() * 300;
+            final ry =
+                (rr.nextDouble() * s.height + t * sp) % (s.height + 40) - 20;
+            c.drawLine(Offset(rx, ry), Offset(rx - 4, ry + 16), rain);
+          }
+        }
+      case 'aurora':
+        c.drawRect(
+          r,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF020814), Color(0xFF06222E), Color(0xFF031018)],
+            ).createShader(r),
+        );
+        _stars(c, s, 70, t, Colors.white);
+        final cols = o.variant == 0
+            ? [a, a, const Color(0xFF00BFA5)]
+            : [a, const Color(0xFF7C4DFF), const Color(0xFFFF6E9C)];
+        for (var k = 0; k < 3; k++) {
+          final base = s.height * (0.22 + k * 0.12);
+          final p = Path()..moveTo(0, base);
+          for (var px = 0.0; px <= s.width; px += 8) {
+            p.lineTo(
+              px,
+              base +
+                  28 * math.sin(px / (90 + k * 30) + t * (0.6 + k * 0.2)) +
+                  14 * math.sin(px / 37 - t * 0.9),
+            );
+          }
+          p
+            ..lineTo(s.width, base + s.height * 0.28)
+            ..lineTo(0, base + s.height * 0.28)
+            ..close();
+          final rect = Rect.fromLTWH(0, base - 40, s.width, s.height * 0.32);
+          c.drawPath(
+            p,
+            Paint()
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  cols[k].withValues(alpha: 0.42),
+                  cols[k].withValues(alpha: 0),
+                ],
+              ).createShader(rect),
+          );
+        }
+        // Montañas nevadas.
+        final m = Path()..moveTo(0, s.height);
+        for (var px = 0.0; px <= s.width; px += 10) {
+          m.lineTo(
+            px,
+            s.height * 0.82 -
+                40 * (math.sin(px / 60).abs() + math.sin(px / 23) * 0.3),
+          );
+        }
+        m
+          ..lineTo(s.width, s.height)
+          ..close();
+        c.drawPath(m, Paint()..color = const Color(0xFF010509));
+      case 'lava':
+        c.drawRect(
+          r,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF2B0808), Color(0xFF120202)],
+            ).createShader(r),
+        );
+        final blobs = o.variant == 0
+            ? [a, a, const Color(0xFFFFB300), a, const Color(0xFFFF3D00)]
+            : [
+                a,
+                const Color(0xFF00E5A0),
+                const Color(0xFFB388FF),
+                const Color(0xFFFF3D7F),
+                const Color(0xFF40C4FF),
+              ];
+        for (var i = 0; i < 7; i++) {
+          final col = blobs[i % blobs.length];
+          final bx =
+              s.width * (0.15 + 0.7 * ((i * 0.37) % 1)) +
+              20 * math.sin(t * 0.4 + i);
+          final by =
+              s.height *
+              (0.5 + 0.42 * math.sin(t * (0.18 + i * 0.03) + i * 1.7));
+          final rad = s.width * (0.12 + 0.05 * math.sin(t * 0.5 + i));
+          _glow(c, Offset(bx, by), rad * 1.9, col, 0.35);
+          c.drawCircle(
+            Offset(bx, by),
+            rad,
+            Paint()..color = col.withValues(alpha: 0.55),
+          );
+        }
+      case 'matrix':
+        c.drawRect(r, Paint()..color = const Color(0xFF000A02));
+        const cw = 14.0;
+        final rnd = math.Random(13);
+        final speed = o.variant == 1 ? 2.0 : 1.0;
+        for (var col = 0.0; col < s.width; col += cw) {
+          final sp = (60 + rnd.nextDouble() * 120) * speed;
+          final len = 8 + rnd.nextInt(18);
+          final head =
+              (rnd.nextDouble() * s.height + t * sp) % (s.height + len * cw);
+          for (var k = 0; k < len; k++) {
+            final y = head - k * cw;
+            if (y < -cw || y > s.height) continue;
+            final fade = 1 - k / len;
+            final glyph = ((col * 7 + y ~/ cw * 13 + (t * 4).floor()) % 5)
+                .toInt();
+            final paint = Paint()
+              ..color = (k == 0 ? Colors.white : a).withValues(
+                alpha: 0.85 * fade,
+              );
+            // Signos sencillos hechos con barras (rápidos de dibujar).
+            final gx = col + 3, gy = y;
+            switch (glyph) {
+              case 0:
+                c.drawRect(Rect.fromLTWH(gx, gy, 7, 2), paint);
+                c.drawRect(Rect.fromLTWH(gx + 3, gy, 2, 10), paint);
+              case 1:
+                c.drawRect(Rect.fromLTWH(gx, gy, 2, 10), paint);
+                c.drawRect(Rect.fromLTWH(gx, gy + 4, 7, 2), paint);
+              case 2:
+                c.drawRect(Rect.fromLTWH(gx, gy + 8, 7, 2), paint);
+                c.drawRect(Rect.fromLTWH(gx + 5, gy, 2, 10), paint);
+              case 3:
+                c.drawRect(Rect.fromLTWH(gx, gy, 7, 2), paint);
+                c.drawRect(Rect.fromLTWH(gx, gy + 8, 7, 2), paint);
+              default:
+                c.drawRect(Rect.fromLTWH(gx + 2, gy + 2, 4, 6), paint);
+            }
+          }
+        }
+      case 'vaporwave':
+        final sky = o.variant == 0
+            ? [
+                const Color(0xFFFF71CE),
+                const Color(0xFFB967FF),
+                const Color(0xFF1B0F2E),
+              ]
+            : [
+                const Color(0xFF2B1055),
+                const Color(0xFF1B0F2E),
+                const Color(0xFF05010F),
+              ];
+        final hy = s.height * 0.58;
+        c.drawRect(
+          Rect.fromLTWH(0, 0, s.width, hy),
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: sky,
+            ).createShader(Rect.fromLTWH(0, 0, s.width, hy)),
+        );
+        // Sol a rayas.
+        final sc = Offset(s.width / 2, hy - s.width * 0.08);
+        final sr = s.width * 0.26;
+        c.save();
+        c.clipRect(Rect.fromLTWH(0, 0, s.width, hy));
+        final sun = Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFF36B), Color(0xFFFF71CE)],
+          ).createShader(Rect.fromCircle(center: sc, radius: sr));
+        c.drawCircle(sc, sr, sun);
+        final gap = Paint()..color = sky.last;
+        for (var i = 0; i < 6; i++) {
+          final gy = sc.dy + sr * (0.1 + i * 0.16);
+          c.drawRect(Rect.fromLTWH(0, gy, s.width, 2.0 + i * 1.5), gap);
+        }
+        c.restore();
+        // Suelo con rejilla turquesa.
+        c.drawRect(
+          Rect.fromLTWH(0, hy, s.width, s.height - hy),
+          Paint()..color = const Color(0xFF12082A),
+        );
+        final g = Paint()
+          ..color = const Color(0xFF01CDFE).withValues(alpha: 0.6)
+          ..strokeWidth = 1.2;
+        for (var i = -10; i <= 10; i++) {
+          c.drawLine(
+            Offset(s.width / 2 + i * 14, hy),
+            Offset(s.width / 2 + i * 90, s.height),
+            g,
+          );
+        }
+        final off = (t * 0.4) % 1;
+        for (var i = 0; i < 10; i++) {
+          final k = (i + off) / 10;
+          final y = hy + (s.height - hy) * k * k;
+          c.drawLine(Offset(0, y), Offset(s.width, y), g);
+        }
+        // Figuras que flotan.
+        for (var i = 0; i < 3; i++) {
+          final fc = Offset(
+            s.width * (0.18 + i * 0.32),
+            s.height * (0.2 + 0.08 * math.sin(t * 0.7 + i * 2)),
+          );
+          final ang = t * (0.4 + i * 0.15);
+          final tri = Path();
+          for (var v = 0; v < 3; v++) {
+            final aa = ang + v * 2 * math.pi / 3;
+            final pt = fc + Offset(math.cos(aa), math.sin(aa)) * 16;
+            v == 0 ? tri.moveTo(pt.dx, pt.dy) : tri.lineTo(pt.dx, pt.dy);
+          }
+          tri.close();
+          c.drawPath(
+            tri,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2
+              ..color = [
+                const Color(0xFF05FFA1),
+                Colors.white,
+                a,
+              ][i].withValues(alpha: 0.8),
+          );
+        }
       case 'pixel':
         c.drawRect(r, Paint()..color = const Color(0xFF0E0B1E));
         const px = 8.0;
@@ -1417,8 +1797,16 @@ Future<void> showSkinSheet(BuildContext context) => showModalBottomSheet<void>(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           children: [
             Text(
-              'Estilo del reproductor',
+              'Estilo de la app y del reproductor',
               style: Theme.of(ctx).textTheme.titleLarge,
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.format_paint_outlined),
+              title: const Text('Usar el estilo en toda la app'),
+              subtitle: const Text('No solo en la pantalla de reproducción'),
+              value: s.appSkin,
+              onChanged: s.setAppSkin,
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

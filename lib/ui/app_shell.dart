@@ -14,6 +14,7 @@ import '../core/platform.dart';
 import '../core/mini_window.dart';
 import '../core/net_status.dart';
 import '../core/settings.dart';
+import 'player_skins.dart' show SkinOpts, SkinBackground;
 import '../core/updater.dart';
 import '../core/player_controller.dart';
 import 'home_page.dart';
@@ -267,47 +268,69 @@ class _AppShellState extends State<AppShell> {
     Widget body,
     bool wide,
   ) {
+    final skin = context.select<Settings, SkinOpts?>(
+      (s) => s.appSkin && s.playerSkin != 'original' ? SkinOpts.of(s) : null,
+    );
+    final scaffold = Scaffold(
+      backgroundColor: skin == null ? null : Colors.transparent,
+      body: SafeArea(
+        child: wide
+            ? Row(
+                children: [
+                  FocusTraversalGroup(
+                    child: NavigationRail(
+                      selectedIndex: _tab,
+                      onDestinationSelected: (i) => shellTab.value = i,
+                      labelType: NavigationRailLabelType.all,
+                      leading: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: SonoraLogo(size: 40),
+                      ),
+                      destinations: [
+                        for (final d in _dests)
+                          NavigationRailDestination(
+                            icon: Icon(d.$1),
+                            label: Text(d.$2),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Expanded(child: body),
+                ],
+              )
+            : body,
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: (i) => shellTab.value = i,
+              destinations: [
+                for (final d in _dests)
+                  NavigationDestination(icon: Icon(d.$1), label: d.$2),
+              ],
+            ),
+    );
     return CallbackShortcuts(
       bindings: shortcuts,
-      child: Scaffold(
-        body: SafeArea(
-          child: wide
-              ? Row(
-                  children: [
-                    FocusTraversalGroup(
-                      child: NavigationRail(
-                        selectedIndex: _tab,
-                        onDestinationSelected: (i) => shellTab.value = i,
-                        labelType: NavigationRailLabelType.all,
-                        leading: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 16),
-                          child: SonoraLogo(size: 40),
-                        ),
-                        destinations: [
-                          for (final d in _dests)
-                            NavigationRailDestination(
-                              icon: Icon(d.$1),
-                              label: Text(d.$2),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Expanded(child: body),
-                  ],
-                )
-              : body,
-        ),
-        bottomNavigationBar: wide
-            ? null
-            : NavigationBar(
-                selectedIndex: _tab,
-                onDestinationSelected: (i) => shellTab.value = i,
-                destinations: [
-                  for (final d in _dests)
-                    NavigationDestination(icon: Icon(d.$1), label: d.$2),
-                ],
-              ),
-      ),
+      child: skin == null
+          ? scaffold
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                // Fondo animado del estilo, más tranquilo y oscurecido
+                // para que se lea bien todo encima.
+                RepaintBoundary(
+                  child: SkinBackground(skin.calm, key: ValueKey(skin.skin.id)),
+                ),
+                ColoredBox(
+                  color: (skin.light ? Colors.white : Colors.black).withValues(
+                    alpha: skin.light ? 0.35 : 0.5,
+                  ),
+                ),
+                scaffold,
+              ],
+            ),
     );
   }
 }

@@ -161,6 +161,10 @@ class Settings extends ChangeNotifier {
   /// Estilo de la pantalla de reproducción ('original', 'futurista'…).
   String playerSkin = 'original';
 
+  /// El estilo del reproductor se usa en toda la app (fondo animado,
+  /// colores, letra y tarjetas), no solo en la pantalla de reproducción.
+  bool appSkin = true;
+
   /// Tipo de equipo elegido: 'auto' (detectar), 'phone', 'tablet' o 'tv'.
   /// Decide el diseño y qué versión baja la autoactualización.
   String deviceForm = 'auto';
@@ -226,6 +230,7 @@ class Settings extends ChangeNotifier {
     betaChannel = _p.getBool('betaChannel') ?? false;
     playerSkin = _p.getString('playerSkin') ?? 'original';
     deviceForm = _p.getString('deviceForm') ?? 'auto';
+    appSkin = _p.getBool('appSkin') ?? true;
     DeviceInfo.choice = deviceForm;
     immersive = _p.getBool('immersive') ?? false;
     try {
@@ -345,6 +350,11 @@ class Settings extends ChangeNotifier {
   void setPlayerSkin(String v) => _set(() {
     playerSkin = v;
     _p.setString('playerSkin', v);
+  });
+
+  void setAppSkin(bool v) => _set(() {
+    appSkin = v;
+    _p.setBool('appSkin', v);
   });
 
   void setDeviceForm(String v) => _set(() {
