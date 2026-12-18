@@ -136,4 +136,44 @@ void main() {
     expect(all, data);
     await s.close(force: true);
   });
+
+  test('proxy reintenta bloques que fallan y guarda la canción entera', () async {
+    final data = List<int>.generate(3500000, (i) => (i * 7) % 253);
+    data.setRange(0, 8, [0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]);
+    var n = 0;
+    var down = false;
+    final up = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    up.listen((req) async {
+      await req.drain<void>();
+      final r = RegExp(r'(\d+)-(\d+)')
+          .firstMatch(req.uri.queryParameters['range'] ?? '');
+      // Cada 3ª petición falla (red inestable); "down" = sin red.
+      if (down || r == null || ++n % 3 == 0) {
+        req.response.statusCode = 503;
+        await req.response.close();
+        return;
+      }
+      final a = int.parse(r[1]!), b = int.parse(r[2]!);
+      req.response.add(data.sublist(a, b + 1));
+      await req.response.close();
+    });
+    final src = Uri.parse(
+      'http://127.0.0.1:${up.port}/videoplayback?clen=${data.length}&mime=audio%2Fmp4',
+    );
+    final local = await AudioProxy.instance.wrap(src, {'User-Agent': 'x'});
+    final c = HttpClient();
+    final r1 = await (await c.getUrl(local)).close();
+    final all = await r1.fold<List<int>>([], (a, b) => a..addAll(b));
+    expect(all.length, data.length);
+    expect(all, data);
+    // Sin red: lo ya bajado se sirve desde memoria (un salto atrás).
+    down = true;
+    final req = await c.getUrl(local);
+    req.headers.set('Range', 'bytes=1500000-1500099');
+    final r2 = await req.close();
+    final part = await r2.fold<List<int>>([], (a, b) => a..addAll(b));
+    expect(part, data.sublist(1500000, 1500100));
+    c.close();
+    await up.close(force: true);
+  });
 }

@@ -14,9 +14,15 @@ class SongRef {
 }
 
 class ImportedList {
-  const ImportedList(this.name, this.songs);
+  const ImportedList(this.name, this.songs, {this.total});
   final String name;
   final List<SongRef> songs;
+
+  /// Canciones que tiene la lista en Spotify (si se sabe).
+  final int? total;
+
+  /// ¿Faltaron canciones por leer?
+  bool get partial => total != null && songs.length < total!;
 }
 
 /// Importa listas de Spotify sin iniciar sesión: lee la página pública
@@ -62,10 +68,99 @@ class SpotifyImport {
             (t['subtitle'] as String? ?? '').replaceAll(' ', ' '),
           ),
     ];
+    // La página "embed" trae como mucho 100: el resto se pide a la API de
+    // Spotify con el token anónimo que viene en la misma página.
+    int? total;
+    final token = _findString(json, 'accessToken');
+    if (songs.length >= 100 && token != null) {
+      final (more, t) = await _rest(m[1]!, m[2]!, token, songs.length);
+      songs.addAll(more);
+      total = t;
+    }
     return ImportedList(
       (entity['name'] ?? entity['title'] ?? 'Lista de Spotify') as String,
       songs,
+      total: total,
     );
+  }
+
+  /// Pide las canciones desde [offset] en páginas de 100 (álbumes: 50).
+  /// Devuelve las leídas y el total que informa Spotify.
+  static Future<(List<SongRef>, int?)> _rest(
+    String kind,
+    String id,
+    String token,
+    int offset,
+  ) async {
+    final out = <SongRef>[];
+    int? total;
+    final page = kind == 'album' ? 50 : 100;
+    var off = offset;
+    for (var guard = 0; guard < 120; guard++) {
+      final uri = Uri.parse(
+        kind == 'album'
+            ? 'https://api.spotify.com/v1/albums/$id/tracks?offset=$off&limit=$page'
+            : 'https://api.spotify.com/v1/playlists/$id/tracks?offset=$off&limit=$page'
+                  '&fields=total,next,items(track(name,artists(name)))',
+      );
+      http.Response r;
+      try {
+        r = await http
+            .get(uri, headers: {'Authorization': 'Bearer $token'})
+            .timeout(const Duration(seconds: 20));
+        if (r.statusCode == 429) {
+          final wait = int.tryParse(r.headers['retry-after'] ?? '') ?? 2;
+          await Future.delayed(Duration(seconds: wait.clamp(1, 10)));
+          r = await http
+              .get(uri, headers: {'Authorization': 'Bearer $token'})
+              .timeout(const Duration(seconds: 20));
+        }
+      } catch (_) {
+        break;
+      }
+      if (r.statusCode != 200) break;
+      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      final (songs, t, hasNext) = parseApiPage(j);
+      total ??= t;
+      out.addAll(songs);
+      off += page;
+      if (!hasNext || songs.isEmpty) break;
+    }
+    return (out, total);
+  }
+
+  /// Una página de la API de Spotify (público para pruebas): canciones,
+  /// total y si hay más.
+  static (List<SongRef>, int?, bool) parseApiPage(Map<String, dynamic> j) {
+    final songs = <SongRef>[];
+    for (final it in (j['items'] as List?) ?? const []) {
+      // Playlists: {track: {...}}; álbumes: la canción directamente.
+      final t = it is Map && it['track'] is Map ? it['track'] : it;
+      if (t is! Map || t['name'] is! String) continue;
+      final artists = [
+        for (final a in (t['artists'] as List?) ?? const [])
+          if (a is Map && a['name'] is String) a['name'] as String,
+      ];
+      songs.add(SongRef(t['name'] as String, artists.join(', ')));
+    }
+    return (songs, j['total'] as int?, j['next'] != null);
+  }
+
+  static String? _findString(dynamic o, String key) {
+    if (o is Map) {
+      final v = o[key];
+      if (v is String && v.isNotEmpty) return v;
+      for (final x in o.values) {
+        final r = _findString(x, key);
+        if (r != null) return r;
+      }
+    } else if (o is List) {
+      for (final x in o) {
+        final r = _findString(x, key);
+        if (r != null) return r;
+      }
+    }
+    return null;
   }
 
   /// Busca recursivamente el primer mapa que contenga [key].

@@ -34,4 +34,40 @@ void main() {
       expect(() => SpotifyImport.parseText(s), returnsNormally);
     }
   });
+
+  test('página de la API de Spotify (playlist y álbum)', () {
+    final (a, total, next) = SpotifyImport.parseApiPage({
+      'total': 250,
+      'next': 'x',
+      'items': [
+        {
+          'track': {
+            'name': 'Take On Me',
+            'artists': [
+              {'name': 'a-ha'},
+            ],
+          },
+        },
+        {'track': null},
+      ],
+    });
+    expect(a.single.title, 'Take On Me');
+    expect(a.single.artist, 'a-ha');
+    expect(total, 250);
+    expect(next, isTrue);
+    final (b, _, more) = SpotifyImport.parseApiPage({
+      'next': null,
+      'items': [
+        {
+          'name': 'Uno',
+          'artists': [
+            {'name': 'X'},
+            {'name': 'Y'},
+          ],
+        },
+      ],
+    });
+    expect(b.single.artist, 'X, Y');
+    expect(more, isFalse);
+  });
 }

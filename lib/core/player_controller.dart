@@ -771,8 +771,10 @@ class PlayerController extends ChangeNotifier {
       _notice('Se cortó en ${fmtDuration(at)}: retomando', toast: false);
       error = 'Se cortó la conexión. Retomando…';
       notifyListeners();
+      // 1er corte: misma URL (el proxy ya tiene el audio en memoria);
+      // después, URL nueva.
       final c = current;
-      if (c != null) source.forgetUrl(c.id);
+      if (c != null && _drops > 1) source.forgetUrl(c.id);
       if (_drops > 1) await Future.delayed(Duration(seconds: _drops - 1));
       if (i != index) return;
       await _playAt(i, startAt: at, retry: true, altSource: _drops.isEven);

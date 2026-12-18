@@ -49,10 +49,25 @@ class AudioProxy {
   /// Registra una URL de googlevideo y devuelve la URL local equivalente.
   Future<Uri> wrap(Uri url, Map<String, String> headers) async {
     await _ensure();
+    // Misma URL que una pista reciente (p. ej. al retomar tras un corte):
+    // se reutiliza, con el audio que ya está en memoria.
+    final orig = url.toString();
+    for (final en in _entries.entries) {
+      if (en.value.origin == orig && !en.value.dropped) {
+        return Uri.parse('http://127.0.0.1:${_server!.port}/a/${en.key}');
+      }
+    }
     // Clave aleatoria por pista: otra app del equipo no puede adivinarla.
     final key = '${++_seq}x${_token()}';
     _entries[key] = _Entry(url, headers['User-Agent']);
     if (_entries.length > 200) _entries.remove(_entries.keys.first);
+    // Solo las 3 pistas más nuevas guardan audio en memoria.
+    final old = _entries.values.toList();
+    for (final o in old.take(max(0, old.length - 3))) {
+      if (o.blocks.isEmpty && !o.prefetching) continue;
+      o.dropped = true;
+      o.blocks.clear();
+    }
     return Uri.parse('http://127.0.0.1:${_server!.port}/a/$key');
   }
 
@@ -87,6 +102,17 @@ class AudioProxy {
     final sw = Stopwatch()..start();
     final sink = f.openWrite();
     try {
+      if (e.clen != null) {
+        for (var i = 0; i < e.blockCount; i++) {
+          if (sw.elapsed > timeout) throw TimeoutException('descarga lenta');
+          sink.add(await _getBlock(e, i));
+        }
+        await sink.flush();
+        Diag.log(
+          'proxy: archivo listo ${(await f.length()) ~/ 1024} KB en ${sw.elapsedMilliseconds} ms',
+        );
+        return f.path;
+      }
       var pos = 0;
       final clen = e.clen;
       var first = true;
@@ -145,9 +171,11 @@ class AudioProxy {
           return;
         }
       }
-      final firstEnd = clen == null
-          ? start + _chunk - 1
-          : (start + _chunk - 1 < end! ? start + _chunk - 1 : end);
+      if (clen != null) {
+        await _serveCached(req, res, e, start, end!, range != null);
+        return;
+      }
+      final firstEnd = start + _chunk - 1;
       final first = await _firstBlock(e, start, firstEnd);
 
       res.headers.contentType = ContentType.parse(e.mime);
@@ -205,6 +233,151 @@ class AudioProxy {
         await res.close();
       } catch (_) {}
     }
+  }
+
+  /// Responde a mpv desde la caché de bloques. Al primer pedido arranca la
+  /// descarga por adelantado de toda la canción: si la red se traba un rato,
+  /// el audio ya está en memoria y no se corta.
+  Future<void> _serveCached(
+    HttpRequest req,
+    HttpResponse res,
+    _Entry e,
+    int start,
+    int end,
+    bool partial,
+  ) async {
+    final bi0 = start ~/ _chunk;
+    final first = await _getBlock(e, bi0);
+    _prefetch(e, bi0);
+    res.headers.contentType = ContentType.parse(e.mime);
+    res.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+    res.statusCode = partial ? HttpStatus.partialContent : HttpStatus.ok;
+    res.contentLength = end - start + 1;
+    if (partial) {
+      res.headers.set(
+        HttpHeaders.contentRangeHeader,
+        'bytes $start-$end/${e.clen}',
+      );
+    }
+    if (req.method == 'HEAD') {
+      await res.close();
+      return;
+    }
+    if (e.requests <= 3) {
+      Diag.log(
+        'proxy: → mpv ${res.statusCode} ${res.contentLength} B (${e.mime}), caché por bloques',
+      );
+    }
+    var pos = start;
+    var b = first;
+    var bi = bi0;
+    while (pos <= end) {
+      if (pos ~/ _chunk != bi) {
+        bi = pos ~/ _chunk;
+        b = await _getBlock(e, bi);
+      }
+      final off = pos - bi * _chunk;
+      final take = min(b.length - off, end - pos + 1);
+      if (take <= 0) throw Exception('bloque corto en $pos');
+      res.add(Uint8List.sublistView(b, off, off + take));
+      await res.flush();
+      pos += take;
+    }
+    await res.close();
+  }
+
+  /// Baja en segundo plano los bloques que faltan (2 a la vez).
+  void _prefetch(_Entry e, int from) {
+    if (e.prefetching || e.clen == null) return;
+    e.prefetching = true;
+    final n = e.blockCount;
+    var next = from;
+    final sw = Stopwatch()..start();
+    Future<void> worker() async {
+      while (!e.dropped) {
+        // Primero lo que viene después de donde suena; luego lo de antes.
+        int? i;
+        for (var k = 0; k < n; k++) {
+          final c = (next + k) % n;
+          if (!e.blocks.containsKey(c) && !e.pending.containsKey(c)) {
+            i = c;
+            break;
+          }
+        }
+        if (i == null) return;
+        next = i + 1;
+        try {
+          await _getBlock(e, i);
+        } catch (_) {
+          await Future.delayed(const Duration(seconds: 2));
+        }
+      }
+    }
+
+    Future.wait([worker(), worker()]).whenComplete(() {
+      e.prefetching = false;
+      if (!e.dropped && e.blocks.length == n) {
+        Diag.log(
+          'proxy: canción completa en memoria ($n MB aprox.) en ${sw.elapsedMilliseconds} ms',
+        );
+      }
+    });
+  }
+
+  /// Un bloque alineado (de caché, en camino o pedido ahora con reintentos).
+  Future<Uint8List> _getBlock(_Entry e, int i) {
+    final hit = e.blocks[i];
+    if (hit != null) return Future.value(hit);
+    return e.pending[i] ??= _downloadBlock(e, i).then(
+      (b) {
+        e.pending.remove(i);
+        if (!e.dropped) e.blocks[i] = b;
+        return b;
+      },
+      onError: (Object err) {
+        e.pending.remove(i);
+        throw err;
+      },
+    );
+  }
+
+  Future<Uint8List> _downloadBlock(_Entry e, int i) async {
+    final from = i * _chunk;
+    final to = min(from + _chunk - 1, e.clen! - 1);
+    if (!e.modeOk) {
+      final b = await _firstBlock(e, from, to);
+      e.modeOk = true;
+      return _complete(e, b, from, to);
+    }
+    Object? last;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      if (attempt > 0) {
+        await Future.delayed(Duration(milliseconds: 500 << (attempt - 1)));
+      }
+      try {
+        return await _complete(e, await _block(e, from, to), from, to);
+      } catch (err) {
+        last = err;
+        Diag.log('proxy: bloque $i falló (intento ${attempt + 1}): $err');
+      }
+    }
+    throw Exception('bloque $i: $last');
+  }
+
+  /// Si el servidor mandó menos de lo pedido, se pide el resto.
+  Future<Uint8List> _complete(_Entry e, Uint8List b, int from, int to) async {
+    final want = to - from + 1;
+    if (b.length >= want) return b;
+    final out = BytesBuilder(copy: false)..add(b);
+    var got = b.length;
+    for (var k = 0; k < 8 && got < want; k++) {
+      final more = await _block(e, from + got, to);
+      if (more.isEmpty) break;
+      out.add(more);
+      got += more.length;
+    }
+    if (got < want) throw Exception('bloque incompleto $got/$want');
+    return out.takeBytes();
   }
 
   /// Primer bloque de una petición: elige el modo que funcione.
@@ -408,8 +581,10 @@ enum _Mode { post, getParam, getHeader }
 class _Entry {
   _Entry(this.url, this.ua)
     : clen = int.tryParse(url.queryParameters['clen'] ?? ''),
-      mime = (url.queryParameters['mime'] ?? 'audio/mp4').split(';').first;
+      mime = (url.queryParameters['mime'] ?? 'audio/mp4').split(';').first,
+      origin = url.toString();
   Uri url;
+  final String origin;
   final String? ua;
   final int? clen;
   final String mime;
@@ -418,4 +593,12 @@ class _Entry {
   int requests = 0;
   bool logged = false;
   bool ump = false;
+
+  /// Bloques ya bajados (índice = posición / 1 MB) y los que están en camino.
+  final Map<int, Uint8List> blocks = {};
+  final Map<int, Future<Uint8List>> pending = {};
+  bool modeOk = false, prefetching = false, dropped = false;
+
+  int get blockCount =>
+      clen == null ? 0 : (clen! + AudioProxy._chunk - 1) ~/ AudioProxy._chunk;
 }

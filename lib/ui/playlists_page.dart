@@ -664,10 +664,12 @@ class _ImportPageState extends State<ImportPage> {
     try {
       String name;
       List<SongRef> songs;
+      var missing = 0;
       if (SpotifyImport.isSpotifyLink(input)) {
         final l = await SpotifyImport.fetch(input);
         name = l.name;
         songs = l.songs;
+        missing = l.partial ? l.total! - l.songs.length : 0;
       } else {
         name = 'Lista importada';
         songs = SpotifyImport.parseText(input);
@@ -685,7 +687,8 @@ class _ImportPageState extends State<ImportPage> {
       if (!mounted) return;
       setState(
         () => _status =
-            'Listo: "$name" con ${tracks.length} de ${songs.length} canciones.',
+            'Listo: "$name" con ${tracks.length} de ${songs.length} canciones.'
+            '${missing > 0 ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}',
       );
     } catch (e) {
       if (mounted) setState(() => _status = 'Error: $e');

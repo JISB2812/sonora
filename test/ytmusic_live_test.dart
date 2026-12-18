@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sonora/core/spotify_import.dart';
 import 'package:sonora/core/ytmusic.dart';
 
 void main() {
@@ -51,6 +52,24 @@ void main() {
       final all = await y.playlistSongs(d.songsBrowseId!, d.info.name);
       // ignore: avoid_print
       print('LIVE allSongs=${all.length}');
+    }
+  }, skip: live ? false : 'solo con YTM_LIVE=1');
+
+  test('Spotify: lista de más de 100 canciones completa', () async {
+    for (final id in ['37i9dQZF1DX4UtSsGT1Sbe', '37i9dQZF1DXbTxeAdrVG2l']) {
+      try {
+        final l = await SpotifyImport.fetch(
+          'https://open.spotify.com/playlist/$id',
+        );
+        // ignore: avoid_print
+        print(
+          'LIVE spotify $id "${l.name}" songs=${l.songs.length} '
+          'total=${l.total} last=${l.songs.lastOrNull?.title} / ${l.songs.lastOrNull?.artist}',
+        );
+      } catch (e) {
+        // ignore: avoid_print
+        print('LIVE spotify $id error: $e');
+      }
     }
   }, skip: live ? false : 'solo con YTM_LIVE=1');
 }
