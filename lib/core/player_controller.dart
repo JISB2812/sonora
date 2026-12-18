@@ -1058,12 +1058,33 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// Mensaje breve y entendible (sin volcar URLs).
+  /// El detalle técnico queda en Ajustes › Registro técnico.
   static String _shortError(Object e) {
     final m = '$e';
-    if (m.contains('http') || m.toLowerCase().contains('open')) {
-      return 'No se pudo cargar esta canción. Pasando a la siguiente…';
+    final l = m.toLowerCase();
+    Diag.log('error al cargar: $m');
+    if (l.contains('nosuchmethod') ||
+        l.contains('no static method') ||
+        l.contains('no virtual method')) {
+      return 'Esta versión no es compatible con el Android de este equipo. '
+          'Actualiza Sonora (Ajustes › Actualizaciones › Buscar ahora).';
     }
-    return m.length > 120 ? '${m.substring(0, 120)}…' : m;
+    if (l.contains('socket') ||
+        l.contains('timeout') ||
+        l.contains('failed host lookup') ||
+        l.contains('network')) {
+      return 'Sin conexión a internet estable. Reintentando cuando vuelva…';
+    }
+    if (l.contains('not a bot') ||
+        l.contains('sign in') ||
+        l.contains('recaptcha') ||
+        l.contains('403')) {
+      return 'YouTube frenó esta canción por un momento. Pasando a la siguiente…';
+    }
+    if (l.contains('unavailable') || l.contains('no disponible')) {
+      return 'Esta canción no está disponible en tu país. Pasando a la siguiente…';
+    }
+    return 'No se pudo cargar esta canción. Pasando a la siguiente…';
   }
 
   bool _fxFailed = false;

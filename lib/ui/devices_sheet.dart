@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
+import '../core/library.dart';
+import '../core/updater.dart' show kBuild;
 import '../core/platform.dart';
 import '../core/player_controller.dart';
 import '../core/sync_service.dart';
@@ -44,6 +46,7 @@ class _DevicesSheet extends StatelessWidget {
     final c = context.watch<ConnectService>();
     final p = context.watch<PlayerController>();
     final sync = context.watch<SyncService>();
+    final lib = context.read<Library>();
     final accent = Theme.of(context).colorScheme.primary;
     return SafeArea(
       child: Padding(
@@ -89,7 +92,13 @@ class _DevicesSheet extends StatelessWidget {
                       ? 'Conectado'
                       : c.connectingTo == d.id
                       ? 'Acepta el permiso en ${d.name}…'
-                      : d.address.address,
+                      : d.build == 0
+                      ? 'Versión vieja de Sonora: actualízala en ese equipo'
+                      : d.build < kBuild
+                      ? 'Tiene una versión anterior (build ${d.build})'
+                      : sync.peers.containsKey(d.id)
+                      ? 'Vinculado · mismo historial'
+                      : 'Toca para poner música allí',
                 ),
                 selected: p.remoteName == d.name,
                 trailing: c.connectingTo == d.id
@@ -97,6 +106,29 @@ class _DevicesSheet extends StatelessWidget {
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : d.build > 0 && d.build < kBuild
+                    ? IconButton(
+                        tooltip: 'Actualizar Sonora en ${d.name}',
+                        icon: const Icon(Icons.system_update),
+                        onPressed: () async {
+                          final msg = ScaffoldMessenger.of(context);
+                          try {
+                            await c.askUpdate(d);
+                            msg.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '${d.name} está bajando la versión nueva. '
+                                  'Acepta la instalación allí.',
+                                ),
+                              ),
+                            );
+                          } catch (e) {
+                            msg.showSnackBar(
+                              SnackBar(content: Text('No se pudo: $e')),
+                            );
+                          }
+                        },
                       )
                     : sync.peers.containsKey(d.id)
                     ? Tooltip(
@@ -114,6 +146,15 @@ class _DevicesSheet extends StatelessWidget {
                   try {
                     await c.connectTo(d);
                     nav.pop();
+                    // Un solo paso: al conectar también quedan vinculados
+                    // (mismo historial), sin preguntar de nuevo allí.
+                    final me = lib.current;
+                    if (d.build > 0 &&
+                        !sync.peers.containsKey(d.id) &&
+                        me != null &&
+                        !Library.genericName(me.name)) {
+                      sync.pair(d).catchError((_) {});
+                    }
                   } catch (e) {
                     msg.showSnackBar(
                       SnackBar(content: Text('No se pudo conectar: $e')),

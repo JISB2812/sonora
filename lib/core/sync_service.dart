@@ -171,7 +171,11 @@ class SyncService extends ChangeNotifier {
       final j = jsonDecode(utf8.decode(await _body(req))) as Map;
       final id = '${j['id']}';
       final name = '${j['name']}';
-      final ok = await connect.askPermission(id, name, purpose: 'sync');
+      // Si ya se le dio permiso para controlar este equipo, no se vuelve
+      // a preguntar: conectar una vez alcanza para vincular.
+      final ok =
+          connect.trusted.contains(id) ||
+          await connect.askPermission(id, name, purpose: 'sync');
       if (!ok) {
         res.statusCode = HttpStatus.forbidden;
         await res.close();
@@ -186,6 +190,7 @@ class SyncService extends ChangeNotifier {
           Library.genericName(library.profiles.first.name)) {
         library.renameProfile(library.profiles.first, person);
       }
+      connect.trust(id); // vinculado = también puede poner música aquí
       // Si este equipo ya tenía grupo, el otro se suma a él.
       _key ??= j['key'] as String? ?? _newKey();
       await _prefs.setString('syncKey', _key!);
@@ -276,6 +281,12 @@ class SyncService extends ChangeNotifier {
       final text = await utf8.decodeStream(res);
       if (res.statusCode == HttpStatus.forbidden) {
         throw Exception('en ${d.name} no aceptaron la vinculación');
+      }
+      if (res.statusCode == HttpStatus.notFound) {
+        throw Exception(
+          '${d.name} tiene una versión vieja de Sonora. Allí abre Ajustes › '
+          'Actualizaciones y acerca de › Buscar ahora, y vuelve a intentar',
+        );
       }
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final j = jsonDecode(text) as Map;

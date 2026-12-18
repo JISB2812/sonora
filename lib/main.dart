@@ -76,6 +76,7 @@ Future<void> main() async {
   final updater = Updater()
     ..beta = settings.betaChannel
     ..start();
+  connect.onUpdateRequest = updater.check;
   final net = NetStatus()..start();
   // Al volver internet, reintentar la canción que había fallado.
   var wasOnline = true;
@@ -150,11 +151,15 @@ class SonoraApp extends StatelessWidget {
           : settings.themeMode,
       // TV: todo un poco más grande, se mira desde el sillón.
       builder: (context, child) {
-        if (DeviceInfo.form != DeviceForm.tv) return child!;
+        // Tamaño de letra elegido; en la TV, un poco más grande.
+        final k =
+            settings.textScale *
+            (DeviceInfo.form == DeviceForm.tv ? 1.15 : 1.0);
+        if (k == 1.0) return child!;
         final mq = MediaQuery.of(context);
         return MediaQuery(
           data: mq.copyWith(
-            textScaler: TextScaler.linear(mq.textScaler.scale(1) * 1.15),
+            textScaler: TextScaler.linear(mq.textScaler.scale(1) * k),
           ),
           child: child!,
         );
