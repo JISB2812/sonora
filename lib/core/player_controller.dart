@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart'
     show Media, NativePlayer, Player, PlayerConfiguration;
 
+import 'chapters.dart';
 import 'downloads.dart';
 import 'library.dart';
 import 'models.dart';
@@ -657,6 +658,40 @@ class PlayerController extends ChangeNotifier {
   Future<void> seek(Duration d) async {
     if (_cmd('seek', d.inMilliseconds)) return;
     await _player.seek(d);
+  }
+
+  final Map<String, List<Chapter>> _chapters = {};
+
+  /// Capítulos de lo que suena (videos largos con marcas de tiempo en la
+  /// descripción). Se piden la primera vez que se consultan.
+  List<Chapter> get chapters {
+    final t = current;
+    if (t == null || !t.isSong) return const [];
+    final c = _chapters[t.id];
+    if (c != null) return c;
+    _chapters[t.id] = const [];
+    if (_chapters.length > 60) _chapters.remove(_chapters.keys.first);
+    source.chapters(t).then((l) {
+      if (l.isEmpty) return;
+      _chapters[t.id] = l;
+      notifyListeners();
+    });
+    return const [];
+  }
+
+  /// Salta al capítulo anterior (-1) o siguiente (+1).
+  Future<void> seekChapter(int delta) async {
+    final l = chapters;
+    if (l.isEmpty) return;
+    var i = chapterAt(l, position);
+    // "Anterior" a mitad de capítulo vuelve a su comienzo.
+    if (delta < 0 &&
+        i >= 0 &&
+        position - l[i].start > const Duration(seconds: 3)) {
+      i++;
+    }
+    final j = (i + delta).clamp(0, l.length - 1);
+    await seek(l[j].start);
   }
 
   Future<void> seekRelative(int seconds) {

@@ -216,7 +216,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           SkinBars(o, height: 28),
           const SizedBox(height: 4),
         ],
-        const SeekBar(),
+        const SeekBar(chapters: true),
         const SizedBox(height: 4),
         const Center(child: TransportControls(big: true, autofocusPlay: true)),
         const SizedBox(height: 4),

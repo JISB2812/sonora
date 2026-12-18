@@ -10,6 +10,7 @@ import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'diag.dart';
 import 'library.dart' show LibraryDb;
+import 'chapters.dart';
 import 'models.dart';
 import 'net_retry.dart';
 import 'platform.dart';
@@ -494,6 +495,17 @@ class MusicSource {
       return await _ytm.loudness(id).timeout(const Duration(seconds: 5));
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Capítulos del video (marcas de tiempo de la descripción).
+  Future<List<Chapter>> chapters(Track t) async {
+    if (kIsWeb || !t.isSong) return const [];
+    try {
+      final d = await _ytm.description(t.id).timeout(Timeouts.resolve);
+      return parseChapters(d, duration: t.duration);
+    } catch (_) {
+      return const [];
     }
   }
 
