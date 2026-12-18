@@ -210,6 +210,58 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vuelve a leer lo que trajo la sincronización con otro equipo, sin
+  /// cortar lo que se está escuchando.
+  void reloadAfterSync() {
+    final id = current?.id;
+    profiles
+      ..clear()
+      ..addAll(_db.profiles());
+    final p = profiles.where((x) => x.id == id).firstOrNull;
+    if (p != null) {
+      current = p;
+      favorites
+        ..clear()
+        ..addAll(_db.favorites(p.id));
+      history
+        ..clear()
+        ..addAll(_db.history(p.id));
+      playlists
+        ..clear()
+        ..addAll(_db.playlists(p.id));
+      _styles
+        ..clear()
+        ..addAll(_db.styles(p.id));
+      _byArtist = null;
+      followed
+        ..clear()
+        ..addAll([
+          for (final e in (_db.getJson(p.id, 'follow') as List? ?? const []))
+            '$e',
+        ]);
+      _loadStats(p);
+    }
+    notifyListeners();
+  }
+
+  /// Nombres genéricos de perfil: no identifican a una persona.
+  static bool genericName(String n) =>
+      const {'yo', 'perfil', 'usuario'}.contains(n.trim().toLowerCase());
+
+  /// Perfil de la persona [name] (por nombre, sin importar mayúsculas):
+  /// lo elige, o lo crea si en este equipo no existe. Así la TV pasa sola
+  /// al perfil de quien la usa desde su celular. Un nombre genérico ("Yo")
+  /// no cambia nada.
+  void switchToPerson(String name) {
+    if (genericName(name)) return;
+    final key = name.trim().toLowerCase();
+    if (current?.name.trim().toLowerCase() == key) return;
+    final p =
+        profiles.where((x) => x.name.trim().toLowerCase() == key).firstOrNull ??
+        addProfile(name);
+    selectProfile(p);
+  }
+
   void selectProfile(Profile p) {
     _select(p);
     notifyListeners();

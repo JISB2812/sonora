@@ -23,6 +23,10 @@ class RemoteDevice {
   int port;
   final String kind; // android | windows
   DateTime lastSeen = DateTime.now();
+
+  /// Grupo de sincronización (huella de la clave) y versión de sus datos.
+  String group = '';
+  int rev = 0;
 }
 
 class _WsLink implements RemoteLink {
@@ -64,6 +68,12 @@ class ConnectService extends ChangeNotifier {
   /// Pedido de permiso en curso (lo muestra la interfaz como diálogo).
   final ValueNotifier<ConnectRequest?> pending = ValueNotifier(null);
 
+  /// Ganchos de la sincronización: datos extra del anuncio, aviso al ver
+  /// un equipo y rutas HTTP propias (devuelve true si atendió el pedido).
+  Map<String, Object?> Function()? announceExtra;
+  void Function(RemoteDevice d)? onSeen;
+  Future<bool> Function(HttpRequest req)? httpHandler;
+
   /// Solo se aceptan conexiones de la red local.
   static bool isLocalAddress(InternetAddress a) {
     if (a.isLoopback || a.isLinkLocal) return true;
@@ -76,6 +86,9 @@ class ConnectService extends ChangeNotifier {
         (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
         (b[0] == 192 && b[1] == 168);
   }
+
+  /// Vuelve a anunciarse ya (por ejemplo, tras un cambio de datos).
+  void announceNow() => _sendAnnounce();
 
   void forgetTrusted() {
     trusted.clear();
@@ -153,6 +166,7 @@ class ConnectService extends ChangeNotifier {
         'name': deviceName,
         'port': server.port,
         'kind': Platform.operatingSystem,
+        ...?announceExtra?.call(),
       }),
     );
     try {
@@ -174,7 +188,7 @@ class ConnectService extends ChangeNotifier {
         return;
       }
       final id = m['id'] as String;
-      final existing = devices[id];
+      var existing = devices[id];
       if (existing != null) {
         existing
           ..name = m['name'] as String
@@ -182,7 +196,7 @@ class ConnectService extends ChangeNotifier {
           ..port = (m['port'] as num).toInt()
           ..lastSeen = DateTime.now();
       } else {
-        devices[id] = RemoteDevice(
+        existing = devices[id] = RemoteDevice(
           id,
           m['name'] as String,
           d.address,
@@ -191,12 +205,23 @@ class ConnectService extends ChangeNotifier {
         );
         notifyListeners();
       }
+      existing
+        ..group = m['g'] as String? ?? ''
+        ..rev = (m['r'] as num?)?.toInt() ?? 0;
+      onSeen?.call(existing);
     } catch (_) {}
   }
 
   // ---------- Receptor ----------
 
   Future<void> _onRequest(HttpRequest req) async {
+    final ip0 = req.connectionInfo?.remoteAddress;
+    if (httpHandler != null &&
+        ip0 != null &&
+        isLocalAddress(ip0) &&
+        await httpHandler!(req)) {
+      return;
+    }
     if (req.uri.path != '/ws' || !WebSocketTransformer.isUpgradeRequest(req)) {
       req.response
         ..statusCode = HttpStatus.notFound
@@ -242,9 +267,21 @@ class ConnectService extends ChangeNotifier {
     );
   }
 
-  Future<bool> _askPermission(String id, String name) async {
+  /// Pregunta al dueño de este equipo (diálogo de 30 s). [purpose]:
+  /// 'control' (controlar la música) o 'sync' (vincular y compartir datos).
+  Future<bool> askPermission(
+    String id,
+    String name, {
+    String purpose = 'control',
+  }) => _askPermission(id, name, purpose: purpose);
+
+  Future<bool> _askPermission(
+    String id,
+    String name, {
+    String purpose = 'control',
+  }) async {
     if (pending.value != null) return false; // ya hay otro pedido abierto
-    final r = ConnectRequest(id, name);
+    final r = ConnectRequest(id, name, purpose);
     pending.value = r;
     final t = Timer(const Duration(seconds: 30), () => r.reply(false));
     final ok = await r.answer.future;
@@ -262,6 +299,9 @@ class ConnectService extends ChangeNotifier {
     if (player.isRemote) await player.detachRemote(resumeHere: false);
     switch (m['t']) {
       case 'load':
+        // Lo que manda alguien desde su celular cuenta en su perfil.
+        final who = m['profile'] as String?;
+        if (who != null) player.library.switchToPerson(who);
         await player.playList(
           _tracks(m['queue']),
           start: (m['index'] as num).toInt(),
@@ -398,9 +438,10 @@ class ConnectService extends ChangeNotifier {
 
 /// Pedido de otro equipo para controlar este.
 class ConnectRequest {
-  ConnectRequest(this.id, this.name);
+  ConnectRequest(this.id, this.name, [this.purpose = 'control']);
   final String id;
   final String name;
+  final String purpose;
   final Completer<bool> answer = Completer();
 
   void reply(bool ok) {

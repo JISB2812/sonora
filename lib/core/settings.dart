@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'device_form.dart';
+
 import 'haptics.dart';
 import 'secrets.dart';
 
@@ -159,6 +161,10 @@ class Settings extends ChangeNotifier {
   /// Estilo de la pantalla de reproducción ('original', 'futurista'…).
   String playerSkin = 'original';
 
+  /// Tipo de equipo elegido: 'auto' (detectar), 'phone', 'tablet' o 'tv'.
+  /// Decide el diseño y qué versión baja la autoactualización.
+  String deviceForm = 'auto';
+
   /// Personalización de cada estilo: {skin: {color, motion, viz, variant}}.
   Map<String, Map<String, dynamic>> skinOpts = {};
 
@@ -219,6 +225,8 @@ class Settings extends ChangeNotifier {
     gapless = _p.getBool('gapless') ?? true;
     betaChannel = _p.getBool('betaChannel') ?? false;
     playerSkin = _p.getString('playerSkin') ?? 'original';
+    deviceForm = _p.getString('deviceForm') ?? 'auto';
+    DeviceInfo.choice = deviceForm;
     immersive = _p.getBool('immersive') ?? false;
     try {
       skinOpts = {
@@ -337,6 +345,12 @@ class Settings extends ChangeNotifier {
   void setPlayerSkin(String v) => _set(() {
     playerSkin = v;
     _p.setString('playerSkin', v);
+  });
+
+  void setDeviceForm(String v) => _set(() {
+    deviceForm = v;
+    DeviceInfo.choice = v;
+    _p.setString('deviceForm', v);
   });
 
   void setImmersive(bool v) => _set(() {

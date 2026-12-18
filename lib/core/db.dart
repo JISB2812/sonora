@@ -7,6 +7,7 @@ import 'db_open_stub.dart'
     if (dart.library.js_interop) 'db_open_web.dart'
     as platform;
 import 'diag.dart';
+import 'sync_merge.dart';
 import 'library.dart' show Profile;
 import 'models.dart';
 
@@ -133,6 +134,16 @@ class LibraryDb {
     Diag.log('base: esquema $from → $to');
   }
 
+  /// Aviso de que cambió algo que se sincroniza con otros equipos.
+  void Function()? onChange;
+
+  /// Guarda con [write] y registra qué cambió en [coll] (sincronización).
+  void _tracked(String pid, String coll, void Function() write) => tx(() {
+    final before = syncHashes(pid, coll);
+    write();
+    syncTrack(pid, coll, before, syncHashes(pid, coll));
+  });
+
   /// Ejecuta [f] en una transacción: todo o nada.
   T tx<T>(T Function() f) {
     if (!db.autocommit) return f();
@@ -237,11 +248,13 @@ class LibraryDb {
 
   List<Track> favorites(String pid) => _trackList('favorites', pid);
   void setFavorites(String pid, List<Track> l) =>
-      _setTrackList('favorites', pid, l);
+      _tracked(pid, 'favorites', () => _setTrackList('favorites', pid, l));
 
   List<Track> history(String pid) => _trackList('history', pid);
-  void setHistory(String pid, List<Track> l) =>
-      _setTrackList('history', pid, l);
+  void setHistory(String pid, List<Track> l) {
+    _setTrackList('history', pid, l);
+    onChange?.call();
+  }
 
   // --- Reproducciones (historial ilimitado) ---
 
@@ -253,7 +266,9 @@ class LibraryDb {
         'INSERT INTO plays(profile_id, track_id, artist, at) VALUES(?,?,?,?)',
         [pid, t.id, t.artist, (at ?? DateTime.now()).millisecondsSinceEpoch],
       );
-      return db.lastInsertRowId;
+      final id = db.lastInsertRowId;
+      onChange?.call();
+      return id;
     });
   }
 
@@ -376,7 +391,10 @@ class LibraryDb {
   }
 
   /// Guarda todas las listas del perfil en una sola transacción.
-  void setPlaylists(String pid, List<Playlist> lists) => tx(() {
+  void setPlaylists(String pid, List<Playlist> lists) =>
+      _tracked(pid, 'lists', () => _setPlaylists(pid, lists));
+
+  void _setPlaylists(String pid, List<Playlist> lists) => tx(() {
     db.execute('DELETE FROM playlists WHERE profile_id = ?', [pid]);
     final item = db.prepare(
       'INSERT INTO playlist_items(playlist_id, pos, track_id, added) '
@@ -426,8 +444,18 @@ class LibraryDb {
     return v == null ? null : jsonDecode(v);
   }
 
-  void setJson(String pid, String key, Object? v) =>
-      set(pid, key, v == null ? null : jsonEncode(v));
+  void setJson(String pid, String key, Object? v) {
+    if (key == 'follow') {
+      _tracked(
+        pid,
+        'follow',
+        () => set(pid, key, v == null ? null : jsonEncode(v)),
+      );
+      return;
+    }
+    set(pid, key, v == null ? null : jsonEncode(v));
+    if (SyncDb.whole.contains(key)) syncTouch(pid, key);
+  }
 
   // --- Podcasts ---
 
@@ -439,7 +467,10 @@ class LibraryDb {
       jsonDecode(r['json'] as String) as Map<String, dynamic>,
   ];
 
-  void setPodcastSubs(String pid, List<Map<String, dynamic>> subs) => tx(() {
+  void setPodcastSubs(String pid, List<Map<String, dynamic>> subs) =>
+      _tracked(pid, 'pods', () => _setPodcastSubs(pid, subs));
+
+  void _setPodcastSubs(String pid, List<Map<String, dynamic>> subs) => tx(() {
     db.execute('DELETE FROM podcast_subs WHERE profile_id = ?', [pid]);
     for (var i = 0; i < subs.length; i++) {
       db.execute(
@@ -527,6 +558,9 @@ class LibraryDb {
   };
 
   void setStyles(String pid, Iterable<String> trackIds, String? style) =>
+      _tracked(pid, 'styles', () => _setStyles(pid, trackIds, style));
+
+  void _setStyles(String pid, Iterable<String> trackIds, String? style) =>
       tx(() {
         for (final id in trackIds) {
           if (style == null || style.trim().isEmpty) {

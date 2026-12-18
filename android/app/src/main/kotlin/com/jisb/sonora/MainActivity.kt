@@ -19,6 +19,15 @@ class MainActivity : AudioServiceActivity() {
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
 
+    private fun formFactor(): String {
+        val ui = getSystemService(Context.UI_MODE_SERVICE) as android.app.UiModeManager
+        val pm = packageManager
+        if (ui.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION ||
+            pm.hasSystemFeature("android.software.leanback") ||
+            pm.hasSystemFeature("android.hardware.type.television")) return "tv"
+        return if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sonora/platform")
@@ -26,6 +35,11 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     // ABI principal, para descargar el APK correcto al actualizar.
                     "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
+                    // Todas las ABI que el equipo ejecuta (una TV de 64 bits con
+                    // sistema de 32 bits solo lista armeabi-v7a).
+                    "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                    // Tipo de equipo: tv, tablet o phone.
+                    "formFactor" -> result.success(formFactor())
                     // Salida de audio actual, para el ecualizador automático.
                     "outputType" -> result.success(outputType())
                     // Widget de pantalla de inicio.

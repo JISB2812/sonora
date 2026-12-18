@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
 import 'core/connect_service.dart';
+import 'core/device_form.dart';
 import 'core/diag.dart';
 import 'core/android_extras.dart';
 import 'core/cleanup.dart';
@@ -19,6 +20,7 @@ import 'core/image_cache.dart';
 import 'core/net_status.dart';
 import 'core/lyrics.dart';
 import 'core/settings.dart';
+import 'core/sync_service.dart';
 import 'core/library.dart';
 import 'core/mini_window.dart';
 import 'core/music_source.dart';
@@ -56,6 +58,7 @@ Future<void> main() async {
   await library.load();
   final settings = Settings();
   await settings.load();
+  await DeviceInfo.init();
   final source = MusicSource()..stats = library.db;
   final downloads = Downloads(source, settings, library.db);
   await downloads.load();
@@ -64,7 +67,11 @@ Future<void> main() async {
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
-  if (!kIsWeb) await connect.start();
+  final sync = SyncService(connect, library);
+  if (!kIsWeb) {
+    await sync.start();
+    await connect.start();
+  }
   final updater = Updater()
     ..beta = settings.betaChannel
     ..start();
@@ -98,6 +105,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),
+        ChangeNotifierProvider.value(value: sync),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: net),
         ChangeNotifierProvider(create: (_) => WebShare()),
@@ -132,6 +140,17 @@ class SonoraApp extends StatelessWidget {
         density: settings.homeDensity,
       ),
       themeMode: settings.themeMode,
+      // TV: todo un poco más grande, se mira desde el sillón.
+      builder: (context, child) {
+        if (DeviceInfo.form != DeviceForm.tv) return child!;
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(
+            textScaler: TextScaler.linear(mq.textScaler.scale(1) * 1.15),
+          ),
+          child: child!,
+        );
+      },
       home: !settings.onboarded
           ? const WelcomePage()
           : Selector<Library, bool>(

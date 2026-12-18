@@ -13,8 +13,14 @@ env:
   BUILD: ${{ github.run_number }}
 
 jobs:
+  # Una versión por tipo de equipo: celular, tablet y TV (cada una se
+  # actualiza con la suya), en 64 y 32 bits.
   android:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        form: [phone, tablet, tv]
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
     steps:
@@ -46,7 +52,9 @@ jobs:
           fi
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
+        if: matrix.form == 'phone'
       - name: Prueba en vivo de YouTube Music (no bloquea)
+        if: matrix.form == 'phone'
         continue-on-error: true
         env:
           YTM_LIVE: '1'
@@ -55,6 +63,7 @@ jobs:
           grep -o 'LIVE .*' /tmp/live.txt | while read -r l; do echo "::notice title=YTM::$l"; done
           grep -q 'Some tests failed' /tmp/live.txt && echo "::warning title=YTM::la prueba en vivo falló" || true
       - name: Tests con cobertura
+        if: matrix.form == 'phone'
         run: |
           flutter test --coverage
           if [ -f coverage/lcov.info ]; then
@@ -62,7 +71,7 @@ jobs:
             echo "Cobertura de líneas: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
             echo "::notice::Cobertura de líneas: ${pct}%"
           fi
-      - run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols --build-number=$BUILD --dart-define=BUILD=$BUILD --dart-define=ENV=prod
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/symbols --build-number=$BUILD --dart-define=BUILD=$BUILD --dart-define=ENV=prod --dart-define=FORM=${{ matrix.form }}
       # Android TV: el APK debe aparecer en el lanzador de la tele (leanback)
       # y traer su banner; si no, el build falla antes de publicarse.
       - name: Verificar build de TV
@@ -74,18 +83,24 @@ jobs:
           echo "TV OK: lanzador leanback y banner presentes" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: sonora-symbols
+          name: sonora-symbols-${{ matrix.form }}
           path: build/symbols
       - name: Renombrar APKs
         run: |
           mkdir out
           for f in build/app/outputs/flutter-apk/app-*-release.apk; do
             abi=$(basename "$f" | sed -E 's/app-(.*)-release.apk/\1/')
-            cp "$f" "out/sonora-$abi.apk"
+            cp "$f" "out/sonora-${{ matrix.form }}-$abi.apk"
           done
+          # Nombres de siempre, para que las versiones anteriores a v1.18
+          # sigan actualizándose: 64 bits = celular, 32 bits = TV. Desde
+          # ahí cada equipo pasa solo a la versión de su tipo.
+          if [ "${{ matrix.form }}" = phone ]; then cp out/sonora-phone-arm64-v8a.apk out/sonora-arm64-v8a.apk; fi
+          if [ "${{ matrix.form }}" = tv ]; then cp out/sonora-tv-armeabi-v7a.apk out/sonora-armeabi-v7a.apk; fi
+          ls -la out
       - uses: actions/upload-artifact@v4
         with:
-          name: sonora-android
+          name: sonora-android-${{ matrix.form }}
           path: out/*.apk
 
   windows:
