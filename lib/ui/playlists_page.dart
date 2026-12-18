@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/image_cache.dart';
 import '../core/library.dart';
+import '../core/settings.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
@@ -665,11 +666,21 @@ class _ImportPageState extends State<ImportPage> {
       String name;
       List<SongRef> songs;
       var missing = 0;
+      var capped = false;
       if (SpotifyImport.isSpotifyLink(input)) {
-        final l = await SpotifyImport.fetch(input);
+        final st = context.read<Settings>();
+        final official = st.spotifyId.isNotEmpty && st.spotifySecret.isNotEmpty;
+        final l = official
+            ? await SpotifyImport.fetchOfficial(
+                input,
+                clientId: st.spotifyId,
+                clientSecret: st.spotifySecret,
+              )
+            : await SpotifyImport.fetch(input);
         name = l.name;
         songs = l.songs;
         missing = l.partial ? l.total! - l.songs.length : 0;
+        capped = l.capped;
       } else {
         name = 'Lista importada';
         songs = SpotifyImport.parseText(input);
@@ -688,7 +699,8 @@ class _ImportPageState extends State<ImportPage> {
       setState(
         () => _status =
             'Listo: "$name" con ${tracks.length} de ${songs.length} canciones.'
-            '${missing > 0 ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}',
+            '${missing > 0 ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}'
+            '${capped ? ' Sin app de Spotify solo se leen las primeras 100: para la lista completa configura "Lista completa" abajo.' : ''}',
       );
     } catch (e) {
       if (mounted) setState(() => _status = 'Error: $e');
@@ -737,7 +749,102 @@ class _ImportPageState extends State<ImportPage> {
           LinearProgressIndicator(value: _progress),
         ],
         if (_status != null) ...[const SizedBox(height: 12), Text(_status!)],
+        const SizedBox(height: 16),
+        const _SpotifyAppTile(),
       ],
     ),
   );
+}
+
+/// App propia de Spotify para leer listas de más de 100 canciones con la
+/// API oficial (gratis, se crea una vez en developer.spotify.com).
+class _SpotifyAppTile extends StatefulWidget {
+  const _SpotifyAppTile();
+
+  @override
+  State<_SpotifyAppTile> createState() => _SpotifyAppTileState();
+}
+
+class _SpotifyAppTileState extends State<_SpotifyAppTile> {
+  late final _id = TextEditingController(
+    text: context.read<Settings>().spotifyId,
+  );
+  late final _secret = TextEditingController(
+    text: context.read<Settings>().spotifySecret,
+  );
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _secret.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<Settings>();
+    final ok = s.spotifyId.isNotEmpty && s.spotifySecret.isNotEmpty;
+    return Card(
+      child: ExpansionTile(
+        leading: Icon(ok ? Icons.check_circle : Icons.all_inclusive),
+        title: const Text('Lista completa (más de 100 canciones)'),
+        subtitle: Text(ok ? 'Configurada' : 'Sin configurar: se leen 100'),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          const Text(
+            'Sin iniciar sesión, Spotify solo muestra las primeras 100 '
+            'canciones. Para traer la lista entera, crea gratis tu propia '
+            'app de Spotify (una sola vez):\n'
+            '1. Entra a developer.spotify.com › Dashboard › Create app.\n'
+            '2. Ponle cualquier nombre, en Redirect URI escribe '
+            'http://127.0.0.1:8888 y marca "Web API".\n'
+            '3. Copia el Client ID y el Client Secret y pégalos aquí.\n\n'
+            'Se guardan cifrados solo en este dispositivo. Las listas creadas '
+            'por Spotify (Top 50, This Is…) no se pueden leer así: para esas '
+            'usa el CSV de exportify.app.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _id,
+            decoration: const InputDecoration(
+              labelText: 'Client ID',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _secret,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Client Secret',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              FilledButton(
+                onPressed: () {
+                  s.setSpotifyApp(_id.text, _secret.text);
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(const SnackBar(content: Text('Guardado')));
+                },
+                child: const Text('Guardar'),
+              ),
+              const SizedBox(width: 8),
+              if (ok)
+                TextButton(
+                  onPressed: () {
+                    _id.clear();
+                    _secret.clear();
+                    s.setSpotifyApp('', '');
+                  },
+                  child: const Text('Borrar'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

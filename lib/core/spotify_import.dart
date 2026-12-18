@@ -14,7 +14,7 @@ class SongRef {
 }
 
 class ImportedList {
-  const ImportedList(this.name, this.songs, {this.total});
+  const ImportedList(this.name, this.songs, {this.total, this.capped = false});
   final String name;
   final List<SongRef> songs;
 
@@ -23,6 +23,9 @@ class ImportedList {
 
   /// ¿Faltaron canciones por leer?
   bool get partial => total != null && songs.length < total!;
+
+  /// Se leyó por la página pública, que corta en 100.
+  final bool capped;
 }
 
 /// Importa listas de Spotify sin iniciar sesión: lee la página pública
@@ -68,65 +71,86 @@ class SpotifyImport {
             (t['subtitle'] as String? ?? '').replaceAll(' ', ' '),
           ),
     ];
-    // La página "embed" trae como mucho 100: el resto se pide a la API de
-    // Spotify con el token anónimo que viene en la misma página.
-    int? total;
-    final token = _findString(json, 'accessToken');
-    if (songs.length >= 100 && token != null) {
-      final (more, t) = await _rest(m[1]!, m[2]!, token, songs.length);
-      songs.addAll(more);
-      total = t;
-    }
     return ImportedList(
       (entity['name'] ?? entity['title'] ?? 'Lista de Spotify') as String,
       songs,
-      total: total,
+      // La página pública trae como mucho 100: puede haber más.
+      total: songs.length >= 100 ? null : songs.length,
+      capped: songs.length >= 100,
     );
   }
 
-  /// Pide las canciones desde [offset] en páginas de 100 (álbumes: 50).
-  /// Devuelve las leídas y el total que informa Spotify.
-  static Future<(List<SongRef>, int?)> _rest(
-    String kind,
-    String id,
-    String token,
-    int offset,
-  ) async {
-    final out = <SongRef>[];
-    int? total;
-    final page = kind == 'album' ? 50 : 100;
-    var off = offset;
-    for (var guard = 0; guard < 120; guard++) {
-      final uri = Uri.parse(
-        kind == 'album'
-            ? 'https://api.spotify.com/v1/albums/$id/tracks?offset=$off&limit=$page'
-            : 'https://api.spotify.com/v1/playlists/$id/tracks?offset=$off&limit=$page'
-                  '&fields=total,next,items(track(name,artists(name)))',
+  /// Lista completa con la API oficial de Spotify, usando la app propia del
+  /// usuario (Client ID y Client Secret de developer.spotify.com).
+  static Future<ImportedList> fetchOfficial(
+    String link, {
+    required String clientId,
+    required String clientSecret,
+  }) async {
+    final m = _link.firstMatch(link);
+    if (m == null) throw const FormatException('Enlace de Spotify no válido');
+    final kind = m[1]!, id = m[2]!;
+    final tr = await http
+        .post(
+          Uri.parse('https://accounts.spotify.com/api/token'),
+          headers: {
+            'Authorization':
+                'Basic ${base64.encode(utf8.encode('$clientId:$clientSecret'))}',
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: 'grant_type=client_credentials',
+        )
+        .timeout(const Duration(seconds: 20));
+    if (tr.statusCode != 200) {
+      throw Exception(
+        'Spotify no aceptó el Client ID/Secret (${tr.statusCode}). Revísalos.',
       );
-      http.Response r;
-      try {
-        r = await http
-            .get(uri, headers: {'Authorization': 'Bearer $token'})
+    }
+    final token = (jsonDecode(tr.body) as Map)['access_token'] as String;
+    final h = {'Authorization': 'Bearer $token'};
+    Future<Map<String, dynamic>> get(String url) async {
+      for (var attempt = 0; ; attempt++) {
+        final r = await http
+            .get(Uri.parse(url), headers: h)
             .timeout(const Duration(seconds: 20));
-        if (r.statusCode == 429) {
+        if (r.statusCode == 429 && attempt < 3) {
           final wait = int.tryParse(r.headers['retry-after'] ?? '') ?? 2;
           await Future.delayed(Duration(seconds: wait.clamp(1, 10)));
-          r = await http
-              .get(uri, headers: {'Authorization': 'Bearer $token'})
-              .timeout(const Duration(seconds: 20));
+          continue;
         }
-      } catch (_) {
-        break;
+        if (r.statusCode == 404) {
+          throw Exception(
+            'Spotify no deja leer esta lista con la API (las listas hechas '
+            'por Spotify, como "This Is…" o "Top 50", están bloqueadas). '
+            'Usa el CSV de exportify.app.',
+          );
+        }
+        if (r.statusCode != 200) throw Exception('Spotify ${r.statusCode}');
+        return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
       }
-      if (r.statusCode != 200) break;
-      final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-      final (songs, t, hasNext) = parseApiPage(j);
-      total ??= t;
-      out.addAll(songs);
-      off += page;
-      if (!hasNext || songs.isEmpty) break;
     }
-    return (out, total);
+
+    final base = 'https://api.spotify.com/v1/${kind}s/$id';
+    final info = await get(
+      kind == 'album' ? base : '$base?fields=name,tracks.total',
+    );
+    final name = (info['name'] as String?) ?? 'Lista de Spotify';
+    final songs = <SongRef>[];
+    int? total;
+    final page = kind == 'album' ? 50 : 100;
+    for (var off = 0, guard = 0; guard < 200; guard++, off += page) {
+      final j = await get(
+        kind == 'album'
+            ? '$base/tracks?offset=$off&limit=$page'
+            : '$base/tracks?offset=$off&limit=$page'
+                  '&fields=total,next,items(track(name,artists(name)))',
+      );
+      final (got, t, more) = parseApiPage(j);
+      total ??= t;
+      songs.addAll(got);
+      if (!more || got.isEmpty) break;
+    }
+    return ImportedList(name, songs, total: total ?? songs.length);
   }
 
   /// Una página de la API de Spotify (público para pruebas): canciones,
@@ -144,23 +168,6 @@ class SpotifyImport {
       songs.add(SongRef(t['name'] as String, artists.join(', ')));
     }
     return (songs, j['total'] as int?, j['next'] != null);
-  }
-
-  static String? _findString(dynamic o, String key) {
-    if (o is Map) {
-      final v = o[key];
-      if (v is String && v.isNotEmpty) return v;
-      for (final x in o.values) {
-        final r = _findString(x, key);
-        if (r != null) return r;
-      }
-    } else if (o is List) {
-      for (final x in o) {
-        final r = _findString(x, key);
-        if (r != null) return r;
-      }
-    }
-    return null;
   }
 
   /// Busca recursivamente el primer mapa que contenga [key].

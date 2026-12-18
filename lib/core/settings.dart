@@ -126,6 +126,10 @@ class Settings extends ChangeNotifier {
   bool pureMode = false;
   AppStyle style = AppStyle.clasico;
   String geminiKey = '';
+
+  /// App propia de Spotify (developer.spotify.com) para importar listas
+  /// completas con la API oficial.
+  String spotifyId = '', spotifySecret = '';
   bool enhance = false;
   bool autoEqAi = true;
 
@@ -191,6 +195,8 @@ class Settings extends ChangeNotifier {
     nightMode = _p.getBool('nightMode') ?? false;
     genres = _p.getStringList('genres') ?? [];
     geminiKey = await Secrets.load(_p, 'geminiKey');
+    spotifyId = await Secrets.load(_p, 'spotifyId');
+    spotifySecret = await Secrets.load(_p, 'spotifySecret');
     enhance = _p.getBool('enhance') ?? false;
     autoEqAi = _p.getBool('autoEqAi') ?? true;
     output = _p.getString('output') ?? 'auto';
@@ -267,6 +273,12 @@ class Settings extends ChangeNotifier {
       ? autoGains
       : eqPresets[eqPreset]!;
 
+  void setSpotifyApp(String id, String secret) => _set(() {
+    spotifyId = id.trim();
+    spotifySecret = secret.trim();
+    Secrets.save(_p, 'spotifyId', spotifyId);
+    Secrets.save(_p, 'spotifySecret', spotifySecret);
+  });
   void setGeminiKey(String v) => _set(() {
     geminiKey = v.trim();
     Secrets.save(_p, 'geminiKey', geminiKey);
