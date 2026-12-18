@@ -69,7 +69,9 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Variante "nio" (la que usa NewPipe): incluye URLDecoder.decode(String, Charset)
+    // y java.nio para Android < 13; sin ella NewPipe falla con "No static method decode".
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     // Extractor de YouTube mantenido por NewPipe (descifra firmas y evita el 403).
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
