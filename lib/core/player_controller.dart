@@ -37,7 +37,7 @@ class PlayerController extends ChangeNotifier {
     _subs.addAll([
       _player.stream.playing.listen((v) {
         if (isRemote) return;
-        playing = v;
+        playing = v || _tailPlaying;
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
@@ -49,6 +49,7 @@ class PlayerController extends ChangeNotifier {
         }
         position = v;
         _updateFade(v);
+        _checkHandoff(v);
         // Guardar por dónde va el episodio de podcast (cada ~10 s).
         final c = current;
         if (c != null &&
@@ -315,8 +316,10 @@ class PlayerController extends ChangeNotifier {
     bool autoplay = true,
     bool altSource = false,
     bool retry = false,
+    bool fromHandoff = false,
   }) async {
     if (i < 0 || i >= queue.length) return;
+    if (!fromHandoff) _stopTail();
     _needsLoad = false;
     if (!retry) {
       _attempts.remove(i);
@@ -378,6 +381,12 @@ class PlayerController extends ChangeNotifier {
       await _autoEq(queue[i]);
       await _applyFilters();
       await _player.open(media, play: autoplay);
+      _media = media;
+      if (fromHandoff && token == _loadToken) {
+        _handoffOpened = true;
+        // Sin silencio: si la cola ya terminó, arrancar ya.
+        if (!autoplay && !_gaplessWait) await _player.play();
+      }
       loud?.then((db) {
         if (token != _loadToken) return;
         _norm = AudioMath.normalizeFactor(db);
@@ -566,6 +575,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    if (_tailPlaying && !isRemote) return pause();
     if (current == null) return;
     if (_cmd('toggle')) return;
     if (await _loadIfNeeded()) return;
@@ -580,6 +590,11 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> pause() async {
     if (_cmd('pause')) return;
+    if (_tailPlaying) {
+      _stopTail();
+      playing = false;
+      notifyListeners();
+    }
     await _player.pause();
   }
 
@@ -668,6 +683,159 @@ class PlayerController extends ChangeNotifier {
       _fade = f;
       _applyVolume();
     }
+  }
+
+  // --- Relevo entre canciones: sin silencio y fundido cruzado ---
+  //
+  // Un segundo reproductor ("cola") abre la canción actual unos segundos
+  // antes del final, ya posicionado. Al llegar ahí toca ese final (bajando
+  // el volumen si hay fundido) mientras el principal carga la siguiente:
+  // la carga de la URL queda tapada y no hay silencio entre canciones.
+
+  Player? _tail;
+  Media? _media;
+  int _tailToken = -1;
+  bool _tailReady = false, _tailPlaying = false;
+  bool _gaplessWait = false, _handoffOpened = false;
+  final List<StreamSubscription> _tailSubs = [];
+  Timer? _tailGuard;
+
+  /// La cola está tocando el final de la canción anterior.
+  bool get tailPlaying => _tailPlaying;
+
+  bool get _canHandoff {
+    final c = current;
+    return !isRemote &&
+        c != null &&
+        c.isSong &&
+        playing &&
+        !loading &&
+        error == null &&
+        hasNext &&
+        repeat != LoopMode.one &&
+        !sleepAfterTrack &&
+        !_tailPlaying;
+  }
+
+  double get _lead =>
+      AudioMath.tailLead(settings.crossfadeSec, settings.gapless);
+
+  void _checkHandoff(Duration pos) {
+    final phase = AudioMath.handoffPhase(pos, duration, _lead);
+    if (phase == 0 || !_canHandoff) return;
+    if (_tailToken != _loadToken) {
+      _prepareTail();
+    } else if (phase == 2 && _tailReady) {
+      _startHandoff();
+    }
+  }
+
+  Future<void> _prepareTail() async {
+    final media = _media;
+    if (media == null) return;
+    final token = _loadToken;
+    _tailToken = token;
+    _tailReady = false;
+    final start = duration - Duration(milliseconds: (_lead * 1000).round());
+    try {
+      final t = _tail ??= Player(
+        configuration: const PlayerConfiguration(title: 'Sonora'),
+      );
+      await t.setVolume(0);
+      final p = t.platform;
+      final main = _player.platform;
+      if (p is NativePlayer && main is NativePlayer) {
+        for (final prop in ['user-agent', 'af', 'volume-max', 'pitch']) {
+          try {
+            final v = await (main as dynamic).getProperty(prop) as String;
+            await (p as dynamic).setProperty(prop, v);
+          } catch (_) {}
+        }
+      }
+      await t.setRate(_appliedSpeed);
+      await t.open(media, play: false);
+      await t.stream.duration
+          .firstWhere((d) => d > Duration.zero)
+          .timeout(const Duration(seconds: 8));
+      await t.seek(start);
+      if (token != _loadToken) return;
+      _tailReady = true;
+      Diag.log('relevo: cola lista en ${fmtDuration(start)}');
+    } catch (e) {
+      Diag.log('relevo: no se pudo preparar ($e)');
+    }
+  }
+
+  /// Volumen sin fundido (usuario × preamp × normalización).
+  double get _baseVolume {
+    final gain = kIsWeb || _fxFailed ? 100.0 : settings.mpvVolume;
+    return (volume * gain / 100 * _norm).clamp(0, 200).toDouble();
+  }
+
+  Future<void> _startHandoff() async {
+    final t = _tail;
+    if (t == null) return;
+    final lead = _lead;
+    final cross = settings.crossfadeSec > 0;
+    final vol = kIsWeb ? volume : _baseVolume;
+    _tailPlaying = true;
+    _handoffOpened = false;
+    _gaplessWait = !cross;
+    _tailReady = false;
+    try {
+      await t.setVolume(vol);
+      await t.play();
+    } catch (e) {
+      Diag.log('relevo: la cola no arrancó ($e)');
+      _stopTail();
+      return;
+    }
+    final end = duration;
+    _tailSubs.addAll([
+      t.stream.completed.listen((done) {
+        if (done) _endTail();
+      }),
+      if (cross)
+        t.stream.position.listen((p) {
+          final left = (end - p).inMilliseconds / 1000;
+          final f = (left / lead).clamp(0.0, 1.0);
+          t.setVolume(vol * sin(f * pi / 2));
+        }),
+    ]);
+    // Por si el final nunca avisa (stream cortado).
+    _tailGuard = Timer(
+      Duration(milliseconds: ((lead + 3) * 1000).round()),
+      _endTail,
+    );
+    Diag.log(
+      'relevo: ${cross ? 'fundido' : 'sin silencio'} de ${lead.toStringAsFixed(0)} s',
+    );
+    await _playAt(index + 1, autoplay: cross, fromHandoff: true);
+  }
+
+  /// Terminó el final de la canción anterior.
+  void _endTail() {
+    if (!_tailPlaying) return;
+    final wait = _gaplessWait;
+    _stopTail();
+    if (wait && _handoffOpened && !isRemote) _player.play();
+    notifyListeners();
+  }
+
+  void _stopTail() {
+    _tailGuard?.cancel();
+    _tailGuard = null;
+    for (final s in _tailSubs) {
+      s.cancel();
+    }
+    _tailSubs.clear();
+    if (_tailPlaying || _tailReady) {
+      _tail?.stop().catchError((_) {});
+    }
+    _tailPlaying = false;
+    _tailReady = false;
+    _gaplessWait = false;
+    _tailToken = -1;
   }
 
   /// Ecualizador automático: reglas al instante y, si hay clave, la IA afina.
@@ -829,6 +997,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _stopTail();
     if (isRemote) await detachRemote(resumeHere: false);
     await _player.stop();
     index = -1;
@@ -843,6 +1012,8 @@ class PlayerController extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    _stopTail();
+    _tail?.dispose();
     _player.dispose();
     super.dispose();
   }

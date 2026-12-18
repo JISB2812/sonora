@@ -59,6 +59,24 @@ class Track {
   int get hashCode => id.hashCode;
 }
 
+/// Álbum de YouTube Music.
+class Album {
+  const Album({
+    required this.id,
+    required this.title,
+    required this.artist,
+    this.year,
+    this.thumb,
+  });
+
+  /// browseId de YouTube Music (MPREb_…).
+  final String id;
+  final String title;
+  final String artist;
+  final String? year;
+  final String? thumb;
+}
+
 String fmtDuration(Duration d) {
   final h = d.inHours;
   final m = d.inMinutes.remainder(60).toString().padLeft(h > 0 ? 2 : 1, '0');

@@ -6,17 +6,18 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
 import 'settings.dart';
 
 /// Descargas para escuchar sin conexión (Android, TV y Windows).
 class Downloads extends ChangeNotifier {
-  Downloads(this.source, this.settings);
+  Downloads(this.source, this.settings, this.db);
 
   final MusicSource source;
   final Settings settings;
-  late SharedPreferences _p;
+  final LibraryDb db;
   late Directory _dir;
 
   /// Canciones descargadas, más recientes primero.
@@ -28,18 +29,30 @@ class Downloads extends ChangeNotifier {
 
   Future<void> load() async {
     if (!supported) return;
-    _p = await SharedPreferences.getInstance();
     _dir = Directory(
       '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}downloads',
     );
     await _dir.create(recursive: true);
-    final raw = _p.getString('downloads');
-    if (raw != null) {
-      tracks.addAll(
-        (jsonDecode(raw) as List)
-            .map((e) => Track.fromJson(e as Map<String, dynamic>))
-            .where((t) => _file(t.id).existsSync()),
+    if (db.get('', 'downloadsMigrated') == null) {
+      // Lista vieja (SharedPreferences) → tabla downloads con metadatos.
+      final raw = (await SharedPreferences.getInstance()).getString(
+        'downloads',
       );
+      db.tx(() {
+        for (final e in (raw == null ? const [] : jsonDecode(raw) as List)) {
+          final t = Track.fromJson(e as Map<String, dynamic>);
+          final f = _file(t.id);
+          if (f.existsSync()) db.putDownload(t, f.path, f.lengthSync(), null);
+        }
+        db.set('', 'downloadsMigrated', '1');
+      });
+    }
+    for (final (t, path, _, _) in db.downloads()) {
+      if (File(path).existsSync()) {
+        tracks.add(t);
+      } else {
+        db.removeDownload(t.id);
+      }
     }
   }
 
@@ -55,11 +68,6 @@ class Downloads extends ChangeNotifier {
     final f = _file(id);
     return tracks.any((t) => t.id == id) && f.existsSync() ? f.path : null;
   }
-
-  void _save() => _p.setString(
-    'downloads',
-    jsonEncode(tracks.map((t) => t.toJson()).toList()),
-  );
 
   Future<void> download(Track t) async {
     if (!supported || isDownloaded(t) || isDownloading(t)) return;
@@ -91,9 +99,14 @@ class Downloads extends ChangeNotifier {
         }
       }
       await sink.close();
-      await tmp.rename(_file(t.id).path);
+      final done = await tmp.rename(_file(t.id).path);
       tracks.insert(0, t);
-      _save();
+      db.putDownload(
+        t,
+        done.path,
+        await done.length(),
+        settings.downloadQuality.name,
+      );
     } catch (e) {
       errors[t.id] = '$e';
       if (tmp.existsSync()) await tmp.delete();
@@ -108,7 +121,7 @@ class Downloads extends ChangeNotifier {
     tracks.remove(t);
     final f = _file(t.id);
     if (f.existsSync()) await f.delete();
-    _save();
+    db.removeDownload(t.id);
     notifyListeners();
   }
 

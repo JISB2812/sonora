@@ -15,7 +15,10 @@ void main() {
     test('baja canciones fuertes y sube poco las suaves', () {
       expect(AudioMath.normalizeFactor(null), 1);
       expect(AudioMath.normalizeFactor(6), closeTo(0.501, 0.01)); // -6 dB
-      expect(AudioMath.normalizeFactor(-10), closeTo(1.585, 0.01)); // tope +4 dB
+      expect(
+        AudioMath.normalizeFactor(-10),
+        closeTo(1.585, 0.01),
+      ); // tope +4 dB
       expect(AudioMath.normalizeFactor(0), 1);
     });
   });
@@ -27,18 +30,32 @@ void main() {
     );
     test('usa el parámetro expire', () {
       expect(
-        AudioMath.urlStillValid(url(now.add(const Duration(hours: 5))), now, now),
+        AudioMath.urlStillValid(
+          url(now.add(const Duration(hours: 5))),
+          now,
+          now,
+        ),
         isTrue,
       );
       expect(
-        AudioMath.urlStillValid(url(now.add(const Duration(minutes: 5))), now, now),
+        AudioMath.urlStillValid(
+          url(now.add(const Duration(minutes: 5))),
+          now,
+          now,
+        ),
         isFalse,
       );
     });
     test('sin expire confía 30 min', () {
       final u = Uri.parse('http://127.0.0.1:5000/a');
-      expect(AudioMath.urlStillValid(u, now, now.add(const Duration(minutes: 20))), isTrue);
-      expect(AudioMath.urlStillValid(u, now, now.add(const Duration(minutes: 40))), isFalse);
+      expect(
+        AudioMath.urlStillValid(u, now, now.add(const Duration(minutes: 20))),
+        isTrue,
+      );
+      expect(
+        AudioMath.urlStillValid(u, now, now.add(const Duration(minutes: 40))),
+        isFalse,
+      );
     });
   });
 

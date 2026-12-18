@@ -42,6 +42,91 @@ class Updater extends ChangeNotifier {
 
   bool get supported => (isAndroid || isWindows) && kBuild > 0;
 
+  /// Canal: false = estable (Releases normales), true = beta (también
+  /// las de prueba, que salen antes).
+  bool beta = false;
+
+  /// Release a instalar del listado de GitHub: la de número más alto
+  /// mayor que [current]; en estable se ignoran las de prueba.
+  static Map<String, dynamic>? pickRelease(
+    List<Map<String, dynamic>> releases, {
+    required bool beta,
+    required int current,
+  }) {
+    Map<String, dynamic>? best;
+    var bestN = current;
+    for (final r in releases) {
+      if (r['draft'] == true) continue;
+      if (!beta && r['prerelease'] == true) continue;
+      final n = buildOf(r);
+      if (n != null && n > bestN) {
+        best = r;
+        bestN = n;
+      }
+    }
+    return best;
+  }
+
+  /// La Release estable anterior a [current] (para volver atrás).
+  static Map<String, dynamic>? previousRelease(
+    List<Map<String, dynamic>> releases, {
+    required int current,
+  }) {
+    Map<String, dynamic>? best;
+    var bestN = 0;
+    for (final r in releases) {
+      if (r['draft'] == true || r['prerelease'] == true) continue;
+      final n = buildOf(r);
+      if (n != null && n < current && n > bestN) {
+        best = r;
+        bestN = n;
+      }
+    }
+    return best;
+  }
+
+  static int? buildOf(Map<String, dynamic> r) =>
+      int.tryParse('${r['tag_name']}'.replaceAll(RegExp(r'[^0-9]'), ''));
+
+  Future<List<Map<String, dynamic>>> _releases() async {
+    final res = await http
+        .get(
+          Uri.parse('https://api.github.com/repos/$kRepo/releases?per_page=30'),
+          headers: {'Accept': 'application/vnd.github+json'},
+        )
+        .timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    return (jsonDecode(res.body) as List).cast<Map<String, dynamic>>();
+  }
+
+  /// Windows: baja la versión estable anterior y la deja lista para
+  /// instalar (por si la nueva falla). En Android el sistema no deja
+  /// instalar una versión más vieja encima: allí se publica de nuevo la
+  /// anterior con un número nuevo (workflow "Volver a una versión").
+  Future<void> rollbackWindows() async {
+    if (!isWindows || status == UpdateStatus.downloading) return;
+    try {
+      status = UpdateStatus.checking;
+      notifyListeners();
+      final prev = previousRelease(await _releases(), current: kBuild);
+      if (prev == null) {
+        throw Exception('no hay una versión anterior publicada');
+      }
+      latestBuild = buildOf(prev);
+      final assets = (prev['assets'] as List).cast<Map<String, dynamic>>();
+      final setup = assets.firstWhere(
+        (a) => a['name'] == 'sonora-windows-setup.exe',
+      );
+      final sha = await _sha256For(setup, assets);
+      if (sha == null) throw Exception('el instalador no trae huella SHA-256');
+      await _downloadWindows(setup['browser_download_url'] as String, sha);
+    } catch (e) {
+      status = UpdateStatus.error;
+      message = '$e';
+      notifyListeners();
+    }
+  }
+
   /// Instalador de Windows ya descargado y verificado.
   String? readyPath;
 
@@ -60,19 +145,13 @@ class Updater extends ChangeNotifier {
     status = UpdateStatus.checking;
     notifyListeners();
     try {
-      final res = await http.get(
-        Uri.parse('https://api.github.com/repos/$kRepo/releases/latest'),
-        headers: {'Accept': 'application/vnd.github+json'},
-      );
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      final rel = jsonDecode(res.body) as Map<String, dynamic>;
-      final tag = rel['tag_name'] as String; // formato: b123
-      latestBuild = int.tryParse(tag.replaceAll(RegExp(r'[^0-9]'), ''));
-      if (latestBuild == null || latestBuild! <= kBuild) {
+      final rel = pickRelease(await _releases(), beta: beta, current: kBuild);
+      if (rel == null) {
         status = UpdateStatus.upToDate;
         notifyListeners();
         return;
       }
+      latestBuild = buildOf(rel);
       final assets = (rel['assets'] as List).cast<Map<String, dynamic>>();
       if (isWindows) {
         final setup = assets.firstWhere(

@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
   pull_request:
   workflow_dispatch:
 
@@ -46,6 +46,14 @@ jobs:
           fi
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
+      - name: Prueba en vivo de YouTube Music (no bloquea)
+        continue-on-error: true
+        env:
+          YTM_LIVE: '1'
+        run: |
+          flutter test test/ytmusic_live_test.dart 2>&1 | tee /tmp/live.txt || true
+          grep -o 'LIVE .*' /tmp/live.txt | while read -r l; do echo "::notice title=YTM::$l"; done
+          grep -q 'Some tests failed' /tmp/live.txt && echo "::warning title=YTM::la prueba en vivo falló" || true
       - name: Tests con cobertura
         run: |
           flutter test --coverage
@@ -129,7 +137,9 @@ jobs:
 
   # Cada push a main publica la Release "bN"; las apps instaladas la detectan y se actualizan.
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.android.outputs.signed == 'true'
+    # main = estable; beta = versión de prueba (solo la reciben quienes
+    # activan "Recibir versiones beta").
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta') && needs.android.outputs.signed == 'true'
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
@@ -162,8 +172,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: b${{ github.run_number }}
-          name: Sonora v${{ steps.ver.outputs.v }} (build ${{ github.run_number }})
+          name: Sonora v${{ steps.ver.outputs.v }} (build ${{ github.run_number }})${{ github.ref == 'refs/heads/beta' && ' beta' || '' }}
           target_commitish: ${{ github.sha }}
-          make_latest: true
+          prerelease: ${{ github.ref == 'refs/heads/beta' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
           body_path: notes.md
           files: dist/*

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,10 @@ import 'package:provider/provider.dart';
 import 'core/audio_handler.dart';
 import 'core/connect_service.dart';
 import 'core/diag.dart';
+import 'core/android_extras.dart';
+import 'core/cleanup.dart';
+import 'core/test_hook.dart'
+    if (dart.library.js_interop) 'core/test_hook_web.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
 import 'core/net_status.dart';
@@ -39,6 +45,7 @@ Future<void> main() async {
     return true;
   };
   await ImageDiskCache.init();
+  unawaited(Cleanup.run(kBuild));
   await MiniWindow.init();
   try {
     appVersion = (await PackageInfo.fromPlatform()).version;
@@ -48,14 +55,17 @@ Future<void> main() async {
   await library.load();
   final settings = Settings();
   await settings.load();
-  final source = MusicSource();
-  final downloads = Downloads(source, settings);
+  final source = MusicSource()..stats = library.db;
+  final downloads = Downloads(source, settings, library.db);
   await downloads.load();
   final player = PlayerController(source, library, settings, downloads);
+  if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
   if (!kIsWeb) await connect.start();
-  final updater = Updater()..start();
+  final updater = Updater()
+    ..beta = settings.betaChannel
+    ..start();
   final net = NetStatus()..start();
   // Al volver internet, reintentar la canción que había fallado.
   var wasOnline = true;
@@ -65,8 +75,9 @@ Future<void> main() async {
   });
 
   if (isAndroid) {
+    AndroidExtras(player, library, source).start();
     await AudioService.init(
-      builder: () => SonoraAudioHandler(player),
+      builder: () => SonoraAudioHandler(player, library, source),
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.jisb.sonora.playback',
         androidNotificationChannelName: 'Reproducción',

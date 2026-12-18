@@ -11,6 +11,7 @@ import 'models.dart';
 class YtMusic {
   static final _base = Uri.parse('https://music.youtube.com/youtubei/v1/');
   static const _songsFilter = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
+  static const _albumsFilter = 'EgWKAQIYAWoMEA4QChADEAQQCRAF';
   static const _ua =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 
@@ -179,7 +180,154 @@ class YtMusic {
     return out;
   }
 
-  Map<String, dynamic>? _findShelf(Map<String, dynamic> data) {
+  /// Álbumes para [query] (p. ej. el nombre de un artista).
+  Future<List<Album>> searchAlbums(String query) async {
+    final data = await _post('search', {
+      'query': query,
+      'params': _albumsFilter,
+    });
+    return parseAlbumResults(data);
+  }
+
+  /// Resultados de búsqueda de álbumes (público para pruebas).
+  static List<Album> parseAlbumResults(Map<String, dynamic> data) {
+    final shelf = _findShelfIn(data) ?? const {};
+    final out = <Album>[];
+    for (final e in (shelf['contents'] as List?) ?? const []) {
+      final r = _dig(e, ['musicResponsiveListItemRenderer']);
+      if (r is! Map) continue;
+      final id = _dig(r, ['navigationEndpoint', 'browseEndpoint', 'browseId']);
+      if (id is! String || !id.startsWith('MPRE')) continue;
+      final cols = (r['flexColumns'] as List?) ?? const [];
+      List<_Run> col(int i) => i < cols.length
+          ? _runs(
+              _dig(cols[i], [
+                'musicResponsiveListItemFlexColumnRenderer',
+                'text',
+              ]),
+            )
+          : const [];
+      // "Álbum • Artista • 2020" (el tipo y el año pueden faltar).
+      final parts = col(1)
+          .map((x) => x.text.trim())
+          .where((x) => x.isNotEmpty && x != '•')
+          .toList();
+      final year = parts.where((x) => RegExp(r'^\d{4}$').hasMatch(x));
+      final names = parts
+          .where((x) => !RegExp(r'^\d{4}$').hasMatch(x))
+          .toList();
+      out.add(
+        Album(
+          id: id,
+          title: col(0).map((x) => x.text).join(),
+          artist: names.length > 1
+              ? names.sublist(1).join(', ')
+              : (names.firstOrNull ?? ''),
+          year: year.firstOrNull,
+          thumb: _thumb(r['thumbnail']),
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Canciones de un álbum en orden, con sus datos.
+  Future<(Album, List<Track>)> album(String browseId) async {
+    final data = await _post('browse', {'browseId': browseId});
+    return parseAlbum(browseId, data);
+  }
+
+  /// Página de álbum (público para pruebas).
+  static (Album, List<Track>) parseAlbum(
+    String browseId,
+    Map<String, dynamic> data,
+  ) {
+    final two = _dig(data, ['contents', 'twoColumnBrowseResultsRenderer']);
+    final header =
+        _dig(two, [
+          'tabs',
+          0,
+          'tabRenderer',
+          'content',
+          'sectionListRenderer',
+          'contents',
+          0,
+          'musicResponsiveHeaderRenderer',
+        ]) ??
+        _dig(data, ['header', 'musicDetailHeaderRenderer']);
+    final title = _runs(_dig(header, ['title'])).map((x) => x.text).join();
+    final artist = _runs(_dig(header, ['straplineTextOne']))
+        .map((x) => x.text)
+        .join();
+    final sub = _runs(_dig(header, ['subtitle'])).map((x) => x.text).toList();
+    final year = sub
+        .map((x) => x.trim())
+        .where((x) => RegExp(r'^\d{4}$').hasMatch(x))
+        .firstOrNull;
+    final a = Album(
+      id: browseId,
+      title: title,
+      artist: artist,
+      year: year,
+      thumb:
+          _thumb(_dig(header, ['thumbnail'])) ??
+          _thumb(_dig(header, ['thumbnail', 'croppedSquareThumbnailRenderer'])),
+    );
+    final shelf =
+        _dig(two, [
+          'secondaryContents',
+          'sectionListRenderer',
+          'contents',
+          0,
+          'musicShelfRenderer',
+        ]) ??
+        _dig(data, [
+          'contents',
+          'singleColumnBrowseResultsRenderer',
+          'tabs',
+          0,
+          'tabRenderer',
+          'content',
+          'sectionListRenderer',
+          'contents',
+          0,
+          'musicShelfRenderer',
+        ]);
+    final tracks = <Track>[];
+    for (final e in (_dig(shelf, ['contents']) as List?) ?? const []) {
+      final t = _songFromListItemStatic(
+        _dig(e, ['musicResponsiveListItemRenderer']),
+      );
+      if (t == null) continue;
+      // En los álbumes la fila suele no traer el artista: va el del álbum.
+      tracks.add(
+        t.artist.isEmpty || RegExp(r'^[\d.,]+ ').hasMatch(t.artist)
+            ? Track(
+                id: t.id,
+                title: t.title,
+                artist: artist,
+                durationSec: t.durationSec,
+              )
+            : t,
+      );
+    }
+    return (a, tracks);
+  }
+
+  /// URL de la miniatura más grande.
+  static String? _thumb(dynamic node) {
+    final list =
+        _dig(node, ['musicThumbnailRenderer', 'thumbnail', 'thumbnails']) ??
+        _dig(node, ['thumbnails']);
+    if (list is! List || list.isEmpty) return null;
+    final u = _dig(list.last, ['url']);
+    return u is String ? u : null;
+  }
+
+  Map<String, dynamic>? _findShelf(Map<String, dynamic> data) =>
+      _findShelfIn(data);
+
+  static Map<String, dynamic>? _findShelfIn(Map<String, dynamic> data) {
     final tabs =
         _dig(data, ['contents', 'tabbedSearchResultsRenderer', 'tabs'])
             as List? ??
@@ -201,7 +349,9 @@ class YtMusic {
     return null;
   }
 
-  Track? _songFromListItem(dynamic r) {
+  Track? _songFromListItem(dynamic r) => _songFromListItemStatic(r);
+
+  static Track? _songFromListItemStatic(dynamic r) {
     if (r is! Map) return null;
     final id =
         _dig(r, ['playlistItemData', 'videoId']) ??
@@ -262,7 +412,7 @@ class YtMusic {
   }
 
   /// Texto hasta el primer separador " • " (artistas).
-  String _beforeDot(List<_Run> runs) {
+  static String _beforeDot(List<_Run> runs) {
     final b = StringBuffer();
     for (final r in runs) {
       if (r.text.trim() == '•') break;

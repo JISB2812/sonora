@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'diag.dart';
+import 'library.dart' show LibraryDb;
 import 'models.dart';
 import 'net_retry.dart';
 import 'platform.dart';
@@ -46,12 +47,36 @@ class MusicSource {
   final YoutubeExplode _yt = YoutubeExplode();
   VideoSearchList? _lastPage;
 
-  static final _clients = [
-    YoutubeApiClient.androidVr,
-    YoutubeApiClient.ios,
-    YoutubeApiClient.androidSdkless,
-    YoutubeApiClient.tv,
-  ];
+  static final _clients = {
+    'vr': YoutubeApiClient.androidVr,
+    'ios': YoutubeApiClient.ios,
+    'sdkless': YoutubeApiClient.androidSdkless,
+    'tv': YoutubeApiClient.tv,
+  };
+
+  /// Registro de éxito/fallo por fuente (tabla source_stats). Ordena la
+  /// escalera de recuperación: se prueba primero lo que más funciona.
+  LibraryDb? stats;
+
+  void _record(String source, bool ok, int ms) {
+    try {
+      stats?.recordSource(source, ok, ms);
+    } catch (_) {}
+  }
+
+  /// Puntaje 0–1 (éxitos+1)/(intentos+2): sin datos = 0.5.
+  static double score((int, int, int)? s) =>
+      s == null ? 0.5 : (s.$1 + 1) / (s.$1 + s.$2 + 2);
+
+  /// Clientes de youtube_explode ordenados por fiabilidad medida.
+  List<MapEntry<String, YoutubeApiClient>> _rankedClients() {
+    final st = stats?.sourceStats() ?? const {};
+    return _clients.entries.toList()..sort(
+      (a, b) =>
+          score(st['explode:${b.key}'])
+              .compareTo(score(st['explode:${a.key}'])),
+    );
+  }
 
   Track _toTrack(Video v) => Track(
     id: v.id.value,
@@ -342,6 +367,7 @@ class MusicSource {
     required bool skipNative,
   }) async {
     final errors = <String>[];
+    final sw = Stopwatch()..start();
     if (skipNative) {
     } else if (isAndroid) {
       try {
@@ -351,21 +377,24 @@ class MusicSource {
               'quality': quality.name,
             })
             .timeout(Timeouts.resolve);
+        _record('newpipe', true, sw.elapsedMilliseconds);
         return AudioSource(Uri.parse(r!['url']!), {'User-Agent': r['ua']!});
       } catch (e) {
+        _record('newpipe', false, 0);
         errors.add('NewPipe: $e');
       }
     } else if (isWindows) {
       try {
-        return AudioSource(
-          Uri.parse(
-            await YtDlp.audioUrl(
-              id,
-              quality,
-            ).timeout(const Duration(seconds: 25)),
-          ),
+        final u = Uri.parse(
+          await YtDlp.audioUrl(
+            id,
+            quality,
+          ).timeout(const Duration(seconds: 25)),
         );
+        _record('ytdlp', true, sw.elapsedMilliseconds);
+        return AudioSource(u);
       } catch (e) {
+        _record('ytdlp', false, 0);
         errors.add('$e');
       }
     }
@@ -379,7 +408,9 @@ class MusicSource {
             : errors.first,
       );
     }
-    for (final client in _clients) {
+    for (final e in _rankedClients()) {
+      final client = e.value;
+      final t0 = sw.elapsedMilliseconds;
       try {
         final manifest = await _yt.videos.streamsClient
             .getManifest(id, ytClients: [client], requireWatchPage: false)
@@ -399,11 +430,15 @@ class MusicSource {
               orElse: () => sorted.last,
             ),
           };
+          _record('explode:${e.key}', true, sw.elapsedMilliseconds - t0);
           return AudioSource(pick.url);
         }
-      } catch (e) {
-        errors.add('$e');
-        if ('$e'.contains('not a bot')) {
+        _record('explode:${e.key}', false, 0);
+      } catch (err) {
+        _record('explode:${e.key}', false, 0);
+        final e2 = err;
+        errors.add('$e2');
+        if ('$e2'.contains('not a bot')) {
           _explodeBlockedUntil = DateTime.now().add(
             const Duration(minutes: 20),
           );
@@ -414,6 +449,17 @@ class MusicSource {
     }
     throw Exception(errors.isEmpty ? 'Sin audio para $id' : errors.first);
   }
+
+  /// Álbumes de YouTube Music (no disponible en la versión web).
+  bool get albumsSupported => !kIsWeb;
+
+  Future<List<Album>> albums(String query) async {
+    if (!albumsSupported) return const [];
+    return _ytm.searchAlbums(query).timeout(_t);
+  }
+
+  Future<(Album, List<Track>)> album(String browseId) =>
+      _ytm.album(browseId).timeout(Timeouts.resolve);
 
   /// Volumen relativo según YouTube (para normalizar). Null si no hay dato.
   Future<double?> loudness(String id) async {

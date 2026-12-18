@@ -44,4 +44,20 @@ class AudioMath {
     f = f.clamp(0.0, 1.0);
     return math.sin(f * math.pi / 2);
   }
+
+  /// Cuántos segundos del final toca el reproductor de cola (0 = no se
+  /// usa): con fundido, lo que dura el fundido; sin fundido pero sin
+  /// silencio, 4 s para cubrir la carga de la siguiente.
+  static double tailLead(double crossfadeSec, bool gapless) =>
+      crossfadeSec > 0 ? crossfadeSec : (gapless ? 4 : 0);
+
+  /// Fase del relevo según la posición: 0 nada, 1 preparar la cola
+  /// (8 s antes), 2 pasar a la siguiente. Solo en canciones de 30 s o más.
+  static int handoffPhase(Duration pos, Duration total, double lead) {
+    if (lead <= 0 || total < const Duration(seconds: 30)) return 0;
+    final left = (total - pos).inMilliseconds / 1000;
+    if (left <= lead) return 2;
+    if (left <= lead + 8) return 1;
+    return 0;
+  }
 }

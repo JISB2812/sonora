@@ -2,13 +2,16 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'db.dart';
+
 /// Copia de seguridad de todo lo guardado en el equipo (perfiles, favoritos,
 /// historial, listas, estadísticas, podcasts y ajustes). Las claves privadas
 /// (Gemini, ListenBrainz) no se incluyen nunca.
 class Backup {
   static const _skip = {'geminiKey', 'lbToken'};
 
-  static String export(SharedPreferences p, {DateTime? now}) {
+  /// [db]: biblioteca (perfiles, listas, reproducciones…). Formato 2.
+  static String export(SharedPreferences p, {LibraryDb? db, DateTime? now}) {
     final data = <String, Object>{};
     for (final k in p.getKeys()) {
       if (_skip.contains(k) || k.startsWith('flutter.')) continue;
@@ -17,15 +20,22 @@ class Backup {
     }
     return const JsonEncoder.withIndent(' ').convert({
       'app': 'sonora',
-      'version': 1,
+      'version': db == null ? 1 : 2,
       'created': (now ?? DateTime.now()).toIso8601String(),
       'data': data,
+      if (db != null) 'db': db.dump(),
     });
   }
 
   /// Restaura una copia. Devuelve cuántos datos se escribieron.
   /// Lanza [FormatException] si el archivo no es una copia de Sonora.
-  static Future<int> restore(SharedPreferences p, String text) async {
+  /// Una copia de formato 1 (sin 'db') vacía la base y deja que la
+  /// biblioteca se vuelva a importar de los datos viejos al reabrir.
+  static Future<int> restore(
+    SharedPreferences p,
+    String text, {
+    LibraryDb? db,
+  }) async {
     final Object? j;
     try {
       j = jsonDecode(text);
@@ -54,6 +64,17 @@ class Backup {
         continue;
       }
       n++;
+    }
+    if (db != null) {
+      final dbData = j['db'];
+      if (dbData is Map) {
+        n += db.restore(dbData.cast<String, dynamic>());
+        db.set('', 'migrated', DateTime.now().toIso8601String());
+      } else {
+        db.restore(const {});
+        db.set('', 'migrated', null);
+        db.set('', 'downloadsMigrated', null);
+      }
     }
     return n;
   }

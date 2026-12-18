@@ -11,7 +11,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final lib = Library();
     await lib.load();
-    lib.toggleFavorite(const Track(id: 'a', title: 'Canción Bonita', artist: 'Árbol'));
+    lib.toggleFavorite(
+      const Track(id: 'a', title: 'Canción Bonita', artist: 'Árbol'),
+    );
     lib.addToHistory(const Track(id: 'b', title: 'Otra', artist: 'Arbol'));
     lib.addToHistory(const Track(id: 'c', title: 'Nada que ver', artist: 'X'));
     expect(Library.fold('ÁrBoL Ñandú'), 'arbol nandu');

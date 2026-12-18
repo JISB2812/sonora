@@ -35,6 +35,9 @@ class _AssistantPageState extends State<AssistantPage> {
     'Lo mejor del reggaetón viejo',
     'Canciones para un asado con la familia',
     'Rock en inglés para manejar de noche',
+    'Pon mis favoritos',
+    'Pausa y apágate en 20 minutos',
+    'Arma una lista para cocinar y guárdala',
   ];
 
   Future<void> _ask([String? text]) async {
@@ -48,9 +51,12 @@ class _AssistantPageState extends State<AssistantPage> {
       _error = null;
     });
     try {
-      final r = await MusicAssistant(context.read<MusicSource>()).ask(
+      final src = context.read<MusicSource>();
+      final r = await MusicAssistant(src).ask(
         q,
         apiKey: s.geminiKey,
+        host: AppAssistantHost(context.read<PlayerController>(), lib, src),
+        playlists: [for (final p in lib.playlists) p.name],
         topArtists: lib.topArtists,
         genres: s.genres,
         recent: lib.history.take(10).toList(),
@@ -60,12 +66,12 @@ class _AssistantPageState extends State<AssistantPage> {
       );
       if (!mounted) return;
       setState(() => _result = r);
-      if (r.tracks.isEmpty) {
+      if (r.tracks.isNotEmpty) {
+        context.read<PlayerController>().playList(r.tracks);
+      } else if (r.done.isEmpty && r.message.isEmpty) {
         setState(
           () => _error = 'No encontré esas canciones. Prueba otra idea.',
         );
-      } else {
-        context.read<PlayerController>().playList(r.tracks);
       }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -139,6 +145,23 @@ class _AssistantPageState extends State<AssistantPage> {
                   const SizedBox(height: 16),
                   Text(_error!, style: TextStyle(color: scheme.error)),
                 ],
+                if (_result != null &&
+                    _result!.tracks.isEmpty &&
+                    (_result!.done.isNotEmpty ||
+                        _result!.message.isNotEmpty)) ...[
+                  const SizedBox(height: 20),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.auto_awesome),
+                      title: Text(
+                        [
+                          ..._result!.done,
+                          _result!.message,
+                        ].where((x) => x.isNotEmpty).join('\n'),
+                      ),
+                    ),
+                  ),
+                ],
                 if (_result != null && _result!.tracks.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   Row(
@@ -154,6 +177,7 @@ class _AssistantPageState extends State<AssistantPage> {
                             ),
                             if (_result!.message.isNotEmpty)
                               Text(_result!.message),
+                            for (final d in _result!.done) Text(d),
                           ],
                         ),
                       ),

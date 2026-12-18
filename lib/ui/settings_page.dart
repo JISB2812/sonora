@@ -574,8 +574,9 @@ class _ProfilesSection extends StatelessWidget {
 
 Future<void> _exportBackup(BuildContext context) async {
   final m = ScaffoldMessenger.of(context);
+  final db = context.read<Library>().db;
   try {
-    final text = Backup.export(await SharedPreferences.getInstance());
+    final text = Backup.export(await SharedPreferences.getInstance(), db: db);
     final d = DateTime.now();
     final name =
         'sonora-copia-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.json';
@@ -594,6 +595,7 @@ Future<void> _exportBackup(BuildContext context) async {
 
 Future<void> _restoreBackup(BuildContext context) async {
   final m = ScaffoldMessenger.of(context);
+  final db = context.read<Library>().db;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -623,7 +625,11 @@ Future<void> _restoreBackup(BuildContext context) async {
     );
     if (files.isEmpty) return;
     final text = utf8.decode(await files.first.readAsBytes());
-    final n = await Backup.restore(await SharedPreferences.getInstance(), text);
+    final n = await Backup.restore(
+      await SharedPreferences.getInstance(),
+      text,
+      db: db,
+    );
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
@@ -700,6 +706,57 @@ class _AboutSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: LinearProgressIndicator(value: u.progress / 100),
           ),
+        if (u.supported) ...[
+          SwitchListTile(
+            secondary: const Icon(Icons.science_outlined),
+            title: const Text('Recibir versiones beta'),
+            subtitle: const Text(
+              'Te llegan las novedades antes, para probarlas. Pueden tener fallas.',
+            ),
+            value: context.watch<Settings>().betaChannel,
+            onChanged: (v) {
+              context.read<Settings>().setBetaChannel(v);
+              u.beta = v;
+              u.check();
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: const Text('Volver a la versión anterior'),
+            subtitle: Text(
+              isWindows ? 'Si la nueva te da problemas, instala la anterior.' : 'Android no deja instalar una versión vieja encima. Se vuelve a publicar la anterior con un número nuevo y llega como actualización.',
+            ),
+            onTap: isWindows
+                ? () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('¿Volver a la versión anterior?'),
+                        content: const Text(
+                          'Se descarga la versión estable anterior. Tus listas y ajustes se conservan.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('Cancelar'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('Descargar la anterior'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await u.rollbackWindows();
+                  }
+                : () => launchUrl(
+                    Uri.parse(
+                      'https://github.com/$kRepo/actions/workflows/rollback.yml',
+                    ),
+                    mode: LaunchMode.externalApplication,
+                  ),
+          ),
+        ],
         const _Header('Diagnóstico'),
         ListTile(
           leading: const Icon(Icons.bug_report_outlined),
@@ -718,6 +775,29 @@ class _AboutSection extends StatelessWidget {
           onTap: () =>
               Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => const _DiagPage())),
+        ),
+        Builder(
+          builder: (context) {
+            final st = context.read<Library>().db.sourceStats();
+            if (st.isEmpty) return const SizedBox.shrink();
+            final rows = st.entries.toList()
+              ..sort(
+                (a, b) =>
+                    MusicSource.score(b.value)
+                        .compareTo(MusicSource.score(a.value)),
+              );
+            return ListTile(
+              leading: const Icon(Icons.leaderboard_outlined),
+              title: const Text('Fuentes de audio'),
+              subtitle: Text(
+                [
+                  for (final e in rows)
+                    '${e.key}: ${e.value.$1} bien · ${e.value.$2} mal'
+                        '${e.value.$1 > 0 ? ' · ${(e.value.$3 / 1000).toStringAsFixed(1)} s' : ''}',
+                ].join('\n'),
+              ),
+            );
+          },
         ),
         const _Header('Ayuda'),
         ListTile(
