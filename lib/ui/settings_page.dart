@@ -194,29 +194,41 @@ class _AppearanceSection extends StatelessWidget {
         const _Header('Estilo'),
         ListTile(
           leading: const Icon(Icons.palette_outlined),
-          title: const Text('Estilo del reproductor'),
+          title: const Text('Estilo de la app y del reproductor'),
           subtitle: Text(
             '${PlayerSkin.byId(s.playerSkin).name}'
-            '${s.immersive ? ' · inmersivo' : ''}',
+            '${s.immersive ? ' · inmersivo' : ''}'
+            ' · ${PlayerSkin.all.length} estilos',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => showSkinSheet(context),
         ),
-        SizedBox(
-          height: 128,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              for (final st in AppStyle.values)
-                _StyleCard(
-                  style: st,
-                  selected: s.style == st,
-                  onTap: () => s.setStyle(st),
-                ),
-            ],
+        SwitchListTile(
+          secondary: const Icon(Icons.format_paint_outlined),
+          title: const Text('Usar el estilo en toda la app'),
+          subtitle: const Text(
+            'Inicio, búsqueda, biblioteca y ajustes con el fondo animado, '
+            'los colores y la letra del estilo',
           ),
+          value: s.appSkin,
+          onChanged: s.setAppSkin,
         ),
+        if (!s.appSkin || s.playerSkin == 'original')
+          SizedBox(
+            height: 128,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                for (final st in AppStyle.values)
+                  _StyleCard(
+                    style: st,
+                    selected: s.style == st,
+                    onTap: () => s.setStyle(st),
+                  ),
+              ],
+            ),
+          ),
         const _Header('Tema'),
         ListTile(
           leading: const Icon(Icons.dark_mode_outlined),

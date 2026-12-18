@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/settings.dart';
+import 'player_skins.dart';
 
 const accent = Color(0xFFFF5A5F);
 
@@ -10,7 +11,11 @@ ThemeData buildTheme(
   bool pureBlack = false,
   AppStyle style = AppStyle.clasico,
   int density = 1,
+  SkinOpts? skin,
 }) {
+  if (skin != null && skin.skin.id != 'original') {
+    return _skinTheme(skin, density);
+  }
   final dark = brightness == Brightness.dark;
   final neon = style == AppStyle.neon;
   final bg = pureBlack
@@ -79,6 +84,87 @@ ThemeData buildTheme(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(neon ? 20 : 12),
       ),
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      },
+    ),
+  );
+}
+
+/// Tema de toda la app tomado del estilo del reproductor: colores, fondo,
+/// letra y forma de las tarjetas.
+ThemeData _skinTheme(SkinOpts o, int density) {
+  final light = o.light;
+  final bg = light && o.skin.id != 'minimal'
+      ? const Color(0xFFFCEFF6) // anime claro (sakura)
+      : o.skin.bg;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: o.color,
+    brightness: light ? Brightness.light : Brightness.dark,
+    dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
+    primary: light ? null : o.color,
+    surface: Color.lerp(bg, Colors.white, light ? 0.5 : 0.05),
+  );
+  final radius = switch (o.skin.id) {
+    'pixel' || 'matrix' => 2.0,
+    'futurista' || 'cyberpunk' || 'rock' => 6.0,
+    'anime' || 'oceano' || 'lava' || 'vaporwave' => 22.0,
+    _ => 14.0,
+  };
+  final shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(radius),
+  );
+  final glass = Color.lerp(
+    bg,
+    Colors.black,
+    light ? 0 : 0.2,
+  )!.withValues(alpha: 0.78);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    fontFamily: o.skin.font,
+    visualDensity: switch (density) {
+      0 => VisualDensity.compact,
+      2 => const VisualDensity(horizontal: 0.5, vertical: 0.5),
+      _ => VisualDensity.standard,
+    },
+    scaffoldBackgroundColor: bg,
+    canvasColor: bg,
+    focusColor: o.color.withValues(alpha: 0.3),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    appBarTheme: AppBarTheme(
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      foregroundColor: scheme.onSurface,
+    ),
+    listTileTheme: ListTileThemeData(selectedColor: o.color, shape: shape),
+    cardTheme: CardThemeData(
+      color: scheme.surface.withValues(alpha: 0.72),
+      shape: shape.copyWith(
+        side: BorderSide(color: o.color.withValues(alpha: 0.25)),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: glass,
+      indicatorColor: o.color.withValues(alpha: 0.3),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: glass,
+      indicatorColor: o.color.withValues(alpha: 0.3),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: bg,
+      modalBackgroundColor: bg,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Color.lerp(bg, Colors.white, light ? 0.6 : 0.08),
+    ),
+    chipTheme: ChipThemeData(shape: shape),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(shape: shape),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
