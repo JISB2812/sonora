@@ -271,6 +271,7 @@ class _AppShellState extends State<AppShell> {
     final skin = context.select<Settings, SkinOpts?>(
       (s) => s.appSkin && s.playerSkin != 'original' ? SkinOpts.of(s) : null,
     );
+    final dim = context.select<Settings, double>((s) => s.skinDim);
     final scaffold = Scaffold(
       backgroundColor: skin == null ? null : Colors.transparent,
       body: SafeArea(
@@ -325,7 +326,7 @@ class _AppShellState extends State<AppShell> {
                 ),
                 ColoredBox(
                   color: (skin.light ? Colors.white : Colors.black).withValues(
-                    alpha: skin.light ? 0.35 : 0.5,
+                    alpha: skin.light ? dim * 0.7 : dim,
                   ),
                 ),
                 scaffold,

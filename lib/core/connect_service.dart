@@ -6,7 +6,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'device_form.dart';
 import 'diag.dart';
+import 'updater.dart' show kBuild;
 import 'models.dart';
 import 'net_retry.dart';
 import 'platform.dart';
@@ -27,6 +29,12 @@ class RemoteDevice {
   /// Grupo de sincronización (huella de la clave) y versión de sus datos.
   String group = '';
   int rev = 0;
+
+  /// Build de Sonora del otro equipo (0 = versión anterior a v1.20).
+  int build = 0;
+
+  /// Tipo de equipo (phone, tablet, tv, desktop; '' si no lo dice).
+  String form = '';
 }
 
 class _WsLink implements RemoteLink {
@@ -74,6 +82,9 @@ class ConnectService extends ChangeNotifier {
   void Function(RemoteDevice d)? onSeen;
   Future<bool> Function(HttpRequest req)? httpHandler;
 
+  /// Otro equipo pidió que este busque e instale la última versión.
+  void Function()? onUpdateRequest;
+
   /// Solo se aceptan conexiones de la red local.
   static bool isLocalAddress(InternetAddress a) {
     if (a.isLoopback || a.isLinkLocal) return true;
@@ -85,6 +96,12 @@ class ConnectService extends ChangeNotifier {
     return b[0] == 10 ||
         (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
         (b[0] == 192 && b[1] == 168);
+  }
+
+  /// Da permiso a [id] para controlar este equipo sin preguntar.
+  void trust(String id) {
+    if (id.isEmpty || !trusted.add(id)) return;
+    _prefs.setStringList('connectTrusted', trusted.toList());
   }
 
   /// Vuelve a anunciarse ya (por ejemplo, tras un cambio de datos).
@@ -166,6 +183,8 @@ class ConnectService extends ChangeNotifier {
         'name': deviceName,
         'port': server.port,
         'kind': Platform.operatingSystem,
+        'b': kBuild,
+        'f': DeviceInfo.form.name,
         ...?announceExtra?.call(),
       }),
     );
@@ -207,7 +226,9 @@ class ConnectService extends ChangeNotifier {
       }
       existing
         ..group = m['g'] as String? ?? ''
-        ..rev = (m['r'] as num?)?.toInt() ?? 0;
+        ..rev = (m['r'] as num?)?.toInt() ?? 0
+        ..build = (m['b'] as num?)?.toInt() ?? 0
+        ..form = m['f'] as String? ?? '';
       onSeen?.call(existing);
     } catch (_) {}
   }
@@ -308,6 +329,8 @@ class ConnectService extends ChangeNotifier {
           startAt: Duration(milliseconds: (m['pos'] as num).toInt()),
           autoplay: m['play'] as bool? ?? true,
         );
+      case 'update':
+        onUpdateRequest?.call();
       case 'queue':
         player.replaceQueue(_tracks(m['queue']), (m['index'] as num).toInt());
       case 'cmd':
@@ -365,7 +388,13 @@ class ConnectService extends ChangeNotifier {
     try {
       return await WebSocket.connect(uri.toString()).timeout(timeout);
     } on WebSocketException {
-      throw Exception('el otro equipo no dio permiso');
+      throw Exception('en ${d.name} no aceptaron (o el aviso venció)');
+    } on TimeoutException {
+      throw Exception(
+        '${d.name} no respondió. Revisa que Sonora esté abierta allí',
+      );
+    } on SocketException {
+      throw Exception('no se llegó a ${d.name}. ¿Están en la misma Wi-Fi?');
     }
   }
 
@@ -424,6 +453,15 @@ class ConnectService extends ChangeNotifier {
   }
 
   Future<void> disconnect() => player.detachRemote();
+
+  /// Pide a [d] que se actualice (solo equipos con v1.20 o más nueva).
+  Future<void> askUpdate(RemoteDevice d) async {
+    // ignore: close_sinks
+    final ws = await _open(d, const Duration(seconds: 35));
+    ws.add(jsonEncode({'t': 'update'}));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await ws.close();
+  }
 
   @override
   void dispose() {

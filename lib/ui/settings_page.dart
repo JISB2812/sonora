@@ -25,7 +25,7 @@ import '../core/updater.dart';
 import '../core/web_share.dart';
 import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
-import 'player_skins.dart' show PlayerSkin, SkinOpts, SkinTile, showSkinSheet;
+import 'player_skins.dart' show PlayerSkin, SkinOpts, SkinPicker;
 import 'sound_controls.dart';
 import 'sync_section.dart';
 
@@ -41,7 +41,7 @@ class SettingsPage extends StatelessWidget {
       (
         Icons.palette_outlined,
         'Personalización',
-        'Tema, color, negro puro, color dinámico, letras',
+        '${PlayerSkin.all.length} estilos para toda la app, colores, fondo, tamaño de letra',
         const _AppearanceSection(),
       ),
       (
@@ -194,50 +194,40 @@ class _AppearanceSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _Header('Estilo de la app y del reproductor'),
-        // Los mismos estilos del reproductor, para toda la app.
-        SizedBox(
-          height: 150,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              for (final k in PlayerSkin.all)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: SizedBox(
-                    width: 104,
-                    child: SkinTile(
-                      k,
-                      SkinOpts(k, s.skinOpts[k.id]),
-                      selected: k.id == s.playerSkin,
-                      onTap: () => s.setPlayerSkin(k.id),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+        // Un solo lugar: elegir el estilo y sus opciones, para toda la app.
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: SkinPicker(),
         ),
         ListTile(
-          leading: const Icon(Icons.palette_outlined),
-          title: const Text('Personalizar estilo'),
-          subtitle: Text(
-            '${PlayerSkin.byId(s.playerSkin).name}'
-            '${s.immersive ? ' · inmersivo' : ''}'
-            ' · ${PlayerSkin.all.length} estilos',
+          leading: const Icon(Icons.text_fields),
+          title: const Text('Tamaño de la letra'),
+          subtitle: Slider(
+            value: s.textScale,
+            min: 0.85,
+            max: 1.4,
+            divisions: 11,
+            label: '${(s.textScale * 100).round()} %',
+            onChanged: s.setTextScale,
           ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => showSkinSheet(context),
         ),
-        SwitchListTile(
-          secondary: const Icon(Icons.format_paint_outlined),
-          title: const Text('Usar el estilo en toda la app'),
-          subtitle: const Text(
-            'Inicio, búsqueda, biblioteca y ajustes con el fondo animado, '
-            'los colores y la letra del estilo',
+        if (skinned)
+          ListTile(
+            leading: const Icon(Icons.gradient),
+            title: const Text('Fondo animado detrás de la app'),
+            subtitle: Slider(
+              value: s.skinDim,
+              min: 0.2,
+              max: 0.85,
+              divisions: 13,
+              label: s.skinDim < 0.4
+                  ? 'Más visible'
+                  : s.skinDim > 0.65
+                  ? 'Más suave'
+                  : 'Normal',
+              onChanged: s.setSkinDim,
+            ),
           ),
-          value: s.appSkin,
-          onChanged: s.setAppSkin,
-        ),
         if (!s.appSkin || s.playerSkin == 'original') ...[
           const _Header('Estilo base (con el estilo Original)'),
           SizedBox(
@@ -257,20 +247,21 @@ class _AppearanceSection extends StatelessWidget {
           ),
         ],
         const _Header('Tema'),
-        ListTile(
-          leading: const Icon(Icons.dark_mode_outlined),
-          title: const Text('Modo'),
-          subtitle: Text(
-            skinned
-                ? '${skin.light ? 'Claro' : 'Oscuro'} · lo decide el estilo ${skin.skin.name}'
-                : themes.firstWhere((t) => t.$1 == s.themeMode).$2,
+        if (!skinned)
+          ListTile(
+            leading: const Icon(Icons.dark_mode_outlined),
+            title: const Text('Modo'),
+            subtitle: Text(
+              skinned
+                  ? '${skin.light ? 'Claro' : 'Oscuro'} · lo decide el estilo ${skin.skin.name}'
+                  : themes.firstWhere((t) => t.$1 == s.themeMode).$2,
+            ),
+            enabled: !skinned,
+            onTap: () async {
+              final m = await _pick(context, 'Tema', themes, s.themeMode);
+              if (m != null) s.setTheme(m);
+            },
           ),
-          enabled: !skinned,
-          onTap: () async {
-            final m = await _pick(context, 'Tema', themes, s.themeMode);
-            if (m != null) s.setTheme(m);
-          },
-        ),
         SwitchListTile(
           secondary: const Icon(Icons.contrast),
           title: const Text('Negro puro (AMOLED)'),
@@ -280,45 +271,8 @@ class _AppearanceSection extends StatelessWidget {
           value: s.pureBlack,
           onChanged: s.setPureBlack,
         ),
-        _Header(
-          skinned ? 'Color del estilo ${skin.skin.name}' : 'Color de acento',
-        ),
-        if (skinned)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final c in skin.skin.colors)
-                  InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () =>
-                        s.setSkinOpt(skin.skin.id, 'color', c.toARGB32()),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          width: skin.color == c ? 3 : 0,
-                        ),
-                      ),
-                      child: skin.color == c
-                          ? const Icon(
-                              Icons.check,
-                              color: Colors.black,
-                              size: 20,
-                            )
-                          : null,
-                    ),
-                  ),
-              ],
-            ),
-          )
-        else
+        if (!skinned) const _Header('Color de acento'),
+        if (!skinned)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Wrap(

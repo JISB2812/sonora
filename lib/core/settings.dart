@@ -165,6 +165,12 @@ class Settings extends ChangeNotifier {
   /// colores, letra y tarjetas), no solo en la pantalla de reproducción.
   bool appSkin = true;
 
+  /// Cuánto se oscurece (o aclara) el fondo animado detrás de la app.
+  double skinDim = 0.5;
+
+  /// Tamaño de la letra de toda la app (1 = normal).
+  double textScale = 1.0;
+
   /// Tipo de equipo elegido: 'auto' (detectar), 'phone', 'tablet' o 'tv'.
   /// Decide el diseño y qué versión baja la autoactualización.
   String deviceForm = 'auto';
@@ -231,6 +237,8 @@ class Settings extends ChangeNotifier {
     playerSkin = _p.getString('playerSkin') ?? 'original';
     deviceForm = _p.getString('deviceForm') ?? 'auto';
     appSkin = _p.getBool('appSkin') ?? true;
+    skinDim = _p.getDouble('skinDim') ?? 0.5;
+    textScale = _p.getDouble('textScale') ?? 1.0;
     DeviceInfo.choice = deviceForm;
     immersive = _p.getBool('immersive') ?? false;
     try {
@@ -350,6 +358,15 @@ class Settings extends ChangeNotifier {
   void setPlayerSkin(String v) => _set(() {
     playerSkin = v;
     _p.setString('playerSkin', v);
+  });
+
+  void setSkinDim(double v) => _set(() {
+    skinDim = v;
+    _p.setDouble('skinDim', v);
+  });
+  void setTextScale(double v) => _set(() {
+    textScale = v;
+    _p.setDouble('textScale', v);
   });
 
   void setAppSkin(bool v) => _set(() {
