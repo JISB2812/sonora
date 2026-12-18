@@ -68,6 +68,7 @@ Future<void> main() async {
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
+  source.helper = connect.resolveViaController;
   final sync = SyncService(connect, library);
   if (!kIsWeb) {
     await sync.start();

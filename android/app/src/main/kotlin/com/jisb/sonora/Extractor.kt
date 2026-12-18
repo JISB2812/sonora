@@ -65,8 +65,22 @@ object Extractor {
     /** Devuelve la URL del mejor audio progresivo (m4a preferido). */
     fun audioUrl(id: String, quality: String = "high"): String {
         init()
-        val info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
-        val audio = info.audioStreams
+        // YouTube a veces responde LOGIN_REQUIRED ("no eres un bot") a una
+        // IP y al rato no: se reintenta con espera antes de rendirse.
+        var info: StreamInfo? = null
+        var last: Exception? = null
+        for (wait in longArrayOf(0, 1500, 4000)) {
+            if (wait > 0) Thread.sleep(wait)
+            try {
+                info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")
+                break
+            } catch (e: Exception) {
+                last = e
+                val m = "${e.message}"
+                if (!m.contains("LOGIN_REQUIRED") && !m.contains("not a bot")) throw e
+            }
+        }
+        val audio = (info ?: throw last!!).audioStreams
             .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.content.isNotEmpty() }
             .sortedWith(compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> {
                 it.format?.suffix == "m4a"

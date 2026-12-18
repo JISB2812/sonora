@@ -10,6 +10,8 @@ import 'device_form.dart';
 import 'diag.dart';
 import 'updater.dart' show kBuild;
 import 'models.dart';
+import 'music_source.dart' show AudioSource;
+import 'settings.dart' show AudioQuality;
 import 'net_retry.dart';
 import 'platform.dart';
 import 'player_controller.dart';
@@ -428,6 +430,24 @@ class ConnectService extends ChangeNotifier {
       }
       return;
     }
+    if (req.uri.path == '/resolve' && ip0 != null && isLocalAddress(ip0)) {
+      final res = req.response..headers.contentType = ContentType.json;
+      try {
+        final q =
+            AudioQuality.values.asNameMap()[req.uri.queryParameters['q']] ??
+            AudioQuality.high;
+        final a = await player.source.rawAudioUrl(
+          req.uri.queryParameters['id'] ?? '',
+          q,
+        );
+        res.write(jsonEncode({'url': a.url.toString(), 'h': a.headers}));
+      } catch (e) {
+        res.statusCode = HttpStatus.serviceUnavailable;
+        res.write(jsonEncode({'err': '$e'}));
+      }
+      await res.close();
+      return;
+    }
     if (httpHandler != null &&
         ip0 != null &&
         isLocalAddress(ip0) &&
@@ -472,13 +492,98 @@ class ConnectService extends ChangeNotifier {
     ws.add(jsonEncode({'t': 'hello', 'name': deviceName}));
     ws.add(jsonEncode(player.snapshot()));
     ws.listen(
-      (data) => _onCommand(jsonDecode(data as String) as Map<String, dynamic>),
+      (data) {
+        final m = jsonDecode(data as String) as Map<String, dynamic>;
+        if (m['t'] == 'resolved') {
+          _resolving.remove(m['rid'])?.complete(m);
+          return;
+        }
+        _onCommand(m);
+      },
       onDone: () {
         _clients.remove(ws);
         notifyListeners();
       },
       cancelOnError: true,
     );
+  }
+
+  final Map<Object?, Completer<Map<String, dynamic>>> _resolving = {};
+  var _rid = 0;
+
+  /// Pide al celular que controla este equipo la dirección del audio.
+  /// Están en la misma casa (misma IP pública), así que sirve aquí: es el
+  /// respaldo cuando YouTube frena a la TV pero no al celular.
+  Future<AudioSource?> resolveViaController(
+    String id,
+    AudioQuality quality,
+  ) async {
+    if (_clients.isEmpty) return _resolveViaLan(id, quality);
+    final rid = ++_rid;
+    final c = _resolving[rid] = Completer();
+    final msg = jsonEncode({
+      't': 'resolve',
+      'id': id,
+      'q': quality.name,
+      'rid': rid,
+    });
+    for (final ws in _clients) {
+      ws.add(msg);
+    }
+    try {
+      final m = await c.future.timeout(const Duration(seconds: 20));
+      final url = m['url'] as String?;
+      if (url == null) {
+        Diag.log('Connect: el celular tampoco pudo: ${m['err']}');
+        return null;
+      }
+      Diag.log('Connect: audio resuelto por el celular');
+      return AudioSource(
+        Uri.parse(url),
+        (m['h'] as Map? ?? const {}).map((k, v) => MapEntry('$k', '$v')),
+      );
+    } catch (_) {
+      return _resolveViaLan(id, quality);
+    } finally {
+      _resolving.remove(rid);
+    }
+  }
+
+  /// Sin celular conectado: se pregunta a los otros Sonora de la casa
+  /// (celulares, tablet, PC) por HTTP.
+  Future<AudioSource?> _resolveViaLan(String id, AudioQuality quality) async {
+    final list = visibleDevices
+        .where((d) => d.build > 0 && d.form != 'tv')
+        .toList();
+    for (final d in list) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 3);
+      try {
+        final req = await client.getUrl(
+          Uri(
+            scheme: 'http',
+            host: d.address.address,
+            port: d.port,
+            path: '/resolve',
+            queryParameters: {'id': id, 'q': quality.name},
+          ),
+        );
+        final res = await req.close().timeout(const Duration(seconds: 20));
+        final m = jsonDecode(await utf8.decodeStream(res));
+        if (res.statusCode == 200 && m is Map && m['url'] is String) {
+          Diag.log('Connect: audio resuelto por ${d.name}');
+          return AudioSource(
+            Uri.parse(m['url'] as String),
+            (m['h'] as Map? ?? const {}).map((k, v) => MapEntry('$k', '$v')),
+          );
+        }
+        Diag.log('Connect: ${d.name} tampoco pudo (${res.statusCode})');
+      } catch (_) {
+      } finally {
+        client.close(force: true);
+      }
+    }
+    return null;
   }
 
   /// Pregunta al dueño de este equipo (diálogo de 30 s). [purpose]:
@@ -598,11 +703,30 @@ class ConnectService extends ChangeNotifier {
         final m = jsonDecode(data as String) as Map<String, dynamic>;
         if (m['t'] == 'state' && player.remote == link) {
           player.applyRemoteState(m);
+        } else if (m['t'] == 'resolve') {
+          unawaited(_answerResolve(link.ws, m));
         }
       },
       onDone: () => _reconnect(d, link),
       cancelOnError: true,
     );
+  }
+
+  Future<void> _answerResolve(WebSocket ws, Map<String, dynamic> m) async {
+    try {
+      final q = AudioQuality.values.asNameMap()[m['q']] ?? AudioQuality.high;
+      final a = await player.source.rawAudioUrl(m['id'] as String, q);
+      ws.add(
+        jsonEncode({
+          't': 'resolved',
+          'rid': m['rid'],
+          'url': a.url.toString(),
+          'h': a.headers,
+        }),
+      );
+    } catch (e) {
+      ws.add(jsonEncode({'t': 'resolved', 'rid': m['rid'], 'err': '$e'}));
+    }
   }
 
   /// Si se corta la conexión (Wi-Fi inestable), reintenta 3 veces con

@@ -10,6 +10,7 @@ import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'diag.dart';
 import 'library.dart' show LibraryDb;
+import 'chapters.dart';
 import 'models.dart';
 import 'net_retry.dart';
 import 'platform.dart';
@@ -361,10 +362,18 @@ class MusicSource {
     audioUrl(id, quality: quality).then((_) {}, onError: (_) {});
   }
 
+  /// Respaldo: otro equipo de la casa resuelve el audio (lo pone Connect).
+  Future<AudioSource?> Function(String id, AudioQuality q)? helper;
+
+  /// Dirección directa de YouTube (sin el proxy local), para otro equipo.
+  Future<AudioSource> rawAudioUrl(String id, AudioQuality quality) =>
+      _resolveAudio(id, quality: quality, skipNative: false, useHelper: false);
+
   Future<AudioSource> _resolveAudio(
     String id, {
     required AudioQuality quality,
     required bool skipNative,
+    bool useHelper = true,
   }) async {
     final errors = <String>[];
     final sw = Stopwatch()..start();
@@ -382,6 +391,14 @@ class MusicSource {
       } catch (e) {
         _record('newpipe', false, 0);
         errors.add('NewPipe: $e');
+        final h = useHelper ? helper : null;
+        if (h != null) {
+          final a = await h(id, quality);
+          if (a != null) {
+            _record('celular', true, sw.elapsedMilliseconds);
+            return a;
+          }
+        }
       }
     } else if (isWindows) {
       try {
@@ -494,6 +511,17 @@ class MusicSource {
       return await _ytm.loudness(id).timeout(const Duration(seconds: 5));
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Capítulos del video (marcas de tiempo de la descripción).
+  Future<List<Chapter>> chapters(Track t) async {
+    if (kIsWeb || !t.isSong) return const [];
+    try {
+      final d = await _ytm.description(t.id).timeout(Timeouts.resolve);
+      return parseChapters(d, duration: t.duration);
+    } catch (_) {
+      return const [];
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/chapters.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
@@ -74,7 +75,10 @@ class TransportControls extends StatelessWidget {
 }
 
 class SeekBar extends StatefulWidget {
-  const SeekBar({super.key});
+  const SeekBar({super.key, this.chapters = false});
+
+  /// Muestra marcas y el capítulo actual (reproductor completo).
+  final bool chapters;
 
   @override
   State<SeekBar> createState() => _SeekBarState();
@@ -92,7 +96,8 @@ class _SeekBarState extends State<SeekBar> {
       total > 0 ? total : 1.0,
     );
     final style = Theme.of(context).textTheme.bodySmall;
-    return Row(
+    final chaps = widget.chapters ? p.chapters : const <Chapter>[];
+    final bar = Row(
       children: [
         SizedBox(
           width: 48,
@@ -103,21 +108,154 @@ class _SeekBarState extends State<SeekBar> {
           ),
         ),
         Expanded(
-          child: Slider(
-            value: pos,
-            max: total > 0 ? total : 1,
-            onChanged: total > 0 ? (v) => setState(() => _drag = v) : null,
-            onChangeEnd: (v) {
-              p.seek(Duration(milliseconds: v.toInt()));
-              setState(() => _drag = null);
-            },
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (chaps.length > 1 && total > 0)
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _ChapterTicks([
+                      for (final c in chaps.skip(1))
+                        c.start.inMilliseconds / total,
+                    ], Theme.of(context).colorScheme.onSurface),
+                  ),
+                ),
+              Slider(
+                value: pos,
+                max: total > 0 ? total : 1,
+                onChanged: total > 0 ? (v) => setState(() => _drag = v) : null,
+                onChangeEnd: (v) {
+                  p.seek(Duration(milliseconds: v.toInt()));
+                  setState(() => _drag = null);
+                },
+              ),
+            ],
           ),
         ),
         SizedBox(width: 48, child: Text(fmtDuration(p.duration), style: style)),
       ],
     );
+    if (chaps.isEmpty) return bar;
+    final i = chapterAt(chaps, Duration(milliseconds: pos.toInt()));
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        bar,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: 'Capítulo anterior',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => p.seekChapter(-1),
+              icon: const Icon(Icons.skip_previous_outlined, size: 20),
+            ),
+            Flexible(
+              child: TextButton.icon(
+                onPressed: () => showChaptersSheet(context),
+                icon: const Icon(Icons.list, size: 18),
+                label: Text(
+                  i < 0
+                      ? 'Capítulos'
+                      : '${i + 1}/${chaps.length} · ${chaps[i].title}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Capítulo siguiente',
+              visualDensity: VisualDensity.compact,
+              onPressed: i >= chaps.length - 1 ? null : () => p.seekChapter(1),
+              icon: const Icon(Icons.skip_next_outlined, size: 20),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
+
+/// Rayitas sobre la barra donde empieza cada capítulo.
+class _ChapterTicks extends CustomPainter {
+  _ChapterTicks(this.at, this.color);
+  final List<double> at;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // El Slider deja 24 px de margen a cada lado del riel.
+    const pad = 24.0;
+    final w = size.width - pad * 2;
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.55)
+      ..strokeWidth = 2;
+    final cy = size.height / 2;
+    for (final f in at) {
+      final x = pad + w * f.clamp(0.0, 1.0);
+      canvas.drawLine(Offset(x, cy - 7), Offset(x, cy + 7), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ChapterTicks old) => old.at != at || old.color != color;
+}
+
+/// Lista de capítulos: tocar uno salta a ese momento.
+Future<void> showChaptersSheet(BuildContext context) => showModalBottomSheet(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (ctx) {
+    final p = ctx.watch<PlayerController>();
+    final l = p.chapters;
+    final cur = chapterAt(l, p.position);
+    final accent = Theme.of(ctx).colorScheme.primary;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(ctx).height * 0.7,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+              'Capítulos',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Flexible(
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: l.length,
+              itemBuilder: (_, k) => ListTile(
+                autofocus: k == cur,
+                selected: k == cur,
+                leading: Text(
+                  fmtDuration(l[k].start),
+                  style: TextStyle(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: k == cur ? accent : null,
+                  ),
+                ),
+                title: Text(l[k].title),
+                trailing: k == cur
+                    ? Icon(Icons.graphic_eq, color: accent)
+                    : null,
+                onTap: () {
+                  p.seek(l[k].start);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  },
+);
 
 class FavoriteButton extends StatefulWidget {
   const FavoriteButton(this.track, {super.key});

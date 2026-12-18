@@ -76,6 +76,53 @@ class YtMusic {
   }
 
   final Map<String, double?> _loudness = {};
+  final Map<String, Future<Map<String, dynamic>>> _players = {};
+
+  /// Respuesta 'player' de un video, compartida entre volumen y capítulos.
+  Future<Map<String, dynamic>> _player(String videoId) {
+    if (_players.length > 40) _players.remove(_players.keys.first);
+    return _players[videoId] ??= _post('player', {'videoId': videoId})
+        .catchError((Object e) {
+          _players.remove(videoId);
+          throw e;
+        });
+  }
+
+  final Map<String, String> _desc = {};
+
+  /// Descripción del video (de ahí salen los capítulos). '' si no hay.
+  /// YouTube Music no la manda: se pide con el cliente WEB de YouTube.
+  Future<String> description(String videoId) async {
+    final c = _desc[videoId];
+    if (c != null) return c;
+    final r = await _http
+        .post(
+          Uri.parse(
+            'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+          ),
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': _ua,
+            'Origin': 'https://www.youtube.com',
+          },
+          body: jsonEncode({
+            'context': {
+              'client': {
+                'clientName': 'WEB',
+                'clientVersion': '2.20251210.01.00',
+                'hl': 'es',
+              },
+            },
+            'videoId': videoId,
+          }),
+        )
+        .timeout(Timeouts.resolve);
+    if (r.statusCode != 200) throw Exception('YT HTTP ${r.statusCode}');
+    final data = await compute(_decodeJson, r.bodyBytes);
+    final d = '${_dig(data, ['videoDetails', 'shortDescription']) ?? ''}';
+    if (_desc.length > 60) _desc.remove(_desc.keys.first);
+    return _desc[videoId] = d;
+  }
 
   /// Volumen relativo de la canción según YouTube (dB respecto de -14 LUFS),
   /// para la normalización. Null si no se pudo obtener.
@@ -83,7 +130,7 @@ class YtMusic {
     if (_loudness.containsKey(videoId)) return _loudness[videoId];
     double? v;
     try {
-      final data = await _post('player', {'videoId': videoId});
+      final data = await _player(videoId);
       final cfg = _dig(data, ['playerConfig', 'audioConfig']);
       if (cfg is Map) {
         v = ((cfg['loudnessDb'] ?? cfg['perceptualLoudnessDb']) as num?)
