@@ -1,3 +1,6 @@
+// Los StreamController del motor falso se cierran en dispose() (tearDown).
+// ignore_for_file: close_sinks
+
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -65,7 +68,11 @@ class FakeEngine implements AudioEngine {
   @override
   Future<String?> getProperty(String name) async => null;
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    for (final c in [playing, position, dur, buffering, completed, error]) {
+      await c.close();
+    }
+  }
 }
 
 /// Fuente sin red: cada canción «resuelve» a una URL inventada.
@@ -108,6 +115,8 @@ void main() {
     engine = FakeEngine();
     p = PlayerController(source, lib, settings, dl, engine: engine);
   });
+
+  tearDown(() => engine.dispose());
 
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 50));
