@@ -1,0 +1,17 @@
+# Plan 2 · 07.24: avisos semanales de versiones nuevas (NewPipeExtractor,
+# Media3, acciones de CI). Cada PR pasa por la puerta de calidad.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      media3:
+        patterns: ['androidx.media3:*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

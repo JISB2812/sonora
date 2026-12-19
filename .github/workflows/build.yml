@@ -13,9 +13,53 @@ env:
   BUILD: ${{ github.run_number }}
 
 jobs:
+  # Puerta de calidad (plan 2 · 10.21 y 09.21): análisis, pruebas y
+  # búsqueda de secretos. Si falla, no se compila ni se publica nada.
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Buscar secretos (gitleaks)
+        run: |
+          v=8.28.0
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" | tar xz gitleaks
+          ./gitleaks git . --no-banner --redact
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - name: Prueba en vivo de YouTube Music (no bloquea)
+        continue-on-error: true
+        env:
+          YTM_LIVE: '1'
+        run: |
+          flutter test test/ytmusic_live_test.dart 2>&1 | tee /tmp/live.txt || true
+          grep -o 'LIVE .*' /tmp/live.txt | while read -r l; do echo "::notice title=YTM::$l"; done
+          grep -q 'Some tests failed' /tmp/live.txt && echo "::warning title=YTM::la prueba en vivo falló" || true
+      - name: Tests con cobertura
+        run: |
+          flutter test --coverage
+          if [ -f coverage/lcov.info ]; then
+            pct=$(awk -F: '/^LF:/{t+=$2} /^LH:/{h+=$2} END{if(t>0) printf "%.1f", 100*h/t; else print 0}' coverage/lcov.info)
+            echo "Cobertura de líneas: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Cobertura de líneas: ${pct}%"
+          fi
+      - name: Diferencias visuales (si fallan las goldens)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diferencias-goldens
+          path: test/failures/
+          retention-days: 7
+
   # Una versión por tipo de equipo: celular, tablet y TV (cada una se
   # actualiza con la suya), en 64 y 32 bits.
   android:
+    needs: quality
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
@@ -51,33 +95,6 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
-        if: matrix.form == 'phone'
-      - name: Prueba en vivo de YouTube Music (no bloquea)
-        if: matrix.form == 'phone'
-        continue-on-error: true
-        env:
-          YTM_LIVE: '1'
-        run: |
-          flutter test test/ytmusic_live_test.dart 2>&1 | tee /tmp/live.txt || true
-          grep -o 'LIVE .*' /tmp/live.txt | while read -r l; do echo "::notice title=YTM::$l"; done
-          grep -q 'Some tests failed' /tmp/live.txt && echo "::warning title=YTM::la prueba en vivo falló" || true
-      - name: Tests con cobertura
-        if: matrix.form == 'phone'
-        run: |
-          flutter test --coverage
-          if [ -f coverage/lcov.info ]; then
-            pct=$(awk -F: '/^LF:/{t+=$2} /^LH:/{h+=$2} END{if(t>0) printf "%.1f", 100*h/t; else print 0}' coverage/lcov.info)
-            echo "Cobertura de líneas: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::Cobertura de líneas: ${pct}%"
-          fi
-      - name: Diferencias visuales (si fallan las goldens)
-        if: failure() && matrix.form == 'phone'
-        uses: actions/upload-artifact@v4
-        with:
-          name: diferencias-goldens
-          path: test/failures/
-          retention-days: 7
       # Los 3 trabajos bajan el NDK a la vez y a veces llega cortado
       # ("Error reading Zip content"): se instala antes, con reintentos.
       - name: Instalar NDK
@@ -119,6 +136,7 @@ jobs:
           path: out/*.apk
 
   windows:
+    needs: quality
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -154,6 +172,7 @@ jobs:
           if-no-files-found: warn
 
   web:
+    needs: quality
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

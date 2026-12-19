@@ -74,6 +74,7 @@ Future<void> main() async {
 
   final connect = ConnectService(player);
   source.helper = connect.resolveViaController;
+  source.preferHelper = DeviceInfo.form == DeviceForm.tv;
   final sync = SyncService(connect, library);
   if (!kIsWeb) {
     await sync.start();

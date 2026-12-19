@@ -452,8 +452,19 @@ class ConnectService extends ChangeNotifier {
 
   // ---------- Receptor ----------
 
+  /// Endpoints LAN mínimos (plan 2 · 09.25): solo red local y nunca desde
+  /// un navegador (una página web de la red no puede usar Sonora).
+  static bool allowRequest(InternetAddress? ip, String? origin) =>
+      ip != null && isLocalAddress(ip) && (origin == null || origin.isEmpty);
+
   Future<void> _onRequest(HttpRequest req) async {
     final ip0 = req.connectionInfo?.remoteAddress;
+    if (!allowRequest(ip0, req.headers.value('origin'))) {
+      req.response
+        ..statusCode = HttpStatus.forbidden
+        ..close();
+      return;
+    }
     if (req.uri.path == '/hello' && ip0 != null && isLocalAddress(ip0)) {
       req.response
         ..headers.contentType = ContentType.json
