@@ -147,6 +147,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (t.isSong) RatingButtons(t),
         IconButton(
           tooltip: _lyrics ? 'Ocultar letra' : 'Ver letra',
           isSelected: _lyrics,

@@ -263,6 +263,45 @@ class _AppShellState extends State<AppShell> {
       ],
     );
 
+    final tv = DeviceInfo.form == DeviceForm.tv;
+    return PopScope(
+      // TV (plan 2 · 01.39): Atrás vuelve al Inicio y, desde ahí, pide
+      // pulsar otra vez para salir (evita cerrar sin querer con el control).
+      canPop: !tv,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_tab != 0) {
+          shellTab.value = 0;
+          return;
+        }
+        final now = DateTime.now();
+        final last = _backAt;
+        _backAt = now;
+        if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+          return;
+        }
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Pulsá Atrás otra vez para salir'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+      },
+      child: _shellBody(context, shortcuts, body, wide),
+    );
+  }
+
+  DateTime? _backAt;
+
+  Widget _shellBody(
+    BuildContext context,
+    Map<ShortcutActivator, VoidCallback> shortcuts,
+    Widget body,
+    bool wide,
+  ) {
     return ValueListenableBuilder<bool>(
       valueListenable: MiniWindow.active,
       builder: (context, mini, child) => mini

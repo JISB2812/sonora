@@ -452,6 +452,20 @@ class ConnectService extends ChangeNotifier {
 
   // ---------- Receptor ----------
 
+  /// Tope de un mensaje de Connect: una cola larga entra de sobra.
+  static const maxMessageBytes = 512 * 1024;
+
+  /// Valida un mensaje WebSocket (plan 2 · 09.35): texto, tamaño acotado,
+  /// objeto JSON con tipo 't'. Lo inválido se descarta sin cortar la conexión.
+  static Map<String, dynamic>? parseMessage(Object? data) {
+    if (data is! String || data.length > maxMessageBytes) return null;
+    try {
+      final m = jsonDecode(data);
+      if (m is Map<String, dynamic> && m['t'] is String) return m;
+    } catch (_) {}
+    return null;
+  }
+
   /// Endpoints LAN mínimos (plan 2 · 09.25): solo red local y nunca desde
   /// un navegador (una página web de la red no puede usar Sonora).
   static bool allowRequest(InternetAddress? ip, String? origin) =>
@@ -542,7 +556,8 @@ class ConnectService extends ChangeNotifier {
     ws.add(jsonEncode(player.snapshot()));
     ws.listen(
       (data) {
-        final m = jsonDecode(data as String) as Map<String, dynamic>;
+        final m = parseMessage(data);
+        if (m == null) return;
         if (m['t'] == 'resolved') {
           _resolving.remove(m['rid'])?.complete(m);
           return;
@@ -749,7 +764,8 @@ class ConnectService extends ChangeNotifier {
     link.ws.pingInterval = const Duration(seconds: 5);
     link.ws.listen(
       (data) {
-        final m = jsonDecode(data as String) as Map<String, dynamic>;
+        final m = parseMessage(data);
+        if (m == null) return;
         if (m['t'] == 'state' && player.remote == link) {
           player.applyRemoteState(m);
         } else if (m['t'] == 'resolve') {

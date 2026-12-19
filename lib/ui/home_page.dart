@@ -12,6 +12,7 @@ import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
+import '../core/greetings.dart';
 import '../core/para_ahora.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
@@ -87,13 +88,7 @@ class _HomePageState extends State<HomePage> {
     return 'Buenas noches';
   }
 
-  String _subtitle() {
-    final h = DateTime.now().hour;
-    if (h < 6) return 'Algo tranquilo para la madrugada';
-    if (h < 12) return 'Arranca el día con tu música';
-    if (h < 20) return 'Tu banda sonora de la tarde';
-    return 'Música para cerrar el día';
-  }
+  String _subtitle() => Greetings.subtitle(DateTime.now());
 
   Future<void> _onRefresh() async {
     setState(() => _refresh++);

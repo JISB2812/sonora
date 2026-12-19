@@ -2,6 +2,28 @@ import 'dart:math' as math;
 
 /// Cálculos puros de audio (probados en test/audio_math_test.dart).
 class AudioMath {
+  /// Destino de «anterior»: null = canción anterior; si no, posición a la
+  /// que ir dentro de la actual (inicio o capítulo).
+  static Duration? previousTarget({
+    required Duration position,
+    required List<Duration> chapters,
+    required bool hasPrevious,
+    required bool doublePress,
+  }) {
+    const grace = Duration(seconds: 3);
+    if (chapters.length > 1) {
+      // Capítulo actual: el último que empezó antes de la posición.
+      final cur = chapters.lastIndexWhere((c) => c <= position);
+      if (cur > 0) {
+        final inside = position - chapters[cur];
+        return inside > grace ? chapters[cur] : chapters[cur - 1];
+      }
+    }
+    if (!hasPrevious) return Duration.zero;
+    if (doublePress) return null;
+    return position > grace ? Duration.zero : null;
+  }
+
   /// Ganancia (factor lineal) para igualar el volumen entre canciones.
   /// [loudnessDb] es lo que YouTube informa: positivo = más fuerte que la
   /// referencia (-14 LUFS). Se baja todo lo necesario y se sube como

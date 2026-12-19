@@ -995,6 +995,7 @@ class _AboutSection extends StatelessWidget {
             'Tu historial, favoritos y descargas se guardan solo en este dispositivo.',
           ),
         ),
+        const _BlockedTile(),
         ListTile(
           leading: const Icon(Icons.policy_outlined),
           title: const Text('Política de privacidad'),
@@ -1483,4 +1484,49 @@ class _PrivacyPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Lo que se pidió no recomendar (plan 2 · 01.55), con opción de volver.
+class _BlockedTile extends StatelessWidget {
+  const _BlockedTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final n = lib.blockedItems.length;
+    return ListTile(
+      leading: const Icon(Icons.visibility_off_outlined),
+      title: const Text('No recomendar'),
+      subtitle: Text(
+        n == 0
+            ? 'Desde el menú de una canción podés ocultarla o a su artista'
+            : '$n ${n == 1 ? 'elemento oculto' : 'elementos ocultos'} de radios y sugerencias',
+      ),
+      enabled: n > 0,
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => Consumer<Library>(
+          builder: (ctx, lib, _) => ListView(
+            shrinkWrap: true,
+            children: [
+              for (final b in lib.blockedItems)
+                ListTile(
+                  leading: Icon(
+                    b.$1 == 'artist' ? Icons.person_off : Icons.music_off,
+                  ),
+                  title: Text(b.$3),
+                  trailing: TextButton(
+                    onPressed: () => lib.block(b.$1, b.$2, on: false),
+                    child: const Text('Volver a mostrar'),
+                  ),
+                ),
+              if (lib.blockedItems.isEmpty)
+                const ListTile(title: Text('No hay nada oculto')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

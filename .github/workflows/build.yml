@@ -6,8 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Mínimo por defecto (plan 2 · 09.28); solo «release» escribe.
 permissions:
-  contents: write
+  contents: read
 
 env:
   BUILD: ${{ github.run_number }}
@@ -191,6 +192,8 @@ jobs:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta') && needs.android.outputs.signed == 'true'
     needs: [android, windows]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:

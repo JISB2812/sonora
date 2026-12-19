@@ -331,3 +331,47 @@ class VolumeControl extends StatelessWidget {
     );
   }
 }
+
+/// Calificar rápido (plan 2 · 01.53): 👍/👎 que ajustan radios y sugerencias.
+/// «No me gusta» además pasa a la siguiente.
+class RatingButtons extends StatelessWidget {
+  const RatingButtons(this.track, {super.key});
+
+  final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final r = lib.ratingOf(track.id);
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: r > 0 ? 'Quitar «me gusta»' : 'Me gusta',
+          isSelected: r > 0,
+          color: r > 0 ? scheme.primary : null,
+          onPressed: () => lib.rate(track, r > 0 ? 0 : 1),
+          icon: Icon(r > 0 ? Icons.thumb_up : Icons.thumb_up_outlined),
+        ),
+        IconButton(
+          tooltip: r < 0 ? 'Quitar «no me gusta»' : 'No me gusta',
+          isSelected: r < 0,
+          onPressed: () {
+            if (r < 0) {
+              lib.rate(track, 0);
+              return;
+            }
+            lib.rate(track, -1);
+            final p = context.read<PlayerController>();
+            if (p.current?.id == track.id && p.hasNext) p.next();
+            Undo.push('Menos canciones como «${track.title}»', () {
+              lib.rate(track, 0);
+            });
+          },
+          icon: Icon(r < 0 ? Icons.thumb_down : Icons.thumb_down_outlined),
+        ),
+      ],
+    );
+  }
+}

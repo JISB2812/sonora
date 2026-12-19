@@ -71,15 +71,67 @@ Future<String?> askPin(BuildContext context, String title) {
 /// Abre el perfil [p], pidiendo su PIN si lo tiene.
 Future<bool> unlockProfile(BuildContext context, Profile p) async {
   if (!p.hasPin) return true;
+  final wait = PinGuard.waitFor(p.id);
+  if (wait > Duration.zero) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Demasiados intentos. Esperá ${wait.inSeconds + 1} s y probá de nuevo.',
+        ),
+      ),
+    );
+    return false;
+  }
   final pin = await askPin(context, 'PIN de ${p.name}');
   if (pin == null) return false;
-  if (p.checkPin(pin)) return true;
+  if (p.checkPin(pin)) {
+    PinGuard.success(p.id);
+    return true;
+  }
+  final next = PinGuard.fail(p.id);
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('PIN incorrecto. Probá otra vez.')),
+      SnackBar(
+        content: Text(
+          next == Duration.zero
+              ? 'PIN incorrecto. Probá otra vez.'
+              : 'PIN incorrecto. Esperá ${next.inSeconds} s para reintentar.',
+        ),
+      ),
     );
   }
   return false;
+}
+
+/// Límite de intentos de PIN (plan 2 · 09.36): tras 3 fallos, espera que se
+/// duplica (5, 10, 20… s, máximo 5 min).
+class PinGuard {
+  PinGuard._();
+
+  static final Map<String, (int, DateTime)> _state = {};
+  static DateTime Function() now = DateTime.now;
+
+  static Duration waitFor(String id) {
+    final s = _state[id];
+    if (s == null) return Duration.zero;
+    final left = s.$2.difference(now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  static Duration fail(String id) {
+    final n = (_state[id]?.$1 ?? 0) + 1;
+    final wait = delayFor(n);
+    _state[id] = (n, now().add(wait));
+    return wait;
+  }
+
+  static void success(String id) => _state.remove(id);
+
+  static Duration delayFor(int fails) {
+    if (fails < 3) return Duration.zero;
+    final s = 5 * (1 << (fails - 3).clamp(0, 6));
+    return Duration(seconds: s.clamp(5, 300));
+  }
 }
 
 /// "¿Quién escucha?": elegir, crear, renombrar o borrar perfiles.

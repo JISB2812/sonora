@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/device_form.dart';
 import '../core/image_cache.dart';
 import 'kit/tokens.dart';
+import 'kit/undo.dart';
 
 import 'artist_page.dart';
 import 'playlists_page.dart' show addToPlaylistSheet, pickStyle;
@@ -243,13 +244,15 @@ class TrackTile extends StatelessWidget {
                           SnackBar(
                             content: Text(
                               lib.isFollowing(track.artist)
-                                  ? 'Ahora sigues a ${track.artist}'
+                                  ? 'Ahora seguís a ${track.artist}'
                                   : 'Dejaste de seguir a ${track.artist}',
                             ),
                           ),
                         );
                       case 'style':
                         pickStyle(context, [track]);
+                      case 'hide':
+                        hideTrackOrArtist(context, track);
                     }
                   },
                   itemBuilder: (_) => [
@@ -287,6 +290,11 @@ class TrackTile extends StatelessWidget {
                       value: 'share',
                       child: Text('Compartir'),
                     ),
+                    if (track.isSong)
+                      const PopupMenuItem(
+                        value: 'hide',
+                        child: Text('No recomendar…'),
+                      ),
                     const PopupMenuItem(
                       value: 'link',
                       child: Text('Copiar enlace'),
@@ -589,3 +597,41 @@ Route<T> slideUpRoute<T>(Widget page) => PageRouteBuilder<T>(
     );
   },
 );
+
+/// «No recomendar»: oculta la canción o al artista de radios y sugerencias,
+/// con deshacer (plan 2 · 01.55).
+Future<void> hideTrackOrArtist(BuildContext context, Track t) async {
+  final lib = context.read<Library>();
+  final kind = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.music_off),
+            title: Text('No recomendar «${t.title}»'),
+            onTap: () => Navigator.pop(ctx, 'track'),
+          ),
+          if (t.artist.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.person_off),
+              title: Text('No recomendar a ${t.artist}'),
+              onTap: () => Navigator.pop(ctx, 'artist'),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (kind == null) return;
+  final value = kind == 'track' ? t.id : t.artist;
+  final label = kind == 'track' ? '${t.title} · ${t.artist}' : t.artist;
+  lib.block(kind, value, label: label);
+  Undo.push(
+    kind == 'track'
+        ? 'No vas a ver «${t.title}» en radios ni sugerencias'
+        : 'No vas a ver a ${t.artist} en radios ni sugerencias',
+    () => lib.block(kind, value, on: false),
+  );
+}
