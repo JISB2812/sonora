@@ -56,7 +56,7 @@ class DownloadsPage extends StatelessWidget {
           child: tracks.isEmpty
               ? const EmptyState(
                   Icons.download_for_offline_outlined,
-                  'Usa ⋮ → Descargar en cualquier canción',
+                  'Usá ⋮ → Descargar en cualquier canción',
                 )
               : ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 8),

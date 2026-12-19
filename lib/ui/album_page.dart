@@ -8,6 +8,7 @@ import '../core/music_source.dart';
 import '../core/player_controller.dart';
 import 'artist_page.dart';
 import 'widgets.dart';
+import 'kit/components.dart';
 
 void openAlbum(BuildContext context, Album album) {
   Navigator.of(context)
@@ -161,7 +162,7 @@ class _AlbumPageState extends State<AlbumPage> {
               if (snap.connectionState != ConnectionState.done)
                 const Padding(
                   padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: SonoraLoader()),
                 ),
               for (var i = 0; i < tracks.length; i++)
                 ListTile(

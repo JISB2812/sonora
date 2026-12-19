@@ -1,0 +1,249 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'tokens.dart';
+
+/// Cabecera de sección única (02.36): título, subtítulo opcional y acción
+/// («Ver todo») alineados a la grilla de 8.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(
+    this.text, {
+    super.key,
+    this.subtitle,
+    this.trailing,
+    this.padding = const EdgeInsets.fromLTRB(
+      SonoraTokens.s5 - 4,
+      SonoraTokens.s5,
+      SonoraTokens.s3,
+      SonoraTokens.s3 - 2,
+    ),
+  });
+
+  final String text;
+  final String? subtitle;
+  final Widget? trailing;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Padding(
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.textTheme.titleLarge,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    style: t.textTheme.bodySmall?.copyWith(
+                      color: t.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Insignia de estado uniforme (02.41): Descargada, Explícito, En vivo…
+class StatusBadge extends StatelessWidget {
+  const StatusBadge(this.label, {super.key, this.icon, this.color});
+  final String label;
+  final IconData? icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final c = color ?? t.colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(SonoraTokens.s1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: c),
+            const SizedBox(width: 3),
+          ],
+          Text(
+            label,
+            style: t.textTheme.labelSmall?.copyWith(
+              color: c,
+              letterSpacing: 0.3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Indicador de carga con la marca (03.25): tres barras de ecualizador
+/// que laten, en lugar del círculo genérico. Quieto si se pidió reducir
+/// movimiento.
+class SonoraLoader extends StatefulWidget {
+  const SonoraLoader({super.key, this.size = 28, this.label});
+  final double size;
+
+  /// Texto opcional debajo (por ejemplo «Buscando…»).
+  final String? label;
+
+  @override
+  State<SonoraLoader> createState() => _SonoraLoaderState();
+}
+
+class _SonoraLoaderState extends State<SonoraLoader>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = context.reduceMotion;
+    if (still) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+    final color = Theme.of(context).colorScheme.primary;
+    final s = widget.size;
+    final bars = AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => SizedBox(
+        width: s,
+        height: s,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final ph in const [0.0, 0.2, 0.4, 0.6])
+              Container(
+                width: s / 6,
+                height:
+                    s *
+                    (still
+                        ? 0.3 + ph
+                        : 0.25 +
+                              0.75 *
+                                  (0.5 +
+                                      0.5 *
+                                          math.sin(
+                                            2 * math.pi * (_c.value - ph),
+                                          ))),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(s / 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      label: widget.label ?? 'Cargando',
+      liveRegion: true,
+      child: widget.label == null
+          ? bars
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                bars,
+                const SizedBox(height: SonoraTokens.s3),
+                Text(
+                  widget.label!,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Bloque de esqueleto con brillo en el color del estilo (03.35).
+class Skeleton extends StatefulWidget {
+  const Skeleton({super.key, this.width, this.height = 14, this.radius});
+  final double? width;
+  final double height;
+  final double? radius;
+
+  @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1300),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).colorScheme.onSurface
+        .withValues(alpha: 0.08);
+    final hi = Theme.of(context).colorScheme.primary.withValues(alpha: 0.16);
+    final r = BorderRadius.circular(widget.radius ?? context.tokens.radiusRow);
+    if (context.reduceMotion) {
+      _c.stop();
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(color: base, borderRadius: r),
+      );
+    }
+    if (!_c.isAnimating) _c.repeat();
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          borderRadius: r,
+          gradient: LinearGradient(
+            begin: Alignment(-1 + 3 * _c.value - 1, 0),
+            end: Alignment(3 * _c.value - 1, 0),
+            colors: [base, hi, base],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -13,7 +13,7 @@ void openAssistant(BuildContext context) =>
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const AssistantPage()));
 
-/// "Pídele a la IA": describe lo que quieres escuchar y Gemini arma la lista.
+/// "Pedile a la IA": describe lo que quieres escuchar y Gemini arma la lista.
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
 
@@ -35,7 +35,7 @@ class _AssistantPageState extends State<AssistantPage> {
     'Lo mejor del reggaetón viejo',
     'Canciones para un asado con la familia',
     'Rock en inglés para manejar de noche',
-    'Pon mis favoritos',
+    'Poné mis favoritos',
     'Pausa y apágate en 20 minutos',
     'Arma una lista para cocinar y guárdala',
   ];
@@ -69,9 +69,7 @@ class _AssistantPageState extends State<AssistantPage> {
       if (r.tracks.isNotEmpty) {
         context.read<PlayerController>().playList(r.tracks);
       } else if (r.done.isEmpty && r.message.isEmpty) {
-        setState(
-          () => _error = 'No encontré esas canciones. Prueba otra idea.',
-        );
+        setState(() => _error = 'No encontré esas canciones. Probá otra idea.');
       }
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -91,7 +89,7 @@ class _AssistantPageState extends State<AssistantPage> {
     final s = context.watch<Settings>();
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Pídele a la IA')),
+      appBar: AppBar(title: const Text('Pedile a la IA')),
       body: s.geminiKey.isEmpty
           ? ListView(
               padding: const EdgeInsets.all(16),
@@ -108,7 +106,7 @@ class _AssistantPageState extends State<AssistantPage> {
                   textInputAction: TextInputAction.send,
                   onSubmitted: _ask,
                   decoration: InputDecoration(
-                    hintText: '¿Qué quieres escuchar?',
+                    hintText: '¿Qué querés escuchar?',
                     prefixIcon: const Icon(Icons.auto_awesome),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),

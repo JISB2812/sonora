@@ -72,7 +72,7 @@ class PlaylistsPage extends StatelessWidget {
           title: const Text('Artistas que sigues'),
           subtitle: Text(
             lib.followed.isEmpty
-                ? 'Sigue cantantes para verlos primero en tu Inicio'
+                ? 'Seguí cantantes para verlos primero en tu Inicio'
                 : '${lib.followed.length} artistas',
           ),
           trailing: const Icon(Icons.chevron_right),
@@ -102,7 +102,7 @@ class PlaylistsPage extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'Crea una lista o importa tus playlists de Spotify con su enlace.',
+              'Creá una lista o importá tus playlists de Spotify con su enlace.',
             ),
           ),
         for (final l in lib.sortedPlaylists)
@@ -169,7 +169,7 @@ class PlaylistsPage extends StatelessWidget {
             body: TrackListPage(
               title: name,
               tracks: List.of(tracks),
-              empty: 'Escucha más música para llenar esta lista',
+              empty: 'Escuchá más música para llenar esta lista',
             ),
           ),
         ),
@@ -325,8 +325,8 @@ Future<void> mergeDialog(BuildContext context, Playlist? target) async {
             children: [
               Text(
                 target == null
-                    ? 'Elige dos o más: se crea una lista nueva con todas sus canciones, sin repetir.'
-                    : 'Elige qué listas sumar a esta, sin repetir canciones.',
+                    ? 'Elegí dos o más: se crea una lista nueva con todas sus canciones, sin repetir.'
+                    : 'Elegí qué listas sumar a esta, sin repetir canciones.',
               ),
               for (final l in lib.playlists)
                 if (!identical(l, target))
@@ -570,7 +570,7 @@ class FollowedArtistsPage extends StatelessWidget {
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text(
-                'Todavía no sigues a nadie. Toca "Seguir" en la página de un artista o en el menú ⋮ de una canción.',
+                'Todavía no seguís a nadie. Tocá "Seguir" en la página de un artista o en el menú ⋮ de una canción.',
               ),
             ),
           for (final a in lib.followed)
@@ -798,7 +798,7 @@ class _SpotifyAppTileState extends State<_SpotifyAppTile> {
             '1. Entra a developer.spotify.com › Dashboard › Create app.\n'
             '2. Ponle cualquier nombre, en Redirect URI escribe '
             'http://127.0.0.1:8888 y marca "Web API".\n'
-            '3. Copia el Client ID y el Client Secret y pégalos aquí.\n\n'
+            '3. Copiá el Client ID y el Client Secret y pegalos aquí.\n\n'
             'Se guardan cifrados solo en este dispositivo. Las listas creadas '
             'por Spotify (Top 50, This Is…) no se pueden leer así: para esas '
             'usa el CSV de exportify.app.',

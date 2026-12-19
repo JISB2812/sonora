@@ -31,7 +31,7 @@ Future<void> pairWith(BuildContext context, RemoteDevice d) async {
   if (!context.mounted) return;
   msg.showSnackBar(
     SnackBar(
-      content: Text('Acepta "Vincular" en ${d.name}…'),
+      content: Text('Aceptá "Vincular" en ${d.name}…'),
       duration: const Duration(seconds: 30),
     ),
   );
@@ -71,7 +71,7 @@ class SyncSection extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Text(
-            'Vincula tu celular, tablet, TV y PC para tener en todos el '
+            'Vinculá tu celular, tablet, TV y PC para tener en todos el '
             'mismo historial, favoritos, listas, artistas que sigues y '
             'podcasts. Sin cuentas, sin códigos y gratis: se vinculan con un '
             'toque y se ponen al día solos cada vez que están en la misma '
@@ -105,7 +105,7 @@ class SyncSection extends StatelessWidget {
             leading: const Icon(Icons.sync),
             title: const Text('Sincronizar ahora'),
             subtitle: Text(
-              sync.status ?? 'Se hace solo; esto es por si tienes apuro',
+              sync.status ?? 'Se hace solo; esto es por si tenés apuro',
             ),
             enabled: sync.online.isNotEmpty,
             onTap: sync.syncAll,
@@ -117,7 +117,7 @@ class SyncSection extends StatelessWidget {
             leading: Icon(Icons.wifi_find),
             title: Text('Buscando equipos…'),
             subtitle: Text(
-              'Abre Sonora en el otro equipo (TV, tablet, PC) conectado a la '
+              'Abrí Sonora en el otro equipo (TV, tablet, PC) conectado a la '
               'misma Wi-Fi. Aparecerá aquí.',
             ),
           ),
@@ -126,7 +126,7 @@ class SyncSection extends StatelessWidget {
             leading: const Icon(Icons.add_link),
             title: Text(d.name),
             subtitle: const Text(
-              'Toca para vincular; acepta en el otro equipo',
+              'Tocá para vincular; aceptá en el otro equipo',
             ),
             onTap: () => pairWith(context, d),
           ),

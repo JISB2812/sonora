@@ -5,6 +5,7 @@ import '../core/lyrics.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
+import 'kit/components.dart';
 
 /// Letras que siguen la canción línea por línea (si hay versión sincronizada).
 class LyricsView extends StatefulWidget {
@@ -41,7 +42,7 @@ class _LyricsViewState extends State<LyricsView> {
     } catch (e) {
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('No se pudo traducir ahora. Prueba más tarde.'),
+          content: Text('No se pudo traducir ahora. Probá más tarde.'),
         ),
       );
     } finally {
@@ -118,7 +119,7 @@ class _LyricsViewState extends State<LyricsView> {
         }
         if (!snap.hasData) {
           if (fb == null) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: SonoraLoader());
           }
           return Stack(
             alignment: Alignment.bottomCenter,

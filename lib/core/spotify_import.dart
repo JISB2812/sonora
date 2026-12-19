@@ -122,7 +122,7 @@ class SpotifyImport {
           throw Exception(
             'Spotify no deja leer esta lista con la API (las listas hechas '
             'por Spotify, como "This Is…" o "Top 50", están bloqueadas). '
-            'Usa el CSV de exportify.app.',
+            'Usá el CSV de exportify.app.',
           );
         }
         if (r.statusCode != 200) throw Exception('Spotify ${r.statusCode}');

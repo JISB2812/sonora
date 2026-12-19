@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/radio_podcasts.dart';
 import 'widgets.dart';
+import 'kit/components.dart';
 
 /// Radio en vivo y podcasts.
 class RadioPodcastsPage extends StatelessWidget {
@@ -127,7 +128,7 @@ class _RadioTabState extends State<_RadioTab> {
               return const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: SonoraLoader()),
                 ),
               );
             }
@@ -137,7 +138,7 @@ class _RadioTabState extends State<_RadioTab> {
                 child: EmptyState(
                   Icons.radio,
                   snap.hasError
-                      ? 'No se pudo cargar. Revisa tu conexión.'
+                      ? 'No se pudo cargar. Revisá tu conexión.'
                       : 'Sin emisoras',
                 ),
               );
@@ -258,7 +259,7 @@ class _PodcastTabState extends State<_PodcastTab> {
               return const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: SonoraLoader()),
                 ),
               );
             }
@@ -268,7 +269,7 @@ class _PodcastTabState extends State<_PodcastTab> {
                 child: EmptyState(
                   Icons.podcasts,
                   snap.hasError
-                      ? 'No se pudo cargar. Revisa tu conexión.'
+                      ? 'No se pudo cargar. Revisá tu conexión.'
                       : 'Sin resultados',
                 ),
               );
@@ -361,7 +362,7 @@ class _PodcastPageState extends State<PodcastPage> {
               if (snap.connectionState != ConnectionState.done)
                 const Padding(
                   padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: SonoraLoader()),
                 )
               else if (eps.isEmpty)
                 EmptyState(

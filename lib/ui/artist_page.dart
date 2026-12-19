@@ -9,6 +9,7 @@ import '../core/player_controller.dart';
 import '../core/playlist_tools.dart' show artistMatches;
 import 'album_page.dart';
 import 'widgets.dart';
+import 'kit/components.dart';
 
 void openArtist(BuildContext context, String artist, {String? browseId}) {
   Navigator.of(context).push(
@@ -243,7 +244,7 @@ class _ArtistPageState extends State<ArtistPage> {
                 if (snap.connectionState != ConnectionState.done)
                   const Padding(
                     padding: EdgeInsets.all(32),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: SonoraLoader()),
                   )
                 else if (snap.hasError || top.isEmpty)
                   Padding(

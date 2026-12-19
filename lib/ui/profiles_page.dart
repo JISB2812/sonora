@@ -76,7 +76,7 @@ Future<bool> unlockProfile(BuildContext context, Profile p) async {
   if (p.checkPin(pin)) return true;
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('PIN incorrecto. Prueba otra vez.')),
+      const SnackBar(content: Text('PIN incorrecto. Probá otra vez.')),
     );
   }
   return false;

@@ -15,6 +15,7 @@ import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
+import 'metrics.dart';
 import 'haptics.dart';
 import 'image_cache.dart';
 import 'listenbrainz.dart';
@@ -31,6 +32,9 @@ abstract class RemoteLink {
 }
 
 class PlayerController extends ChangeNotifier {
+  /// Mide desde tocar una canción hasta que suena (plan 2 · 05.25).
+  final _startWatch = Stopwatch();
+
   PlayerController(this.source, this.library, this.settings, this.downloads) {
     settings.addListener(_applyFilters);
     library.addListener(_maybeRestore);
@@ -38,6 +42,13 @@ class PlayerController extends ChangeNotifier {
     _subs.addAll([
       _player.stream.playing.listen((v) {
         if (isRemote) return;
+        if (v && _startWatch.isRunning) {
+          _startWatch.stop();
+          // Más de 1 min = hubo pausa o espera del usuario: no cuenta.
+          if (_startWatch.elapsed < const Duration(minutes: 1)) {
+            QualityMetrics.recordStart(_startWatch.elapsed);
+          }
+        }
         playing = v || _tailPlaying;
         notifyListeners();
       }),
@@ -363,6 +374,11 @@ class PlayerController extends ChangeNotifier {
     index = i;
     error = null;
     loading = true;
+    if (!retry) {
+      _startWatch
+        ..reset()
+        ..start();
+    }
     position = Duration.zero;
     duration = queue[i].duration;
     final token = ++_loadToken;
@@ -1098,11 +1114,12 @@ class PlayerController extends ChangeNotifier {
     final m = '$e';
     final l = m.toLowerCase();
     Diag.log('error al cargar: $m');
+    QualityMetrics.recordFail();
     if (l.contains('nosuchmethod') ||
         l.contains('no static method') ||
         l.contains('no virtual method')) {
       return 'Esta versión no es compatible con el Android de este equipo. '
-          'Actualiza Sonora (Ajustes › Actualizaciones › Buscar ahora).';
+          'Actualizá Sonora (Ajustes › Actualizaciones › Buscar ahora).';
     }
     if (l.contains('socket') ||
         l.contains('timeout') ||

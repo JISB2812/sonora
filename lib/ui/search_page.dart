@@ -9,6 +9,7 @@ import '../core/playlist_tools.dart' show artistMatches;
 import 'album_page.dart' show AlbumRow;
 import 'artist_page.dart';
 import 'widgets.dart';
+import 'kit/components.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, this.initialQuery, this.showBar = true});
@@ -233,13 +234,13 @@ class _SearchPageState extends State<SearchPage> {
         ],
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: SonoraLoader())
               : _error != null
               ? EmptyState(Icons.wifi_off, _error!)
               : list.isEmpty
               ? const EmptyState(
                   Icons.library_music,
-                  'Busca algo para escuchar',
+                  'Buscá algo para escuchar',
                 )
               : ListView.builder(
                   controller: _scroll,
