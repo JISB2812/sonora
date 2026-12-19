@@ -129,7 +129,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
               title: Text('Este dispositivo (${c.deviceName})'),
               subtitle: Text(
                 p.isRemote
-                    ? 'Toca para traer la música aquí'
+                    ? 'Tocá para traer la música aquí'
                     : 'Reproduciendo aquí',
               ),
               selected: !p.isRemote,
@@ -149,14 +149,14 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                   p.remoteName == d.name
                       ? 'Conectado'
                       : c.connectingTo == d.id
-                      ? 'Acepta el permiso en ${d.name}…'
+                      ? 'Aceptá el permiso en ${d.name}…'
                       : d.build == 0
                       ? 'Versión vieja de Sonora: actualízala en ese equipo'
                       : d.build < kBuild
                       ? 'Tiene una versión anterior (build ${d.build})'
                       : sync.peers.containsKey(d.id)
                       ? 'Vinculado · mismo historial'
-                      : 'Toca para poner música allí',
+                      : 'Tocá para poner música allí',
                 ),
                 selected: p.remoteName == d.name,
                 trailing: c.connectingTo == d.id
@@ -177,7 +177,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                               SnackBar(
                                 content: Text(
                                   '${d.name} está bajando la versión nueva. '
-                                  'Acepta la instalación allí.',
+                                  'Aceptá la instalación allí.',
                                 ),
                               ),
                             );
@@ -226,7 +226,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                 child: Text(
                   c.scanning
                       ? 'Buscando en toda la red Wi-Fi…'
-                      : 'No aparece ningún equipo. Abre Sonora en la TV '
+                      : 'No aparece ningún equipo. Abrí Sonora en la TV '
                             '(misma Wi-Fi) y toca «Buscar de nuevo».',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,

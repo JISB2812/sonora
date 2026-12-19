@@ -470,7 +470,7 @@ class _TrackListEditorState extends State<TrackListEditor> {
             height: 280,
             child: EmptyState(
               pl == null ? Icons.favorite_outline : Icons.queue_music,
-              pl == null ? 'Toca ♥ en una canción para guardarla aquí.' : 'Lista vacía. Añade canciones desde el menú ⋮ de cualquier canción.',
+              pl == null ? 'Tocá ♥ en una canción para guardarla aquí.' : 'Lista vacía. Añadí canciones desde el menú ⋮ de cualquier canción.',
             ),
           ),
         ],
@@ -522,7 +522,7 @@ class _TrackListEditorState extends State<TrackListEditor> {
                         Expanded(
                           child: Text(
                             picked.isEmpty
-                                ? 'Toca canciones para elegirlas'
+                                ? 'Tocá canciones para elegirlas'
                                 : '${picked.length} seleccionadas',
                           ),
                         ),

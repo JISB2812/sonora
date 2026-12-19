@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/device_form.dart';
 import '../core/image_cache.dart';
+import 'kit/tokens.dart';
 
 import 'artist_page.dart';
 import 'playlists_page.dart' show addToPlaylistSheet, pickStyle;
@@ -376,8 +378,43 @@ class _PressableState extends State<Pressable> {
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final scale = still ? 1.0 : (_down ? 0.96 : (_focus ? 1.04 : 1.0));
+    final still = context.reduceMotion;
+    final tv = DeviceInfo.form == DeviceForm.tv;
+    final tk = context.tokens;
+    // Foco de TV (03.22): crece 8 %, borde claro y sombra; en táctil
+    // encoge al presionar (respuesta inmediata, 03.23).
+    final scale = still
+        ? 1.0
+        : (_down
+              ? SonoraTokens.pressScale
+              : (_focus ? (tv ? SonoraTokens.focusScale : 1.04) : 1.0));
+    Widget child = widget.child;
+    if (tv) {
+      child = AnimatedContainer(
+        duration: SonoraTokens.medium,
+        curve: SonoraTokens.enter,
+        foregroundDecoration: BoxDecoration(
+          borderRadius: tk.cardRadius,
+          border: Border.all(
+            color: _focus ? tk.focusColor : Colors.transparent,
+            width: 3,
+          ),
+        ),
+        decoration: BoxDecoration(
+          borderRadius: tk.cardRadius,
+          boxShadow: _focus
+              ? const [
+                  BoxShadow(
+                    color: Color(0x99000000),
+                    blurRadius: 28,
+                    offset: Offset(0, 12),
+                  ),
+                ]
+              : const [],
+        ),
+        child: child,
+      );
+    }
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
@@ -388,9 +425,9 @@ class _PressableState extends State<Pressable> {
         onPointerCancel: (_) => setState(() => _down = false),
         child: AnimatedScale(
           scale: scale,
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOut,
-          child: widget.child,
+          duration: tv ? SonoraTokens.medium : SonoraTokens.fast,
+          curve: tv ? Curves.easeOutBack : SonoraTokens.enter,
+          child: child,
         ),
       ),
     );

@@ -23,6 +23,7 @@ import 'player_bar.dart';
 import 'radio_podcasts_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'kit/tv_focus.dart';
 import 'widgets.dart';
 
 /// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
@@ -332,79 +333,8 @@ class _AppShellState extends State<AppShell> {
     );
     return CallbackShortcuts(
       bindings: shortcuts,
-      child: Focus(
-        skipTraversal: true,
-        canRequestFocus: false,
-        onKeyEvent: _dpad,
-        child: _skinned(scaffold, skin, dim),
-      ),
+      child: DpadNavigator(child: _skinned(scaffold, skin, dim)),
     );
-  }
-
-  /// Control remoto: si la flecha no encuentra a dónde ir dentro de la
-  /// sección (pasa al cruzar la barra lateral, el contenido y el
-  /// reproductor de abajo), se elige el elemento más cercano en esa
-  /// dirección en toda la pantalla.
-  KeyEventResult _dpad(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final dir = switch (e.logicalKey) {
-      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
-      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-      _ => null,
-    };
-    final cur = FocusManager.instance.primaryFocus;
-    if (dir == null || cur == null || cur.context == null) {
-      return KeyEventResult.ignored;
-    }
-    // Campos de texto y deslizadores usan las flechas para sí mismos.
-    if (cur.context!.widget is EditableText) return KeyEventResult.ignored;
-    if (cur.focusInDirection(dir)) return KeyEventResult.handled;
-    final scope = cur.nearestScope;
-    if (scope == null) return KeyEventResult.ignored;
-    final from = cur.rect;
-    FocusNode? best;
-    var bestScore = double.infinity;
-    for (final n in scope.traversalDescendants) {
-      if (n == cur || !n.canRequestFocus || n.context == null) continue;
-      final r = n.rect;
-      if (r.isEmpty) continue;
-      final (gap, off) = switch (dir) {
-        TraversalDirection.left => (
-          from.left - r.right,
-          r.center.dy - from.center.dy,
-        ),
-        TraversalDirection.right => (
-          r.left - from.right,
-          r.center.dy - from.center.dy,
-        ),
-        TraversalDirection.up => (
-          from.top - r.bottom,
-          r.center.dx - from.center.dx,
-        ),
-        TraversalDirection.down => (
-          r.top - from.bottom,
-          r.center.dx - from.center.dx,
-        ),
-      };
-      if (gap < -4) continue; // no está en esa dirección
-      final score = gap + off.abs() * 2;
-      if (score < bestScore) {
-        bestScore = score;
-        best = n;
-      }
-    }
-    if (best == null) return KeyEventResult.ignored;
-    best.requestFocus();
-    Scrollable.maybeOf(best.context!)?.position.ensureVisible(
-      best.context!.findRenderObject()!,
-      alignment: 0.5,
-      duration: const Duration(milliseconds: 200),
-    );
-    return KeyEventResult.handled;
   }
 
   Widget _skinned(Widget scaffold, SkinOpts? skin, double dim) {
@@ -451,7 +381,7 @@ class OfflineBanner extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Sin conexión. Puedes escuchar tus descargas.',
+                        'Sin conexión. Podés escuchar tus descargas.',
                         style: TextStyle(color: cs.onTertiaryContainer),
                       ),
                     ),

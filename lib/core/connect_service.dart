@@ -689,7 +689,7 @@ class ConnectService extends ChangeNotifier {
       throw Exception('en ${d.name} no aceptaron (o el aviso venció)');
     } on TimeoutException {
       throw Exception(
-        '${d.name} no respondió. Revisa que Sonora esté abierta allí',
+        '${d.name} no respondió. Revisá que Sonora esté abierta allí',
       );
     } on SocketException {
       throw Exception('no se llegó a ${d.name}. ¿Están en la misma Wi-Fi?');

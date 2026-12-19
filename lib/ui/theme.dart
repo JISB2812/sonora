@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/device_form.dart';
 import '../core/settings.dart';
+import 'kit/tokens.dart';
 import 'player_skins.dart';
 
 /// En la TV el elemento elegido con el control se marca más fuerte.
@@ -18,8 +19,39 @@ ThemeData buildTheme(
   SkinOpts? skin,
 }) {
   if (skin != null && skin.skin.id != 'original') {
-    return _skinTheme(skin, density, pureBlack: pureBlack);
+    return _withTokens(
+      _skinTheme(skin, density, pureBlack: pureBlack),
+      skin.skin.id,
+      skin.color,
+    );
   }
+  return _withTokens(
+    _baseTheme(brightness, seed, pureBlack, style, density),
+    style == AppStyle.minimal ? 'minimal' : 'original',
+    seed,
+  );
+}
+
+/// Texto en TV: un poco más grande para leer a 3 m (diseño «10 pies»).
+const tvTextScale = 1.15;
+
+/// Agrega los tokens del sistema de diseño v2 y la escala tipográfica.
+ThemeData _withTokens(ThemeData t, String skinId, Color accent) {
+  final tokens = SonoraTokens.forSkin(skinId, accent: accent);
+  final scale = _tvFocus ? tvTextScale : 1.0;
+  return t.copyWith(
+    textTheme: SonoraType.apply(t.textTheme, scale: scale),
+    extensions: [tokens],
+  );
+}
+
+ThemeData _baseTheme(
+  Brightness brightness,
+  Color seed,
+  bool pureBlack,
+  AppStyle style,
+  int density,
+) {
   final dark = brightness == Brightness.dark;
   final neon = style == AppStyle.neon;
   final bg = pureBlack
@@ -112,6 +144,8 @@ ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
     brightness: light ? Brightness.light : Brightness.dark,
     dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
     primary: light ? null : o.color,
+    // Texto sobre el acento: blanco o negro, el que más contraste dé (02.27).
+    onPrimary: light ? null : _onColor(o.color),
     surface: Color.lerp(bg, Colors.white, light ? 0.5 : 0.05),
   );
   final radius = switch (o.skin.id) {
@@ -180,3 +214,9 @@ ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
     ),
   );
 }
+
+/// Blanco o negro según cuál contrasta más con [c].
+Color _onColor(Color c) =>
+    contrastRatio(Colors.white, c) >= contrastRatio(Colors.black, c)
+    ? Colors.white
+    : Colors.black;

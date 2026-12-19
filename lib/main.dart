@@ -11,6 +11,7 @@ import 'core/audio_handler.dart';
 import 'core/connect_service.dart';
 import 'core/device_form.dart';
 import 'core/diag.dart';
+import 'core/metrics.dart';
 import 'core/android_extras.dart';
 import 'core/cleanup.dart';
 import 'core/test_hook.dart'
@@ -36,9 +37,11 @@ import 'ui/theme.dart';
 import 'ui/welcome_page.dart';
 
 Future<void> main() async {
+  final launch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await Diag.attachFile();
+  await QualityMetrics.load();
   // Errores no capturados: quedan en el registro técnico en vez de perderse.
   FlutterError.onError = (d) {
     Diag.log('error de interfaz: ${d.exceptionAsString()}');
@@ -115,6 +118,10 @@ Future<void> main() async {
       ],
       child: const SonoraApp(),
     ),
+  );
+  // Tiempo de arranque hasta el primer cuadro (plan 2 · 04.26).
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => QualityMetrics.recordLaunch(launch.elapsed),
   );
 }
 

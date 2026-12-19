@@ -71,6 +71,13 @@ jobs:
             echo "Cobertura de líneas: ${pct}%" >> "$GITHUB_STEP_SUMMARY"
             echo "::notice::Cobertura de líneas: ${pct}%"
           fi
+      - name: Diferencias visuales (si fallan las goldens)
+        if: failure() && matrix.form == 'phone'
+        uses: actions/upload-artifact@v4
+        with:
+          name: diferencias-goldens
+          path: test/failures/
+          retention-days: 7
       # Los 3 trabajos bajan el NDK a la vez y a veces llega cortado
       # ("Error reading Zip content"): se instala antes, con reintentos.
       - name: Instalar NDK

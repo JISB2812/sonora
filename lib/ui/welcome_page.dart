@@ -210,7 +210,7 @@ class _WelcomePageState extends State<WelcomePage>
 
   Widget _profileStep() => _step(
     '¿Cómo te llamas?',
-    'Crearemos tu perfil. Luego puedes añadir uno para cada persona de la casa.',
+    'Crearemos tu perfil. Luego podés añadir uno para cada persona de la casa.',
     TextField(
       controller: _name,
       style: const TextStyle(fontSize: 24),
@@ -223,8 +223,8 @@ class _WelcomePageState extends State<WelcomePage>
   );
 
   Widget _colorStep(Settings s) => _step(
-    'Elige tu color',
-    'Se usa en toda la app. Lo puedes cambiar cuando quieras en Ajustes → Personalización.',
+    'Elegí tu color',
+    'Se usa en toda la app. Lo podés cambiar cuando quieras en Ajustes → Personalización.',
     Wrap(
       spacing: 16,
       runSpacing: 16,
@@ -256,7 +256,7 @@ class _WelcomePageState extends State<WelcomePage>
 
   Widget _genresStep(Color accent) => _step(
     '¿Qué te gusta escuchar?',
-    'Elige algunos géneros para armar tu Inicio.',
+    'Elegí algunos géneros para armar tu Inicio.',
     Wrap(
       spacing: 10,
       runSpacing: 10,

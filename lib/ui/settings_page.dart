@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
 import '../core/diag.dart';
+import '../core/metrics.dart';
 import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/listenbrainz.dart';
@@ -59,7 +60,7 @@ class SettingsPage extends StatelessWidget {
       (
         Icons.auto_awesome,
         'Asistente IA',
-        'Pídele música con tus palabras (Gemini de Google)',
+        'Pedile música con tus palabras (Gemini de Google)',
         const AssistantSettings(),
       ),
       (
@@ -515,7 +516,7 @@ class _DeviceSection extends StatelessWidget {
             c.scanning
                 ? 'Buscando en toda la red…'
                 : c.visibleDevices.isEmpty
-                ? 'Ninguno. Abre Sonora en otro equipo de la misma red.'
+                ? 'Ninguno. Abrí Sonora en otro equipo de la misma red.'
                 : c.visibleDevices.map((d) => d.name).join(', '),
           ),
           trailing: IconButton(
@@ -617,7 +618,7 @@ class _ProfilesSection extends StatelessWidget {
             ),
             title: Text(p.name),
             subtitle: Text(
-              p == lib.current ? 'Perfil actual' : 'Toca para cambiar el color',
+              p == lib.current ? 'Perfil actual' : 'Tocá para cambiar el color',
             ),
             onTap: () async {
               final c = await showDialog<int>(
@@ -767,7 +768,7 @@ Future<void> _restoreBackup(BuildContext context) async {
   if (ok != true) return;
   try {
     final files = await FilePicker.pickFiles(
-      dialogTitle: 'Elige la copia de Sonora',
+      dialogTitle: 'Elegí la copia de Sonora',
       type: FileType.custom,
       allowedExtensions: const ['json'],
     );
@@ -786,7 +787,7 @@ Future<void> _restoreBackup(BuildContext context) async {
         icon: const Icon(Icons.check_circle_outline),
         title: const Text('Copia restaurada'),
         content: Text(
-          'Se recuperaron $n datos. Abre Sonora de nuevo para verlos.',
+          'Se recuperaron $n datos. Abrí Sonora de nuevo para verlos.',
         ),
         actions: [
           FilledButton(
@@ -907,6 +908,11 @@ class _AboutSection extends StatelessWidget {
         ],
         const _Header('Diagnóstico'),
         ListTile(
+          leading: const Icon(Icons.speed),
+          title: const Text('Calidad en este equipo'),
+          subtitle: Text(QualityMetrics.summary()),
+        ),
+        ListTile(
           leading: const Icon(Icons.bug_report_outlined),
           title: const Text('Última búsqueda'),
           subtitle: Text(context.read<MusicSource>().lastSearchInfo),
@@ -918,7 +924,7 @@ class _AboutSection extends StatelessWidget {
           leading: const Icon(Icons.receipt_long),
           title: const Text('Registro técnico'),
           subtitle: const Text(
-            'Qué pasó al cargar cada canción. Cópialo y envíamelo si algo falla.',
+            'Qué pasó al cargar cada canción. Copialo y enviámelo si algo falla.',
           ),
           onTap: () =>
               Navigator.of(context)
@@ -959,7 +965,7 @@ class _AboutSection extends StatelessWidget {
           const ListTile(
             leading: Icon(Icons.keyboard),
             title: Text('Atajos de teclado'),
-            subtitle: Text('Pulsa F1 o ? en cualquier pantalla'),
+            subtitle: Text('Pulsá F1 o ? en cualquier pantalla'),
           ),
         ListTile(
           leading: const Icon(Icons.lightbulb_outline),
@@ -1052,7 +1058,7 @@ class _WebShareTile extends StatelessWidget {
             w.status ??
                 (w.running
                     ? 'Activo mientras este PC esté encendido y Sonora abierta'
-                    : 'Usa la conexión de este PC; el link cambia cada vez que se activa'),
+                    : 'Usá la conexión de este PC; el link cambia cada vez que se activa'),
           ),
           value: w.running || w.busy,
           onChanged: w.busy ? null : (v) => v ? w.start() : w.stop(),
@@ -1171,11 +1177,11 @@ class _AssistantSettingsState extends State<AssistantSettings> {
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            'Escribe lo que quieres escuchar ("rock para manejar de noche", '
+            'Escribí lo que querés escuchar ("rock para manejar de noche", '
             '"lo que escuchaba en 2010") y Gemini arma la lista con tus gustos.\n\n'
             'Necesitas una clave gratuita de Google AI Studio:\n'
             '1. Abre $_url e inicia sesión con tu cuenta de Google.\n'
-            '2. Pulsa "Create API key" y cópiala.\n'
+            '2. Pulsá "Create API key" y copiala.\n'
             '3. Pégala aquí abajo.\n\n'
             'La clave se guarda solo en este dispositivo y se usa solo para hablar con Gemini.',
           ),
@@ -1289,7 +1295,7 @@ class _ListenBrainzTile extends StatelessWidget {
       subtitle: Text(
         on
             ? 'Conectado: se envía cada canción tras 30 s de escucha'
-            : 'Opcional y gratis. Pega tu token de listenbrainz.org/settings',
+            : 'Opcional y gratis. Pegá tu token de listenbrainz.org/settings',
       ),
       trailing: on
           ? TextButton(
@@ -1306,7 +1312,7 @@ class _ListenBrainzTile extends StatelessWidget {
             content: TextField(
               controller: ctrl,
               autofocus: true,
-              decoration: const InputDecoration(hintText: 'Pega tu token'),
+              decoration: const InputDecoration(hintText: 'Pegá tu token'),
             ),
             actions: [
               TextButton(
@@ -1348,7 +1354,7 @@ class _FaqPage extends StatelessWidget {
     ),
     (
       '¿Cómo descargo música para escuchar sin internet?',
-      'Toca ⋮ en una canción y elige "Descargar". Verás la etiqueta '
+      'Tocá ⋮ en una canción y elegí "Descargar". Verás la etiqueta '
           '"Offline" y la encontrarás en Biblioteca › Descargas.',
     ),
     (
@@ -1359,17 +1365,17 @@ class _FaqPage extends StatelessWidget {
     ),
     (
       '¿Cómo personalizo el Inicio?',
-      'Toca el botón de controles deslizantes arriba a la derecha del Inicio: puedes '
+      'Tocá el botón de controles deslizantes arriba a la derecha del Inicio: podés '
           'ordenar u ocultar secciones, cambiar el tamaño y elegir géneros.',
     ),
     (
       '¿Para qué sirven los perfiles?',
       'Cada persona de la familia tiene su historial, favoritos y listas. '
-          'Toca tu avatar en Inicio para cambiar rápido.',
+          'Tocá tu avatar en Inicio para cambiar rápido.',
     ),
     (
       '¿Cómo uso Sonora en la TV o en otro equipo?',
-      'Instala Sonora en ambos equipos en la misma Wi-Fi y usa '
+      'Instalá Sonora en ambos equipos en la misma Wi-Fi y usá '
           'Ajustes › Dispositivo y conexión para controlar uno desde el otro.',
     ),
     (
