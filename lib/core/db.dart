@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:sqlite3/common.dart';
 
@@ -30,7 +31,7 @@ class LibraryDb {
   final CommonDatabase db;
 
   /// Versión del esquema. Cada cambio suma un paso en [_steps].
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   /// Abre la base del equipo. Si el archivo está dañado lo aparta y crea
   /// uno nuevo (los datos se vuelven a importar de la copia anterior).
@@ -146,6 +147,16 @@ class LibraryDb {
         SELECT profile_id, date(at / 1000, 'unixepoch', 'localtime') AS day,
           COUNT(*) AS plays, SUM(listened) AS seconds, SUM(skipped) AS skips
         FROM plays GROUP BY profile_id, day''',
+    ],
+    // v6 (plan 2 · 05.26, 06.26): grafo de co-escucha, qué canción suele
+    // seguir a cuál, con peso que se desvanece en ~30 días.
+    [
+      '''CREATE TABLE IF NOT EXISTS co_plays(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        a TEXT NOT NULL, b TEXT NOT NULL, w REAL NOT NULL,
+        updated INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, a, b))''',
+      'CREATE INDEX IF NOT EXISTS co_plays_a ON co_plays(profile_id, a)',
     ],
   ];
 
@@ -561,6 +572,68 @@ class LibraryDb {
   // --- Ajustes por perfil (06.21) ---
 
   /// Ajustes propios de [pid] (clave → valor JSON).
+  // --- Grafo de co-escucha (v6) ---
+
+  /// Vida media del peso de una transición.
+  static const coHalfLifeDays = 30.0;
+
+  static double decayed(double w, int fromMs, int toMs) {
+    final days = (toMs - fromMs) / Duration.millisecondsPerDay;
+    return days <= 0 ? w : w * math.pow(0.5, days / coHalfLifeDays);
+  }
+
+  /// Suma una transición a → b (escuchadas seguidas), en ambos sentidos.
+  void addCoPlay(String pid, String a, String b, {DateTime? at}) {
+    if (a == b) return;
+    final now = (at ?? DateTime.now()).millisecondsSinceEpoch;
+    tx(() {
+      for (final (x, y) in [(a, b), (b, a)]) {
+        final r = db.select(
+          'SELECT w, updated FROM co_plays WHERE profile_id = ? AND a = ? AND b = ?',
+          [pid, x, y],
+        );
+        final w = r.isEmpty
+            ? 0.0
+            : decayed(
+                (r.first['w'] as num).toDouble(),
+                r.first['updated'] as int,
+                now,
+              );
+        db.execute(
+          'INSERT OR REPLACE INTO co_plays(profile_id, a, b, w, updated) '
+          'VALUES(?, ?, ?, ?, ?)',
+          [pid, x, y, w + 1, now],
+        );
+      }
+    });
+  }
+
+  /// Vecinas de [ids] con su peso actual (sin las propias [ids]).
+  Map<String, double> coNeighbors(
+    String pid,
+    List<String> ids, {
+    DateTime? now,
+    int limit = 60,
+  }) {
+    if (ids.isEmpty) return const {};
+    final t = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final marks = List.filled(ids.length, '?').join(',');
+    final out = <String, double>{};
+    for (final r in db.select(
+      'SELECT b, w, updated FROM co_plays WHERE profile_id = ? AND a IN ($marks)',
+      [pid, ...ids],
+    )) {
+      final b = r['b'] as String;
+      if (ids.contains(b)) continue;
+      out[b] =
+          (out[b] ?? 0) +
+          decayed((r['w'] as num).toDouble(), r['updated'] as int, t);
+    }
+    final sorted = out.entries.toList()
+      ..sort((x, y) => y.value.compareTo(x.value));
+    return {for (final e in sorted.take(limit)) e.key: e.value};
+  }
+
   // --- Calificaciones y ocultos (v5) ---
 
   Map<String, int> ratings(String pid) => {

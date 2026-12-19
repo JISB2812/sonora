@@ -17,6 +17,7 @@ class TasteSignals {
     this.blockedArtists = const {},
     this.ratedArtists = const {},
     this.dislikedTracks = const {},
+    this.coPlays = const {},
   });
 
   factory TasteSignals.of(Library lib) {
@@ -48,6 +49,11 @@ class TasteSignals {
           if (b.$1 == 'artist') b.$2.toLowerCase(),
       },
       ratedArtists: rated,
+      coPlays: lib.current == null
+          ? const {}
+          : lib.db.coNeighbors(lib.current!.id, [
+              for (final t in lib.history.take(10)) t.id,
+            ]),
       dislikedTracks: disliked,
       heard: {for (final t in lib.history.take(150)) t.id},
       artistPlays: lib.artistPlays,
@@ -68,6 +74,9 @@ class TasteSignals {
   final Set<String> blockedArtists;
   final Map<String, int> ratedArtists;
   final Set<String> dislikedTracks;
+
+  /// Vecinas en el grafo de co-escucha de lo último que sonó.
+  final Map<String, double> coPlays;
 }
 
 /// Ordena candidatos (varias listas de radio) por afinidad: aparece en
@@ -104,6 +113,7 @@ List<Track> rankSuggestions(
     if (s.followed.contains(a)) x += 1.5;
     x -= (s.skipsByArtist[a] ?? 0) * 0.8;
     x += (s.ratedArtists[a] ?? 0) * 0.7;
+    x += log(1 + (s.coPlays[e.key] ?? 0)) * 1.2;
     score[e.key] = x;
   }
   final sorted = byId.values.toList()

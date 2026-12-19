@@ -1099,7 +1099,8 @@
   "q": "La línea actual se ilumina de izquierda a derecha según el tiempo.",
   "w": "Karaoke más vivo.",
   "h": "ShaderMask con stop animado por progreso de línea.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27"
  },
  {
   "c": 2,
@@ -1111,7 +1112,8 @@
   "q": "Al dar favorito, 6 partículas del color de acento.",
   "w": "Recompensa emocional.",
   "h": "CustomPainter breve (400 ms).",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27"
  },
  {
   "c": 2,
@@ -2040,7 +2042,8 @@
   "q": "Puntuación por co-escucha, hora, skips y rating.",
   "w": "Sugerencias más personales sin servidor.",
   "h": "Grafo canción→canción en SQLite; decaimiento 30 días.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27"
  },
  {
   "c": 4,
@@ -2525,7 +2528,8 @@
   "q": "Tabla edges(a, b, peso, updated).",
   "w": "Recomendaciones locales v2.",
   "h": "Actualizar al terminar cada canción.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27"
  },
  {
   "c": 5,

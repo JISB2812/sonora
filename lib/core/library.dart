@@ -574,6 +574,11 @@ class Library extends ChangeNotifier {
     final p = current;
     if (p == null) return;
     _flushListen();
+    // Grafo de co-escucha: la anterior y esta, si se escucharon seguidas.
+    final prev = history.isEmpty ? null : history.first;
+    if (prev != null && prev.id != t.id && t.isSong && prev.isSong) {
+      _db.addCoPlay(p.id, prev.id, t.id);
+    }
     history.remove(t);
     history.insert(0, t);
     if (history.length > _maxHistory) history.removeLast();

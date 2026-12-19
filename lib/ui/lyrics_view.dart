@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'kit/tokens.dart';
+
 import '../core/lyrics.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
@@ -197,7 +199,34 @@ class _LyricsViewState extends State<LyricsView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(line.text.isEmpty ? '♪' : line.text),
+                        if (active && !context.reduceMotion)
+                          // Letra con barrido (plan 2 · 03.29): la línea
+                          // se pinta de izquierda a derecha mientras suena.
+                          ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (r) {
+                              final next = i + 1 < l.synced.length
+                                  ? l.synced[i + 1].time
+                                  : line.time + const Duration(seconds: 4);
+                              final span = (next - line.time).inMilliseconds;
+                              final f = span <= 0
+                                  ? 1.0
+                                  : ((pos - line.time).inMilliseconds / span)
+                                        .clamp(0.0, 1.0);
+                              return LinearGradient(
+                                colors: [
+                                  accent,
+                                  accent,
+                                  Colors.white.withValues(alpha: 0.85),
+                                  Colors.white.withValues(alpha: 0.85),
+                                ],
+                                stops: [0, f, f, 1],
+                              ).createShader(r);
+                            },
+                            child: Text(line.text.isEmpty ? '♪' : line.text),
+                          )
+                        else
+                          Text(line.text.isEmpty ? '♪' : line.text),
                         if (tr != null &&
                             i < tr.length &&
                             tr[i].isNotEmpty &&
