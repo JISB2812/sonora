@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -302,15 +304,46 @@ class _FavoriteButtonState extends State<FavoriteButton>
           if (!lib.isFavorite(t)) lib.toggleFavorite(t);
         }, messenger: ScaffoldMessenger.maybeOf(context));
       },
-      icon: ScaleTransition(
-        scale: _scale,
-        child: Icon(
-          fav ? Icons.favorite : Icons.favorite_border,
-          color: fav ? Theme.of(context).colorScheme.primary : null,
+      // Corazón con partículas al marcar (plan 2 · 03.30).
+      icon: CustomPaint(
+        painter: _Burst(_c, Theme.of(context).colorScheme.primary),
+        child: ScaleTransition(
+          scale: _scale,
+          child: Icon(
+            fav ? Icons.favorite : Icons.favorite_border,
+            color: fav ? Theme.of(context).colorScheme.primary : null,
+          ),
         ),
       ),
     );
   }
+}
+
+/// 8 puntos que salen del centro y se desvanecen mientras corre [anim].
+class _Burst extends CustomPainter {
+  _Burst(this.anim, this.color) : super(repaint: anim);
+  final Animation<double> anim;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = anim.value;
+    if (t == 0 || t == 1) return;
+    final c = size.center(Offset.zero);
+    final paint = Paint()..color = color.withValues(alpha: 1 - t);
+    for (var i = 0; i < 8; i++) {
+      final ang = i * math.pi / 4;
+      final r = size.width * (0.3 + 0.6 * t);
+      canvas.drawCircle(
+        c + Offset(math.cos(ang), math.sin(ang)) * r,
+        2.5 * (1 - t) + 0.5,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Burst old) => false;
 }
 
 class VolumeControl extends StatelessWidget {

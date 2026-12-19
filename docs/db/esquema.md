@@ -1,4 +1,4 @@
-# Esquema de la base local (SQLite) · versión 5
+# Esquema de la base local (SQLite) · versión 6
 
 Archivo: `sonora.db` en la carpeta de soporte de la app (web: `sqlite3.wasm` + IndexedDB).
 Migraciones en `lib/core/db.dart` (`_steps`), una lista por versión; `PRAGMA user_version` marca la aplicada.
@@ -23,6 +23,7 @@ Regla: **nunca** editar un paso ya publicado; agregar uno nuevo y subir `schemaV
 | ratings | profile_id, track_id | Me gusta (1) / No me gusta (-1) | v5 |
 | blocked | profile_id, kind, value | «No recomendar» canción o artista | v5 |
 | plays_by_day (vista) | — | Escuchas, segundos y saltos por día | v5 |
+| co_plays | profile_id, a, b | Grafo de co-escucha: qué canción sigue a cuál; peso con vida media de 30 días | v6 |
 | cache | key | Respuestas de páginas (`ytm:browse:<id>`) con `fetched` + `ttl` (ms) | v4 |
 
 ## Ciclo de la caché
