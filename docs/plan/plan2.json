@@ -319,7 +319,8 @@
   "q": "Icono en Ajustes y Dispositivos: «Sincronizado hace 2 min».",
   "w": "La sincronización hoy es invisible; genera dudas.",
   "h": "Guardar lastSync por par; chip en devices_sheet.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 0,
@@ -619,7 +620,8 @@
   "q": "Portada a pantalla completa con blur 60 y velo por skin en el reproductor.",
   "w": "Inmersión sin depender de color dominante solo.",
   "h": "ImageFiltered + caché de versión reducida 64 px.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 1,
@@ -729,7 +731,8 @@
   "q": "12 acentos probados (en vez de selector libre) + «desde portada».",
   "w": "Evita combinaciones ilegibles.",
   "h": "Lista en tokens con contraste validado.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 1,
@@ -1561,7 +1564,8 @@
   "q": "Cargar Connect, sincronización y radios después del primer frame.",
   "w": "TV de 32 bits arranca lento.",
   "h": "Future.microtask/scheduler tras addPostFrameCallback.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 3,
@@ -4119,7 +4123,8 @@
   "q": "Incluir Connect, sync y resolver por celular.",
   "w": "Transparencia legal.",
   "h": "docs/privacidad.md.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 8,
@@ -4954,7 +4959,8 @@
   "q": "«Tus listas están al día en 3 equipos».",
   "w": "Sync invisible genera dudas.",
   "h": "Chip en Dispositivos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 10,
@@ -5016,7 +5022,8 @@
   "q": "«Más graves», «Voces claras» en vez de Hz.",
   "w": "EQ intimidante.",
   "h": "Etiquetas de presets.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 10,
@@ -5456,7 +5463,8 @@
   "q": "v1.23 Fundaciones, v1.24 Experiencia, v1.25 Estilo, v1.26 Plataforma.",
   "w": "Ritmo predecible.",
   "h": "Calendario en docs.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.26"
  },
  {
   "c": 11,

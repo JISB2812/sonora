@@ -165,7 +165,7 @@ class SoundControls extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           // 3. Estilos (presets) como tarjetas.
-          _Label(auto ? 'O elige un estilo' : 'Estilo de sonido'),
+          _Label(auto ? 'O elegí un estilo' : 'Estilo de sonido'),
           GridView.count(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -183,6 +183,17 @@ class SoundControls extends StatelessWidget {
                 ),
             ],
           ),
+          // Qué hace el estilo elegido, en palabras simples (plan 2 · 11.32).
+          if (presetHelp[s.eqPreset] != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                presetHelp[s.eqPreset]!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           const SizedBox(height: 16),
           // 4. Efectos rápidos.
           _Card(
@@ -530,6 +541,29 @@ class _Card extends StatelessWidget {
   }
 }
 
+/// Qué hace cada estilo de sonido, sin tecnicismos.
+const presetHelp = <String, String>{
+  'Automático': 'Sonora elige según lo que suena y cómo lo escuchás.',
+  'Plano': 'Tal como viene la grabación, sin cambios.',
+  'Hi-Fi claro': 'Un poco más de detalle y brillo, sin exagerar.',
+  'Graves+': 'Más bajo y bombo, para sentir el ritmo.',
+  'Graves extremos': 'Mucho bajo. Ideal con auriculares o parlantes grandes.',
+  'Agudos+': 'Platillos y voces más brillantes.',
+  'Voz': 'Las voces adelante; ideal para cantar o escuchar letras.',
+  'Podcast': 'Voces claras y sin retumbe, para charlas.',
+  'Rock': 'Guitarras con fuerza y batería presente.',
+  'Pop': 'Voces y medios cálidos, sonido de radio.',
+  'Reggaetón': 'Bajo potente y percusión marcada.',
+  'Electrónica': 'Bajos profundos y agudos brillantes.',
+  'Hip hop': 'Bajo grueso y voces al frente.',
+  'Acústico': 'Natural y cálido, para guitarras y piano.',
+  'Jazz': 'Abierto y suave, con aire.',
+  'Clásica': 'Amplio, para orquestas.',
+  'Auriculares': 'Compensa auriculares comunes: más cuerpo y claridad.',
+  'Parlante de celular': 'Saca el retumbe que el parlante chico no puede dar.',
+  'Personalizado': 'Tus ajustes, en el ecualizador de abajo.',
+};
+
 class _PresetTile extends StatelessWidget {
   const _PresetTile({
     required this.icon,
@@ -545,7 +579,7 @@ class _PresetTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
+    final tile = Material(
       color: selected ? scheme.primaryContainer : scheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
@@ -577,6 +611,8 @@ class _PresetTile extends StatelessWidget {
         ),
       ),
     );
+    final help = presetHelp[label];
+    return help == null ? tile : Tooltip(message: help, child: tile);
   }
 }
 

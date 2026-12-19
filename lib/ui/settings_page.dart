@@ -1392,7 +1392,7 @@ class _FaqPage extends StatelessWidget {
     (
       'Una canción no carga, ¿qué hago?',
       'Sonora prueba otra fuente y otra versión sola. Si sigue fallando, '
-          'abre Ajustes › Actualizaciones y acerca de › Registro técnico, '
+          'abrí Ajustes › Actualizaciones y acerca de › Registro técnico, '
           'cópialo y envíalo.',
     ),
     (
@@ -1423,8 +1423,8 @@ class _FaqPage extends StatelessWidget {
     ),
     (
       '¿Cómo traduzco una letra?',
-      'Con la clave de Gemini guardada (Ajustes › Asistente IA), abre la '
-          'letra y toca "Traducir".',
+      'Con la clave de Gemini guardada (Ajustes › Asistente IA), abrí la '
+          'letra y tocá "Traducir".',
     ),
   ];
 

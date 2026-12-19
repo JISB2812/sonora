@@ -84,8 +84,12 @@ Future<void> main() async {
   source.preferHelper = DeviceInfo.form == DeviceForm.tv;
   final sync = SyncService(connect, library);
   if (!kIsWeb) {
-    await sync.start();
-    await connect.start();
+    // Arranque diferido (plan 2 · 04.27): la red local (Connect y
+    // sincronización) empieza después del primer cuadro, no lo demora.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await sync.start();
+      await connect.start();
+    });
   }
   final updater = Updater()
     ..beta = settings.betaChannel
