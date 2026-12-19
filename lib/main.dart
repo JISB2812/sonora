@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
+import 'core/auto_backup.dart';
 import 'core/connect_service.dart';
 import 'core/device_form.dart';
 import 'core/diag.dart';
@@ -123,9 +125,15 @@ Future<void> main() async {
     ),
   );
   // Tiempo de arranque hasta el primer cuadro (plan 2 · 04.26).
-  WidgetsBinding.instance.addPostFrameCallback(
-    (_) => QualityMetrics.recordLaunch(launch.elapsed),
-  );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    QualityMetrics.recordLaunch(launch.elapsed);
+    // Respaldo semanal, después del primer cuadro (no demora el arranque).
+    if (!kIsWeb) {
+      Future<void>.delayed(const Duration(seconds: 20), () async {
+        await AutoBackup.run(await SharedPreferences.getInstance(), library.db);
+      });
+    }
+  });
 }
 
 class SonoraApp extends StatelessWidget {

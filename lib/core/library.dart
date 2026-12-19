@@ -176,6 +176,62 @@ class Library extends ChangeNotifier {
 
   void _saveProfiles() => _db.saveProfiles(profiles);
 
+  // --- Calificar y ocultar (plan 2 · 01.53 y 01.55) ---
+
+  Map<String, int> _ratings = {};
+  List<(String, String, String)> _blocked = [];
+
+  /// 1 = me gusta, -1 = no me gusta, 0 = sin calificar.
+  int ratingOf(String trackId) => _ratings[trackId] ?? 0;
+  Map<String, int> get ratings => Map.unmodifiable(_ratings);
+
+  void rate(Track t, int rating) {
+    final p = current;
+    if (p == null) return;
+    _db.setRating(p.id, t.id, rating);
+    if (rating == 0) {
+      _ratings.remove(t.id);
+    } else {
+      _ratings[t.id] = rating;
+    }
+    notifyListeners();
+  }
+
+  List<(String, String, String)> get blockedItems =>
+      List.unmodifiable(_blocked);
+
+  bool isBlocked(Track t) => _blocked.any(
+    (b) =>
+        (b.$1 == 'track' && b.$2 == t.id) ||
+        (b.$1 == 'artist' && b.$2.toLowerCase() == t.artist.toLowerCase()),
+  );
+
+  /// Oculta una canción o un artista de radios y sugerencias.
+  void block(String kind, String value, {String? label, bool on = true}) {
+    final p = current;
+    if (p == null) return;
+    _db.setBlocked(p.id, kind, value, label: label, on: on);
+    _blocked = _db.blocked(p.id);
+    notifyListeners();
+  }
+
+  /// Preferencia de vista por pantalla y perfil (plan 2 · 01.36), p. ej.
+  /// el orden elegido en Favoritas o en una lista.
+  String? viewPref(String screen) {
+    final p = current;
+    return p == null ? null : _db.get(p.id, 'view:$screen');
+  }
+
+  void setViewPref(String screen, String? value) {
+    final p = current;
+    if (p != null) _db.set(p.id, 'view:$screen', value);
+  }
+
+  List<Track> withoutBlocked(Iterable<Track> ts) => [
+    for (final t in ts)
+      if (!isBlocked(t)) t,
+  ];
+
   void _select(Profile p) {
     _flushListen();
     _playId = null;
@@ -194,6 +250,8 @@ class Library extends ChangeNotifier {
       ..clear()
       ..addAll(_db.styles(p.id));
     _byArtist = null;
+    _ratings = _db.ratings(p.id);
+    _blocked = _db.blocked(p.id);
     followed
       ..clear()
       ..addAll([

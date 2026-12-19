@@ -70,7 +70,7 @@ class PlaylistsPage extends StatelessWidget {
         const SizedBox(height: 8),
         ListTile(
           leading: const CircleAvatar(child: Icon(Icons.person_add_alt_1)),
-          title: const Text('Artistas que sigues'),
+          title: const Text('Artistas que seguís'),
           subtitle: Text(
             lib.followed.isEmpty
                 ? 'Seguí cantantes para verlos primero en tu Inicio'
@@ -552,7 +552,7 @@ class FollowedArtistsPage extends StatelessWidget {
         .take(8)
         .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('Artistas que sigues')),
+      appBar: AppBar(title: const Text('Artistas que seguís')),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
@@ -798,7 +798,7 @@ class _SpotifyAppTileState extends State<_SpotifyAppTile> {
             '3. Copiá el Client ID y el Client Secret y pegalos aquí.\n\n'
             'Se guardan cifrados solo en este dispositivo. Las listas creadas '
             'por Spotify (Top 50, This Is…) no se pueden leer así: para esas '
-            'usa el CSV de exportify.app.',
+            'usá el CSV de exportify.app.',
           ),
           const SizedBox(height: 12),
           TextField(

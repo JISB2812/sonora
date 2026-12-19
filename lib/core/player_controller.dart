@@ -172,12 +172,17 @@ class PlayerController extends ChangeNotifier {
   bool get hasPrevious => index > 0;
 
   /// Reemplaza la cola y reproduce desde [start].
+  /// De dónde salió la cola (plan 2 · 01.58): «Favoritas», «Para ahora»…
+  String? queueSource;
+
   Future<void> playList(
     List<Track> tracks, {
     int start = 0,
     Duration startAt = Duration.zero,
     bool autoplay = true,
+    String? from,
   }) async {
+    queueSource = from;
     queue
       ..clear()
       ..addAll(tracks);
@@ -293,7 +298,7 @@ class PlayerController extends ChangeNotifier {
     'error': error,
   };
 
-  Future<void> playTrack(Track t) => playList([t]);
+  Future<void> playTrack(Track t, {String? from}) => playList([t], from: from);
 
   void addToQueue(Track t) {
     Haptics.tap();
@@ -562,7 +567,9 @@ class PlayerController extends ChangeNotifier {
       await _playAt(0);
     } else if (autoRadio && current != null && current!.isSong) {
       final more = await source.related(current!);
-      final fresh = more.where((t) => !queue.contains(t)).toList();
+      final fresh = more
+          .where((t) => !queue.contains(t) && !library.isBlocked(t))
+          .toList();
       if (fresh.isNotEmpty) {
         queue.addAll(fresh);
         await _playAt(index + 1);
@@ -660,14 +667,30 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Salto atrás inteligente (plan 2 · 01.34): en videos con capítulos va al
+  /// capítulo anterior; pasados 3 s vuelve al inicio, salvo que se pulse dos
+  /// veces seguidas (en 2 s), que va a la canción anterior.
   Future<void> previous() async {
     if (_cmd('prev')) return;
-    if (position > const Duration(seconds: 3) || !hasPrevious) {
-      await _player.seek(Duration.zero);
-    } else {
+    final now = DateTime.now();
+    final double =
+        _lastPrev != null && now.difference(_lastPrev!) < _doublePrev;
+    _lastPrev = now;
+    final target = AudioMath.previousTarget(
+      position: position,
+      chapters: [for (final c in chapters) c.start],
+      hasPrevious: hasPrevious,
+      doublePress: double,
+    );
+    if (target == null) {
       await _playAt(index - 1);
+    } else {
+      await _player.seek(target);
     }
   }
+
+  DateTime? _lastPrev;
+  static const _doublePrev = Duration(seconds: 2);
 
   Future<void> seek(Duration d) async {
     if (_cmd('seek', d.inMilliseconds)) return;

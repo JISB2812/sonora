@@ -38,7 +38,7 @@ class TrackListPage extends StatelessWidget {
               ),
               if (tracks.isNotEmpty) ...[
                 FilledButton.icon(
-                  onPressed: () => player.playList(tracks),
+                  onPressed: () => player.playList(tracks, from: title),
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Reproducir'),
                 ),
@@ -46,7 +46,7 @@ class TrackListPage extends StatelessWidget {
                 OutlinedButton.icon(
                   onPressed: () {
                     if (!player.shuffle) player.toggleShuffle();
-                    player.playList(tracks, start: 0);
+                    player.playList(tracks, start: 0, from: title);
                   },
                   icon: const Icon(Icons.shuffle),
                   label: const Text('Aleatorio'),
@@ -64,7 +64,7 @@ class TrackListPage extends StatelessWidget {
                   itemCount: tracks.length,
                   itemBuilder: (_, i) => TrackTile(
                     track: tracks[i],
-                    onTap: () => player.playList(tracks, start: i),
+                    onTap: () => player.playList(tracks, start: i, from: title),
                   ),
                 ),
         ),

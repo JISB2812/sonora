@@ -7,6 +7,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.speech.RecognizerIntent
 import android.os.Handler
 import android.os.Looper
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -66,6 +67,26 @@ class MainActivity : AudioServiceActivity() {
                         )
                         result.success(true)
                     }
+                    // Dictado para buscar (plan 2 · 01.25): micrófono del control
+                    // o del celular. Devuelve el texto o null si se cancela.
+                    "listen" -> {
+                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, call.argument<String>("prompt") ?: "")
+                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        }
+                        if (i.resolveActivity(packageManager) == null) {
+                            result.success(null)
+                        } else {
+                            listenResult?.success(null)
+                            listenResult = result
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(i, LISTEN_CODE)
+                        }
+                    }
+                    "canListen" -> result.success(
+                        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) != null
+                    )
                     // Búsqueda por voz pendiente ("Ok Google, pon X en Sonora").
                     "voiceQuery" -> {
                         result.success(pendingVoice)
@@ -137,6 +158,19 @@ class MainActivity : AudioServiceActivity() {
         )
         if (types.any { it in phones }) return "headphones"
         return "speaker"
+    }
+
+    private var listenResult: MethodChannel.Result? = null
+    private val LISTEN_CODE = 4711
+
+    @Deprecated("API de resultados clásica; basta para el dictado")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != LISTEN_CODE) return
+        val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        listenResult?.success(if (resultCode == RESULT_OK) text else null)
+        listenResult = null
     }
 
     private var pendingVoice: String? = null

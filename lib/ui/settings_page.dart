@@ -476,7 +476,7 @@ class _DeviceSection extends StatelessWidget {
           subtitle: Text(
             c.myIp.isEmpty
                 ? 'Sin Wi-Fi'
-                : '${c.myIp} · si el celular no la ve, usa «Conectar por IP»',
+                : '${c.myIp} · si el celular no la ve, usá «Conectar por IP»',
           ),
         ),
         SwitchListTile(
@@ -493,7 +493,35 @@ class _DeviceSection extends StatelessWidget {
             leading: const Icon(Icons.verified_user_outlined),
             title: const Text('Equipos con permiso'),
             subtitle: Text(
-              '${c.trusted.length} pueden controlar este sin preguntar',
+              '${c.trusted.length} pueden controlar este sin preguntar · tocá para ver',
+            ),
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              showDragHandle: true,
+              builder: (ctx) => ListenableBuilder(
+                listenable: c,
+                builder: (ctx, _) => ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final id in c.trusted)
+                      ListTile(
+                        leading: const Icon(Icons.devices_other),
+                        title: Text(c.trustedNames[id] ?? 'Equipo sin nombre'),
+                        subtitle: Text(
+                          id.length > 8
+                              ? 'ID ${id.substring(0, 8)}…'
+                              : 'ID $id',
+                        ),
+                        trailing: TextButton(
+                          onPressed: () => c.untrust(id),
+                          child: const Text('Quitar permiso'),
+                        ),
+                      ),
+                    if (c.trusted.isEmpty)
+                      const ListTile(title: Text('Ningún equipo con permiso')),
+                  ],
+                ),
+              ),
             ),
             trailing: TextButton(
               onPressed: c.forgetTrusted,
@@ -995,6 +1023,7 @@ class _AboutSection extends StatelessWidget {
             'Tu historial, favoritos y descargas se guardan solo en este dispositivo.',
           ),
         ),
+        const _BlockedTile(),
         ListTile(
           leading: const Icon(Icons.policy_outlined),
           title: const Text('Política de privacidad'),
@@ -1483,4 +1512,49 @@ class _PrivacyPage extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Lo que se pidió no recomendar (plan 2 · 01.55), con opción de volver.
+class _BlockedTile extends StatelessWidget {
+  const _BlockedTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final n = lib.blockedItems.length;
+    return ListTile(
+      leading: const Icon(Icons.visibility_off_outlined),
+      title: const Text('No recomendar'),
+      subtitle: Text(
+        n == 0
+            ? 'Desde el menú de una canción podés ocultarla o a su artista'
+            : '$n ${n == 1 ? 'elemento oculto' : 'elementos ocultos'} de radios y sugerencias',
+      ),
+      enabled: n > 0,
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => Consumer<Library>(
+          builder: (ctx, lib, _) => ListView(
+            shrinkWrap: true,
+            children: [
+              for (final b in lib.blockedItems)
+                ListTile(
+                  leading: Icon(
+                    b.$1 == 'artist' ? Icons.person_off : Icons.music_off,
+                  ),
+                  title: Text(b.$3),
+                  trailing: TextButton(
+                    onPressed: () => lib.block(b.$1, b.$2, on: false),
+                    child: const Text('Volver a mostrar'),
+                  ),
+                ),
+              if (lib.blockedItems.isEmpty)
+                const ListTile(title: Text('No hay nada oculto')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -68,8 +68,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     );
 
     if (t == null) {
-      return const Scaffold(
-        body: EmptyState(Icons.music_off, 'Nada en reproducción'),
+      return Scaffold(
+        body: EmptyState(
+          Icons.music_off,
+          'Nada en reproducción',
+          actionLabel: 'Buscar música',
+          onAction: () => EmptyState.goSearch(context),
+        ),
       );
     }
 
@@ -147,6 +152,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (t.isSong) RatingButtons(t),
         IconButton(
           tooltip: _lyrics ? 'Ocultar letra' : 'Ver letra',
           isSelected: _lyrics,
@@ -248,7 +254,13 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           child: Column(
             children: [
               Text(
-                up('Reproduciendo'),
+                up(
+                  p.queueSource == null
+                      ? 'Reproduciendo'
+                      : 'Desde ${p.queueSource}',
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
                   letterSpacing: 1.5,
                   color: scheme.onSurfaceVariant,

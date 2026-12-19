@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'kit/components.dart';
+
 import '../core/library.dart';
 
 Future<String?> askName(
@@ -35,35 +37,72 @@ Future<String?> askName(
 }
 
 /// Pide un PIN de 4 dígitos. Devuelve null si se cancela.
-Future<String?> askPin(BuildContext context, String title) {
+/// Pide un PIN de 4 cifras. Con [check], el diálogo valida sin cerrarse:
+/// si es incorrecto tiembla y se limpia (plan 2 · 03.40); devuelve null si
+/// [check] pide cortar (demasiados intentos).
+Future<String?> askPin(
+  BuildContext context,
+  String title, {
+  bool? Function(String pin)? check,
+}) {
   final ctrl = TextEditingController();
+  final shake = ShakeController();
+  String? error;
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      icon: const Icon(Icons.lock_outline),
-      title: Text(title),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        obscureText: true,
-        maxLength: 4,
-        keyboardType: TextInputType.number,
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 28, letterSpacing: 12),
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: const InputDecoration(hintText: '••••', counterText: ''),
-        onSubmitted: (v) => Navigator.pop(ctx, v),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, ctrl.text),
-          child: const Text('Aceptar'),
-        ),
-      ],
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        void submit(String v) {
+          if (check == null) {
+            Navigator.pop(ctx, v);
+            return;
+          }
+          final ok = check(v);
+          if (ok == true) {
+            Navigator.pop(ctx, v);
+          } else if (ok == null) {
+            Navigator.pop(ctx);
+          } else {
+            shake.shake();
+            ctrl.clear();
+            setState(() => error = 'PIN incorrecto. Probá otra vez.');
+          }
+        }
+
+        return AlertDialog(
+          icon: const Icon(Icons.lock_outline),
+          title: Text(title),
+          content: Shake(
+            controller: shake,
+            child: TextField(
+              controller: ctrl,
+              autofocus: true,
+              obscureText: true,
+              maxLength: 4,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 28, letterSpacing: 12),
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                hintText: '••••',
+                counterText: '',
+                errorText: error,
+              ),
+              onSubmitted: submit,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => submit(ctrl.text),
+              child: const Text('Aceptar'),
+            ),
+          ],
+        );
+      },
     ),
   );
 }
@@ -71,15 +110,72 @@ Future<String?> askPin(BuildContext context, String title) {
 /// Abre el perfil [p], pidiendo su PIN si lo tiene.
 Future<bool> unlockProfile(BuildContext context, Profile p) async {
   if (!p.hasPin) return true;
-  final pin = await askPin(context, 'PIN de ${p.name}');
-  if (pin == null) return false;
-  if (p.checkPin(pin)) return true;
-  if (context.mounted) {
+  final wait = PinGuard.waitFor(p.id);
+  if (wait > Duration.zero) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('PIN incorrecto. Probá otra vez.')),
+      SnackBar(
+        content: Text(
+          'Demasiados intentos. Esperá ${wait.inSeconds + 1} s y probá de nuevo.',
+        ),
+      ),
+    );
+    return false;
+  }
+  var locked = Duration.zero;
+  final pin = await askPin(
+    context,
+    'PIN de ${p.name}',
+    check: (v) {
+      if (p.checkPin(v)) return true;
+      locked = PinGuard.fail(p.id);
+      return locked == Duration.zero ? false : null;
+    },
+  );
+  if (pin != null) {
+    PinGuard.success(p.id);
+    return true;
+  }
+  if (locked > Duration.zero && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Demasiados intentos. Esperá ${locked.inSeconds} s para reintentar.',
+        ),
+      ),
     );
   }
   return false;
+}
+
+/// Límite de intentos de PIN (plan 2 · 09.36): tras 3 fallos, espera que se
+/// duplica (5, 10, 20… s, máximo 5 min).
+class PinGuard {
+  PinGuard._();
+
+  static final Map<String, (int, DateTime)> _state = {};
+  static DateTime Function() now = DateTime.now;
+
+  static Duration waitFor(String id) {
+    final s = _state[id];
+    if (s == null) return Duration.zero;
+    final left = s.$2.difference(now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  static Duration fail(String id) {
+    final n = (_state[id]?.$1 ?? 0) + 1;
+    final wait = delayFor(n);
+    _state[id] = (n, now().add(wait));
+    return wait;
+  }
+
+  static void success(String id) => _state.remove(id);
+
+  static Duration delayFor(int fails) {
+    if (fails < 3) return Duration.zero;
+    final s = 5 * (1 << (fails - 3).clamp(0, 6));
+    return Duration(seconds: s.clamp(5, 300));
+  }
 }
 
 /// "¿Quién escucha?": elegir, crear, renombrar o borrar perfiles.
@@ -130,7 +226,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
       }
       final a = await askPin(context, 'Nuevo PIN para ${p.name}');
       if (a == null || a.length != 4 || !mounted) return;
-      final b = await askPin(context, 'Repite el PIN');
+      final b = await askPin(context, 'Repetí el PIN');
       if (!mounted) return;
       if (a == b) {
         lib.setProfilePin(p, a);

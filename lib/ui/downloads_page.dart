@@ -54,9 +54,11 @@ class DownloadsPage extends StatelessWidget {
         ),
         Expanded(
           child: tracks.isEmpty
-              ? const EmptyState(
+              ? EmptyState(
                   Icons.download_for_offline_outlined,
                   'Usá ⋮ → Descargar en cualquier canción',
+                  actionLabel: 'Buscar música',
+                  onAction: () => EmptyState.goSearch(context),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 8),

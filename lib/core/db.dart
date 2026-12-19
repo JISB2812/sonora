@@ -30,7 +30,7 @@ class LibraryDb {
   final CommonDatabase db;
 
   /// Versión del esquema. Cada cambio suma un paso en [_steps].
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   /// Abre la base del equipo. Si el archivo está dañado lo aparta y crea
   /// uno nuevo (los datos se vuelven a importar de la copia anterior).
@@ -129,6 +129,23 @@ class LibraryDb {
       '''CREATE TABLE IF NOT EXISTS cache(
         key TEXT PRIMARY KEY, json TEXT NOT NULL,
         fetched INTEGER NOT NULL, ttl INTEGER NOT NULL)''',
+    ],
+    // v5 (plan 2 · 01.53, 01.55, 06.27, 06.28, 06.34): calificaciones,
+    // ocultos y vista de escuchas por día.
+    [
+      '''CREATE TABLE IF NOT EXISTS ratings(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        track_id TEXT NOT NULL, rating INTEGER NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, track_id))''',
+      '''CREATE TABLE IF NOT EXISTS blocked(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL, value TEXT NOT NULL, label TEXT,
+        at INTEGER NOT NULL,
+        PRIMARY KEY(profile_id, kind, value))''',
+      '''CREATE VIEW IF NOT EXISTS plays_by_day AS
+        SELECT profile_id, date(at / 1000, 'unixepoch', 'localtime') AS day,
+          COUNT(*) AS plays, SUM(listened) AS seconds, SUM(skipped) AS skips
+        FROM plays GROUP BY profile_id, day''',
     ],
   ];
 
@@ -544,6 +561,68 @@ class LibraryDb {
   // --- Ajustes por perfil (06.21) ---
 
   /// Ajustes propios de [pid] (clave → valor JSON).
+  // --- Calificaciones y ocultos (v5) ---
+
+  Map<String, int> ratings(String pid) => {
+    for (final r in db.select(
+      'SELECT track_id, rating FROM ratings WHERE profile_id = ?',
+      [pid],
+    ))
+      r['track_id'] as String: r['rating'] as int,
+  };
+
+  void setRating(String pid, String trackId, int rating) => rating == 0
+      ? db.execute(
+          'DELETE FROM ratings WHERE profile_id = ? AND track_id = ?',
+          [pid, trackId],
+        )
+      : db.execute(
+          'INSERT OR REPLACE INTO ratings(profile_id, track_id, rating, at) '
+          'VALUES(?, ?, ?, ?)',
+          [pid, trackId, rating, DateTime.now().millisecondsSinceEpoch],
+        );
+
+  /// Ocultos: (tipo 'track'|'artist', valor, etiqueta para mostrar).
+  List<(String, String, String)> blocked(String pid) => [
+    for (final r in db.select(
+      'SELECT kind, value, label FROM blocked WHERE profile_id = ? '
+      'ORDER BY at DESC',
+      [pid],
+    ))
+      (
+        r['kind'] as String,
+        r['value'] as String,
+        (r['label'] as String?) ?? r['value'] as String,
+      ),
+  ];
+
+  void setBlocked(
+    String pid,
+    String kind,
+    String value, {
+    String? label,
+    bool on = true,
+  }) => on
+      ? db.execute(
+          'INSERT OR REPLACE INTO blocked(profile_id, kind, value, label, at) '
+          'VALUES(?, ?, ?, ?, ?)',
+          [pid, kind, value, label, DateTime.now().millisecondsSinceEpoch],
+        )
+      : db.execute(
+          'DELETE FROM blocked WHERE profile_id = ? AND kind = ? AND value = ?',
+          [pid, kind, value],
+        );
+
+  /// Escuchas por día (vista plays_by_day), más reciente primero.
+  List<(String, int, int)> playsByDay(String pid, {int days = 30}) => [
+    for (final r in db.select(
+      'SELECT day, plays, seconds FROM plays_by_day WHERE profile_id = ? '
+      'ORDER BY day DESC LIMIT ?',
+      [pid, days],
+    ))
+      (r['day'] as String, r['plays'] as int, (r['seconds'] as int?) ?? 0),
+  ];
+
   Map<String, String> profileSettings(String pid) => {
     for (final r in db.select(
       'SELECT key, value FROM profile_settings WHERE profile_id = ?',

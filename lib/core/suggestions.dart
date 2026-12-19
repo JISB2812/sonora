@@ -13,6 +13,10 @@ class TasteSignals {
     this.followed = const {},
     this.skipsByArtist = const {},
     this.skipsByTrack = const {},
+    this.blockedTracks = const {},
+    this.blockedArtists = const {},
+    this.ratedArtists = const {},
+    this.dislikedTracks = const {},
   });
 
   factory TasteSignals.of(Library lib) {
@@ -25,7 +29,26 @@ class TasteSignals {
       final a = known[id];
       if (a != null) byArtist[a] = (byArtist[a] ?? 0) + n;
     });
+    // Calificaciones: cada «me gusta» suma al artista, cada «no» resta.
+    final rated = <String, int>{};
+    final disliked = <String>{};
+    lib.ratings.forEach((id, r) {
+      final a = known[id];
+      if (a != null) rated[a] = (rated[a] ?? 0) + r;
+      if (r < 0) disliked.add(id);
+    });
+    final bl = lib.blockedItems;
     return TasteSignals(
+      blockedTracks: {
+        for (final b in bl)
+          if (b.$1 == 'track') b.$2,
+      },
+      blockedArtists: {
+        for (final b in bl)
+          if (b.$1 == 'artist') b.$2.toLowerCase(),
+      },
+      ratedArtists: rated,
+      dislikedTracks: disliked,
       heard: {for (final t in lib.history.take(150)) t.id},
       artistPlays: lib.artistPlays,
       favoriteArtists: {for (final t in lib.favorites) t.artist},
@@ -41,6 +64,10 @@ class TasteSignals {
   final Set<String> followed;
   final Map<String, int> skipsByArtist;
   final Map<String, int> skipsByTrack;
+  final Set<String> blockedTracks;
+  final Set<String> blockedArtists;
+  final Map<String, int> ratedArtists;
+  final Set<String> dislikedTracks;
 }
 
 /// Ordena candidatos (varias listas de radio) por afinidad: aparece en
@@ -57,7 +84,13 @@ List<Track> rankSuggestions(
   for (final l in lists) {
     for (var i = 0; i < l.length; i++) {
       final t = l[i];
-      if (s.heard.contains(t.id) || (s.skipsByTrack[t.id] ?? 0) > 0) continue;
+      if (s.heard.contains(t.id) ||
+          (s.skipsByTrack[t.id] ?? 0) > 0 ||
+          s.blockedTracks.contains(t.id) ||
+          s.dislikedTracks.contains(t.id) ||
+          s.blockedArtists.contains(t.artist.toLowerCase())) {
+        continue;
+      }
       byId[t.id] = t;
       // Consenso entre radios + algo por posición (las primeras pesan más).
       score[t.id] = (score[t.id] ?? 0) + 1 + 1 / (1 + i / 5);
@@ -70,6 +103,7 @@ List<Track> rankSuggestions(
     if (s.favoriteArtists.contains(a)) x += 1;
     if (s.followed.contains(a)) x += 1.5;
     x -= (s.skipsByArtist[a] ?? 0) * 0.8;
+    x += (s.ratedArtists[a] ?? 0) * 0.7;
     score[e.key] = x;
   }
   final sorted = byId.values.toList()

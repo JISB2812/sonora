@@ -61,7 +61,8 @@
   "q": "Botón micrófono del control abre búsqueda hablada directa.",
   "w": "Escribir con D-pad es lento; la mayoría de controles TCL tienen micrófono.",
   "h": "Intent RecognizerIntent en MainActivity + KEYCODE_SEARCH/VOICE_ASSIST.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -170,7 +171,8 @@
   "q": "«Anterior» reinicia si pasó >3 s; doble toque va a la anterior.",
   "w": "Convención universal; evita perder la canción actual.",
   "h": "Regla en PlayerController.previous().",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -194,7 +196,8 @@
   "q": "Cada lista recuerda su orden y filtro por perfil.",
   "w": "Hoy se resetea al salir; repetición molesta.",
   "h": "Guardar en tabla kv 'view:<id>' del perfil.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -230,7 +233,8 @@
   "q": "«Atrás» en Inicio pide confirmar o minimiza manteniendo música.",
   "w": "Salir sin querer corta la música en TV.",
   "h": "WillPopScope en AppShell solo deviceForm tv.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -398,7 +402,8 @@
   "q": "Pulgar arriba/abajo en el reproductor que alimenta sugerencias.",
   "w": "Favorito es binario y fuerte; falta señal suave.",
   "h": "Columna rating en historial; peso en suggestions.dart.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -422,7 +427,8 @@
   "q": "«No me muestres esto» en sugerencias y radios.",
   "w": "Mejora calidad de recomendaciones.",
   "h": "Tabla blocked; filtro en todos los generadores.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -458,7 +464,8 @@
   "q": "Mostrar «de: Mix Tarde» bajo la canción en reproductor.",
   "w": "Contexto de por qué suena.",
   "h": "Campo queueSource en PlayerController.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -482,7 +489,8 @@
   "q": "Diagrama de todas las pantallas y rutas.",
   "w": "Base para router declarativo y pruebas.",
   "h": "docs/ux/mapa.md con Mermaid.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 1,
@@ -1048,7 +1056,8 @@
   "q": "Barras animadas sobre la canción actual en listas.",
   "w": "Ubica la canción en reproducción de un vistazo.",
   "h": "Reemplaza icono estático; pausa → barras quietas.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
@@ -1060,8 +1069,8 @@
   "q": "Al cambiar skin, transición de color 400 ms en vez de salto.",
   "w": "Cambio de tema brusco resulta molesto.",
   "h": "AnimatedTheme + ThemeExtension.lerp de tokens.",
-  "estado": "Parcial",
-  "since": "1.23"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
@@ -1145,7 +1154,8 @@
   "q": "Estadísticas y minutos cuentan hacia arriba al entrar.",
   "w": "Pantalla de estadísticas más atractiva.",
   "h": "TweenAnimationBuilder<int>.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
@@ -1218,7 +1228,8 @@
   "q": "Campo inválido o PIN incorrecto sacude 300 ms.",
   "w": "Comunica error sin texto extra.",
   "h": "ShakeTransition reutilizable.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
@@ -1619,7 +1630,8 @@
   "q": "Activar prefer_const_constructors como error y corregir.",
   "w": "Menos trabajo de reconstrucción.",
   "h": "analysis_options + dart fix.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 3,
@@ -2492,7 +2504,8 @@
   "q": "Índice (profile, played_at) para timeline y estadísticas.",
   "w": "Consultas por día rápidas con historial ilimitado.",
   "h": "Migración v4.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 5,
@@ -2516,7 +2529,8 @@
   "q": "rating(profile, track, value, at).",
   "w": "Señal suave para sugerencias.",
   "h": "Migración v4.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 5,
@@ -2528,7 +2542,8 @@
   "q": "blocked(profile, kind, id).",
   "w": "Ocultar artistas/canciones.",
   "h": "Filtro en generadores.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 5,
@@ -2600,7 +2615,8 @@
   "q": "Vistas top_artists_month, minutes_by_day.",
   "w": "Simplifica la pantalla de estadísticas.",
   "h": "CREATE VIEW en migración.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 5,
@@ -2636,7 +2652,8 @@
   "q": "Respaldo local rotativo (últimas 4).",
   "w": "Protege ante corrupción.",
   "h": "Copia con backup API de SQLite.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 5,
@@ -3925,7 +3942,8 @@
   "q": "Ver y revocar equipos vinculados.",
   "w": "Control sobre quién controla la TV.",
   "h": "Pantalla en Dispositivos; borrar clave.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 8,
@@ -3974,7 +3992,8 @@
   "q": "Cierra 09.12: permissions por job.",
   "w": "Token de CI con más permisos de los necesarios.",
   "h": "permissions: contents: read salvo release.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 8,
@@ -4058,7 +4077,8 @@
   "q": "Esquema estricto y tamaño máx. en Connect.",
   "w": "Mensajes maliciosos.",
   "h": "Validador + límite 64 KB.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 8,
@@ -4070,7 +4090,8 @@
   "q": "Bloqueo progresivo tras 5 errores.",
   "w": "Fuerza bruta de PIN.",
   "h": "Contador con espera exponencial.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 8,
@@ -4431,7 +4452,8 @@
   "q": "Reducir minutos de CI.",
   "w": "Builds de 20+ min.",
   "h": "actions/cache para pub-cache.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 9,
@@ -4575,7 +4597,8 @@
   "q": "Documento de versiones Android/Windows soportadas.",
   "w": "Expectativas claras.",
   "h": "docs/compatibilidad.md.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 9,
@@ -4951,7 +4974,8 @@
   "q": "Variantes por hora y día («Buen viernes, Jere»).",
   "w": "Inicio con personalidad.",
   "h": "Lista de 30 saludos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 10,
@@ -4975,7 +4999,8 @@
   "q": "Cada vacío dice qué hacer y ofrece botón.",
   "w": "Cierra 11.05.",
   "h": "Revisar 12 vacíos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 10,
@@ -5059,7 +5084,8 @@
   "q": "«Se cortó la conexión; retomamos en 1:42».",
   "w": "Explica el retome.",
   "h": "Notice de _resumeAfterDrop.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 10,
@@ -5472,7 +5498,8 @@
   "q": "Criterios específicos de TV para cerrar tareas.",
   "w": "Bugs TV recurrentes.",
   "h": "Checklist.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 11,
@@ -5532,7 +5559,8 @@
   "q": "Recorrido típico en TV con fricciones.",
   "w": "Foco del trimestre.",
   "h": "docs/ux/tv.md.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 11,
@@ -5568,7 +5596,8 @@
   "q": "Documentar decisiones técnicas clave.",
   "w": "Evita repetir discusiones.",
   "h": "docs/adr/.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 11,
