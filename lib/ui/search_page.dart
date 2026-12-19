@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
 
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
+import '../core/platform.dart';
 import '../core/player_controller.dart';
 import '../core/playlist_tools.dart' show artistMatches;
 import 'album_page.dart' show AlbumRow;
@@ -102,6 +104,25 @@ class _SearchPageState extends State<SearchPage> {
     super.dispose();
   }
 
+  /// Dictado (plan 2 · 01.25): en TV, el micrófono del control.
+  Future<void> _voice() async {
+    const ch = MethodChannel('sonora/platform');
+    try {
+      final t = await ch.invokeMethod<String>('listen', {
+        'prompt': '¿Qué querés escuchar?',
+      });
+      if (t == null || t.trim().isEmpty || !mounted) return;
+      _ctrl.text = t.trim();
+      setState(() {});
+      await _search(_ctrl.text);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Este equipo no tiene dictado por voz')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
@@ -169,6 +190,12 @@ class _SearchPageState extends State<SearchPage> {
                       _artistData = null;
                       _artistToken++;
                     }),
+                  ),
+                if (isAndroid && _ctrl.text.isEmpty)
+                  IconButton(
+                    tooltip: 'Buscar por voz',
+                    icon: const Icon(Icons.mic_none),
+                    onPressed: _voice,
                   ),
               ],
               onChanged: (_) => setState(() {}),

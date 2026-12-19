@@ -72,7 +72,7 @@ class SyncSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Text(
             'Vinculá tu celular, tablet, TV y PC para tener en todos el '
-            'mismo historial, favoritos, listas, artistas que sigues y '
+            'mismo historial, favoritos, listas, artistas que seguís y '
             'podcasts. Sin cuentas, sin códigos y gratis: se vinculan con un '
             'toque y se ponen al día solos cada vez que están en la misma '
             'Wi-Fi con Sonora abierta.\n\n'

@@ -146,7 +146,7 @@ class _AppShellState extends State<AppShell> {
         ),
         content: Text(
           r.purpose == 'sync'
-              ? 'Los dos equipos tendrán el mismo historial, favoritos, listas y artistas que sigues. Se actualizan solos cuando están en la misma Wi-Fi.'
+              ? 'Los dos equipos tendrán el mismo historial, favoritos, listas y artistas que seguís. Se actualizan solos cuando están en la misma Wi-Fi.'
               : 'Podrá elegir qué suena aquí. Solo se pregunta la primera vez.',
         ),
         actions: [
@@ -230,6 +230,9 @@ class _AppShellState extends State<AppShell> {
       const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): () =>
           player.seekRelative(-10),
       const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+          shellTab.value = 1,
+      // Botón de búsqueda del control remoto (plan 2 · 01.25).
+      const SingleActivator(LogicalKeyboardKey.browserSearch): () =>
           shellTab.value = 1,
       const SingleActivator(LogicalKeyboardKey.keyL, control: true): () =>
           shellTab.value = 2,

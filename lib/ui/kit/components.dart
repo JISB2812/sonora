@@ -247,3 +247,74 @@ class _SkeletonState extends State<Skeleton>
     );
   }
 }
+
+/// Contador que sube hasta su valor (plan 2 · 03.34). Si [text] no es un
+/// número entero se muestra tal cual. Respeta «reducir movimiento».
+class CountUp extends StatelessWidget {
+  const CountUp(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = int.tryParse(text);
+    if (n == null || n == 0 || context.reduceMotion) {
+      return Text(text, style: style);
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: n.toDouble()),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, _) => Text('${v.round()}', style: style),
+    );
+  }
+}
+
+/// Sacudida corta para errores (plan 2 · 03.40): llamá a
+/// `ShakeController.shake()` y el hijo tiembla 400 ms.
+class ShakeController extends ChangeNotifier {
+  void shake() => notifyListeners();
+}
+
+class Shake extends StatefulWidget {
+  const Shake({super.key, required this.controller, required this.child});
+  final ShakeController controller;
+  final Widget child;
+
+  @override
+  State<Shake> createState() => _ShakeState();
+}
+
+class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+  );
+
+  void _go() {
+    if (!context.reduceMotion) _c.forward(from: 0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_go);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_go);
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    builder: (_, child) => Transform.translate(
+      offset: Offset(10 * (1 - _c.value) * math.sin(_c.value * math.pi * 6), 0),
+      child: child,
+    ),
+    child: widget.child,
+  );
+}

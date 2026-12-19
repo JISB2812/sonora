@@ -476,7 +476,7 @@ class _DeviceSection extends StatelessWidget {
           subtitle: Text(
             c.myIp.isEmpty
                 ? 'Sin Wi-Fi'
-                : '${c.myIp} · si el celular no la ve, usa «Conectar por IP»',
+                : '${c.myIp} · si el celular no la ve, usá «Conectar por IP»',
           ),
         ),
         SwitchListTile(
@@ -493,7 +493,35 @@ class _DeviceSection extends StatelessWidget {
             leading: const Icon(Icons.verified_user_outlined),
             title: const Text('Equipos con permiso'),
             subtitle: Text(
-              '${c.trusted.length} pueden controlar este sin preguntar',
+              '${c.trusted.length} pueden controlar este sin preguntar · tocá para ver',
+            ),
+            onTap: () => showModalBottomSheet<void>(
+              context: context,
+              showDragHandle: true,
+              builder: (ctx) => ListenableBuilder(
+                listenable: c,
+                builder: (ctx, _) => ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final id in c.trusted)
+                      ListTile(
+                        leading: const Icon(Icons.devices_other),
+                        title: Text(c.trustedNames[id] ?? 'Equipo sin nombre'),
+                        subtitle: Text(
+                          id.length > 8
+                              ? 'ID ${id.substring(0, 8)}…'
+                              : 'ID $id',
+                        ),
+                        trailing: TextButton(
+                          onPressed: () => c.untrust(id),
+                          child: const Text('Quitar permiso'),
+                        ),
+                      ),
+                    if (c.trusted.isEmpty)
+                      const ListTile(title: Text('Ningún equipo con permiso')),
+                  ],
+                ),
+              ),
             ),
             trailing: TextButton(
               onPressed: c.forgetTrusted,

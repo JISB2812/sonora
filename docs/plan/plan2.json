@@ -61,7 +61,8 @@
   "q": "Botón micrófono del control abre búsqueda hablada directa.",
   "w": "Escribir con D-pad es lento; la mayoría de controles TCL tienen micrófono.",
   "h": "Intent RecognizerIntent en MainActivity + KEYCODE_SEARCH/VOICE_ASSIST.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -1151,7 +1152,8 @@
   "q": "Estadísticas y minutos cuentan hacia arriba al entrar.",
   "w": "Pantalla de estadísticas más atractiva.",
   "h": "TweenAnimationBuilder<int>.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
@@ -1224,7 +1226,8 @@
   "q": "Campo inválido o PIN incorrecto sacude 300 ms.",
   "w": "Comunica error sin texto extra.",
   "h": "ShakeTransition reutilizable.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
@@ -3936,7 +3939,8 @@
   "q": "Ver y revocar equipos vinculados.",
   "w": "Control sobre quién controla la TV.",
   "h": "Pantalla en Dispositivos; borrar clave.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 8,
@@ -5076,7 +5080,8 @@
   "q": "«Se cortó la conexión; retomamos en 1:42».",
   "w": "Explica el retome.",
   "h": "Notice de _resumeAfterDrop.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 10,
