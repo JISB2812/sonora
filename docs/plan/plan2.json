@@ -123,7 +123,8 @@
   "q": "Pausar al recibir llamada o al desconectar auriculares y reanudar al terminar.",
   "w": "Comportamiento esperado; evita sonar en altavoz por sorpresa.",
   "h": "audio_session interruptions + becomingNoisy en audio_handler.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25.1"
  },
  {
   "c": 0,
@@ -630,7 +631,8 @@
   "q": "Cada skin define radio de portada (0, 12, 24, círculo).",
   "w": "Personalidad del estilo sin cambiar layout.",
   "h": "Token coverRadius en SonoraTokens.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25.1"
  },
  {
   "c": 1,
@@ -1216,7 +1218,8 @@
   "q": "Avisos internos entran desde arriba y se descartan deslizando.",
   "w": "Hoy son SnackBar rígidos.",
   "h": "Overlay toast con Dismissible.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25.1"
  },
  {
   "c": 2,
@@ -1751,7 +1754,8 @@
   "q": "Si una fila del Inicio falla, solo esa muestra error.",
   "w": "Hoy un error puede vaciar la pantalla.",
   "h": "ErrorBoundary widget por sección.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25.1"
  },
  {
   "c": 3,
@@ -5048,7 +5052,8 @@
   "q": "«¿Borrar la lista Fiesta (32 canciones)?»",
   "w": "Confirmaciones genéricas no informan.",
   "h": "Incluir nombre y cantidad.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25.1"
  },
  {
   "c": 10,
@@ -5060,7 +5065,8 @@
   "q": "Tooltips en todos los iconos (Windows/TV).",
   "w": "Iconos ambiguos.",
   "h": "Tooltip en kit.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25.1"
  },
  {
   "c": 10,

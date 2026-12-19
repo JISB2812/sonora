@@ -84,7 +84,13 @@ class Artwork extends StatelessWidget {
       errorBuilder: (_, _, _) => onError,
     );
     Widget art = ClipRRect(
-      borderRadius: BorderRadius.circular(size > 100 ? 16 : 6),
+      // Bordes según el estilo elegido (plan 2 · 02.31): recto en Pixel,
+      // suave en Anime; las miniaturas usan la mitad.
+      borderRadius: BorderRadius.circular(
+        size > 100
+            ? context.tokens.radiusCover
+            : context.tokens.radiusRow * 0.75,
+      ),
       child: Container(
         width: size,
         height: size,

@@ -216,7 +216,9 @@ class PlaylistMenu extends StatelessWidget {
             final ok = await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
-                title: Text('¿Borrar la lista "${list.name}"?'),
+                title: Text(
+                  '¿Borrar «${list.name}» (${list.tracks.length} canciones)?',
+                ),
                 content: const Text(
                   'Las canciones siguen en tu biblioteca. No se puede deshacer.',
                 ),

@@ -193,6 +193,7 @@ class PlayerBar extends StatelessWidget {
                         ),
                       ),
                       IconButton(
+                        tooltip: 'Siguiente',
                         onPressed: p.next,
                         icon: const Icon(Icons.skip_next_rounded),
                       ),

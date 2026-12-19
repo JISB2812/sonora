@@ -414,7 +414,9 @@ class _QualitySection extends StatelessWidget {
                       final ok = await showDialog<bool>(
                         context: context,
                         builder: (ctx) => AlertDialog(
-                          title: const Text('¿Borrar todas las descargas?'),
+                          title: Text(
+                            '¿Borrar ${dl.tracks.length} descargas (${fmtBytes(dl.totalBytes)})?',
+                          ),
                           content: const Text(
                             'Las canciones seguirán disponibles por internet.',
                           ),
@@ -1234,6 +1236,7 @@ class _AssistantSettingsState extends State<AssistantSettings> {
               labelText: 'Clave de Gemini (API key)',
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
+                tooltip: 'Mostrar u ocultar',
                 icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
                 onPressed: () => setState(() => _show = !_show),
               ),

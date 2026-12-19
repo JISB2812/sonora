@@ -97,7 +97,11 @@ ThemeData _baseTheme(
     popupMenuTheme: amoled
         ? const PopupMenuThemeData(color: Color(0xFF0A0A0A))
         : null,
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      // Avisos que se descartan deslizando de costado (plan 2 · 03.39).
+      dismissDirection: DismissDirection.horizontal,
+    ),
     colorScheme: scheme,
     scaffoldBackgroundColor: dark ? bg : null,
     // Foco muy visible para el control remoto de TV.
@@ -174,7 +178,11 @@ ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
     scaffoldBackgroundColor: bg,
     canvasColor: bg,
     focusColor: o.color.withValues(alpha: _tvFocus ? 0.55 : 0.3),
-    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      // Avisos que se descartan deslizando de costado (plan 2 · 03.39).
+      dismissDirection: DismissDirection.horizontal,
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,

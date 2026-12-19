@@ -121,6 +121,7 @@ class _AssistantPageState extends State<AssistantPage> {
                             ),
                           )
                         : IconButton(
+                            tooltip: 'Enviar',
                             icon: const Icon(Icons.send),
                             onPressed: _ask,
                           ),

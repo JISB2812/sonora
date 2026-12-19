@@ -9,6 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import 'core/audio_handler.dart';
+import 'core/audio_focus.dart';
 import 'core/auto_backup.dart';
 import 'core/connect_service.dart';
 import 'core/device_form.dart';
@@ -33,6 +34,7 @@ import 'core/player_controller.dart';
 import 'core/updater.dart';
 import 'core/web_share.dart';
 import 'ui/app_shell.dart';
+import 'ui/kit/components.dart';
 import 'ui/notices.dart';
 import 'ui/profiles_page.dart';
 import 'ui/player_skins.dart' show SkinOpts;
@@ -50,6 +52,9 @@ Future<void> main() async {
     Diag.log('error de interfaz: ${d.exceptionAsString()}');
     FlutterError.presentError(d);
   };
+  // Límite de error por sección (plan 2 · 04.43): si una parte de la
+  // pantalla falla, se muestra un aviso chico ahí y el resto sigue andando.
+  if (kReleaseMode) ErrorWidget.builder = (d) => const SectionError();
   PlatformDispatcher.instance.onError = (e, st) {
     Diag.log('error no capturado: $e');
     return true;
@@ -96,6 +101,7 @@ Future<void> main() async {
 
   if (isAndroid) {
     AndroidExtras(player, library, source).start();
+    unawaited(AudioFocus(player).start());
     await AudioService.init(
       builder: () => SonoraAudioHandler(player, library, source),
       config: const AudioServiceConfig(
