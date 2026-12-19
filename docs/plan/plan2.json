@@ -9,7 +9,8 @@
   "q": "Botón en Inicio que arma una cola según hora, día y último uso, sin elegir nada.",
   "w": "Reduce la decisión inicial; hoy hay que buscar o elegir un mix.",
   "h": "Reglas en suggestions.dart (hora, historial 14 días, skips) + radio YTM de semilla.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -21,7 +22,8 @@
   "q": "Aviso «Seguías escuchando X en el celular» al abrir la TV o Windows.",
   "w": "Une la sincronización LAN con la reanudación; hoy hay que buscar la canción.",
   "h": "Leer última sesión del perfil emparejado vía sync_service; tarjeta descartable en Inicio.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -528,7 +530,8 @@
   "q": "Cabecera de Inicio con la recomendación principal a ancho completo y degradado.",
   "w": "Primera impresión más editorial y menos lista.",
   "h": "Widget HomeHero; imagen 1200 px YTM; texto sobre velo 60 %.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 1,
@@ -540,7 +543,8 @@
   "q": "Elegir layout Clásico (portada), Disco (vinilo) o Letra (letra a pantalla) independiente del skin.",
   "w": "Separar forma (layout) de color (skin) multiplica combinaciones sin código extra.",
   "h": "Settings.playerLayout; now_playing compone layout + skin.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 1,
@@ -578,7 +582,8 @@
   "q": "Mini reproductor como cápsula flotante con margen y sombra, no barra pegada.",
   "w": "Estilo actual moderno; separa contenido de control.",
   "h": "PlayerBar con margin 8, radio 20, blur de fondo.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.24"
  },
  {
   "c": 1,
@@ -2430,7 +2435,8 @@
   "q": "Cierra 06.13: skin, EQ, layout y acento propios de cada persona.",
   "w": "En una TV familiar cada uno quiere su estilo.",
   "h": "Tabla profile_settings(profile, key, value) con herencia de globales.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2442,7 +2448,8 @@
   "q": "Guardar estilos creados por el usuario (JSON de tokens).",
   "w": "Base del editor de skin.",
   "h": "Tabla skins(id, name, spec, created, profile).",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2454,7 +2461,8 @@
   "q": "Diagrama ER y diccionario de columnas.",
   "w": "Facilita migraciones seguras.",
   "h": "docs/db/esquema.md generado desde PRAGMA.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2466,7 +2474,8 @@
   "q": "Tabla cache(key, json, fetched, ttl) para Inicio, artista, álbum.",
   "w": "Pantallas instantáneas offline.",
   "h": "Limpieza por TTL en el scheduler.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 5,

@@ -14,7 +14,8 @@ void main() {
       });
       final s = Settings();
       await s.load();
-      expect(s.homeOrder.take(2), ['moods', 'continue']);
+      expect(s.homeOrder.first, 'now');
+      expect(s.homeOrder.skip(1).take(2), ['moods', 'continue']);
       expect(s.homeOrder.toSet(), homeSectionIds.toSet());
       expect(s.homeHidden, {'ai'});
     },

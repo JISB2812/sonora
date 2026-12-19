@@ -30,7 +30,7 @@ class LibraryDb {
   final CommonDatabase db;
 
   /// Versión del esquema. Cada cambio suma un paso en [_steps].
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
 
   /// Abre la base del equipo. Si el archivo está dañado lo aparta y crea
   /// uno nuevo (los datos se vuelven a importar de la copia anterior).
@@ -114,6 +114,21 @@ class LibraryDb {
         profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
         track_id TEXT NOT NULL, style TEXT NOT NULL,
         PRIMARY KEY(profile_id, track_id))''',
+    ],
+    // v4 (plan 2 · 06.21–06.24): ajustes por perfil, estilos propios y
+    // caché de páginas con vencimiento.
+    [
+      '''CREATE TABLE IF NOT EXISTS profile_settings(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        key TEXT NOT NULL, value TEXT NOT NULL,
+        PRIMARY KEY(profile_id, key))''',
+      '''CREATE TABLE IF NOT EXISTS skins(
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, spec TEXT NOT NULL,
+        profile_id TEXT REFERENCES profiles(id) ON DELETE CASCADE,
+        created INTEGER NOT NULL)''',
+      '''CREATE TABLE IF NOT EXISTS cache(
+        key TEXT PRIMARY KEY, json TEXT NOT NULL,
+        fetched INTEGER NOT NULL, ttl INTEGER NOT NULL)''',
     ],
   ];
 
@@ -345,6 +360,28 @@ class LibraryDb {
       (_track(r), r['n'] as int),
   ];
 
+  /// Más escuchadas en una franja horaria (hora local) y tipo de día
+  /// (fin de semana o no), para «Para ahora» (plan 2 · 01.21).
+  List<(Track, int)> topTracksAt(
+    String pid, {
+    required int fromHour,
+    required int toHour,
+    required bool weekend,
+    int? sinceMs,
+    int limit = 10,
+  }) => [
+    for (final r in db.select(
+      'SELECT t.json, count(*) n FROM plays p JOIN tracks t ON t.id = p.track_id '
+      'WHERE p.profile_id = ? AND p.at >= ? AND p.skipped = 0 '
+      "AND CAST(strftime('%H', p.at / 1000, 'unixepoch', 'localtime') AS INTEGER) "
+      'BETWEEN ? AND ? '
+      "AND (strftime('%w', p.at / 1000, 'unixepoch', 'localtime') IN ('0','6')) = ? "
+      'GROUP BY p.track_id ORDER BY n DESC LIMIT ?',
+      [pid, sinceMs ?? 0, fromHour, toHour, weekend ? 1 : 0, limit],
+    ))
+      (_track(r), r['n'] as int),
+  ];
+
   /// Veces que se escuchó cada canción.
   Map<String, int> playsByTrack(String pid) => _group(
     'SELECT track_id k, count(*) n FROM plays WHERE profile_id = ? '
@@ -503,6 +540,53 @@ class LibraryDb {
     'played = max(played, excluded.played)',
     [pid, episode, sec, played == true ? 1 : 0],
   );
+
+  // --- Ajustes por perfil (06.21) ---
+
+  /// Ajustes propios de [pid] (clave → valor JSON).
+  Map<String, String> profileSettings(String pid) => {
+    for (final r in db.select(
+      'SELECT key, value FROM profile_settings WHERE profile_id = ?',
+      [pid],
+    ))
+      r['key'] as String: r['value'] as String,
+  };
+
+  void saveProfileSettings(String pid, Map<String, String> values) => tx(() {
+    for (final e in values.entries) {
+      db.execute(
+        'INSERT OR REPLACE INTO profile_settings(profile_id, key, value) '
+        'VALUES(?, ?, ?)',
+        [pid, e.key, e.value],
+      );
+    }
+  });
+
+  // --- Caché de páginas con vencimiento (06.24) ---
+
+  /// JSON guardado para [key] y si ya venció (se muestra igual y se
+  /// refresca detrás).
+  (String, bool)? cacheGet(String key) {
+    final r = db.select('SELECT json, fetched, ttl FROM cache WHERE key = ?', [
+      key,
+    ]).firstOrNull;
+    if (r == null) return null;
+    final age = DateTime.now().millisecondsSinceEpoch - (r['fetched'] as int);
+    return (r['json'] as String, age > (r['ttl'] as int));
+  }
+
+  void cachePut(String key, String json, Duration ttl) => db.execute(
+    'INSERT OR REPLACE INTO cache(key, json, fetched, ttl) VALUES(?, ?, ?, ?)',
+    [key, json, DateTime.now().millisecondsSinceEpoch, ttl.inMilliseconds],
+  );
+
+  /// Borra lo vencido hace más de una semana.
+  int cachePrune() {
+    db.execute('DELETE FROM cache WHERE fetched + ttl < ?', [
+      DateTime.now().subtract(const Duration(days: 7)).millisecondsSinceEpoch,
+    ]);
+    return db.updatedRows;
+  }
 
   // --- Fuentes de audio (para ordenar la escalera por fiabilidad) ---
 

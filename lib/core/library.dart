@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'db.dart';
+import 'ytmusic.dart';
 import 'haptics.dart';
 import 'models.dart';
 import 'playlist_tools.dart';
@@ -79,6 +80,11 @@ class Library extends ChangeNotifier {
       await importLegacy(await SharedPreferences.getInstance());
     }
     profiles.addAll(_db.profiles());
+    YtMusic.cacheGet = _db.cacheGet;
+    YtMusic.cachePut = _db.cachePut;
+    try {
+      _db.cachePrune();
+    } catch (_) {}
     if (profiles.isEmpty) {
       profiles.add(Profile(_newId(), 'Yo', profileColors[0]));
       _saveProfiles();
@@ -432,6 +438,20 @@ class Library extends ChangeNotifier {
       p.id,
       limit: limit,
       sinceMs: since?.millisecondsSinceEpoch,
+    );
+  }
+
+  /// Más escuchadas a esta hora en días parecidos (últimos 30 días).
+  List<(Track, int)> topTracksNow(DateTime now, {int limit = 10}) {
+    final p = current;
+    if (p == null) return const [];
+    return _db.topTracksAt(
+      p.id,
+      fromHour: (now.hour - 2).clamp(0, 23),
+      toHour: (now.hour + 2).clamp(0, 23),
+      weekend: now.weekday >= DateTime.saturday,
+      sinceMs: now.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+      limit: limit,
     );
   }
 

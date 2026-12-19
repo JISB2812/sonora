@@ -154,7 +154,7 @@ void main() {
       "INSERT INTO playlist_items(playlist_id, pos, track_id) VALUES('l', 0, '1')",
     );
     final v3 = LibraryDb(raw);
-    expect(v3.userVersion, 3);
+    expect(v3.userVersion, LibraryDb.schemaVersion);
     final l = v3.playlists('p').single;
     expect(
       (l.name, l.pinned, l.description, l.tracks.single.title),

@@ -36,7 +36,7 @@ class NowPlayingPage extends StatefulWidget {
 }
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
-  late bool _lyrics = context.read<Settings>().showLyrics;
+  late bool _lyrics = context.read<Settings>().playerLayout == 'letra';
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +381,22 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   ) {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final immersive = context.select<Settings, bool>((s) => s.immersive);
-    Widget cover = o.skin.id == 'original'
+    final disco =
+        context.select<Settings, bool>((s) => s.playerLayout == 'disco') &&
+        o.skin.id != 'tocadiscos';
+    Widget cover = disco
+        // Diseño Disco: vinilo negro con el color del estilo (02.25, 03.36).
+        ? SkinCover(
+            SkinOpts(PlayerSkin.byId('tocadiscos'), {
+              'color': o.color.toARGB32(),
+              'variant': 2,
+              'motion': o.motion,
+            }),
+            t,
+            art,
+            key: ValueKey('disco-${t.id}'),
+          )
+        : o.skin.id == 'original'
         ? Artwork(t, key: ValueKey(t.id), size: art, high: true)
         : SkinCover(o, t, art, key: ValueKey(t.id));
     if (immersive && o.skin.id == 'original') {

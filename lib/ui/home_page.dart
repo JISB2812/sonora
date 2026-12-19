@@ -1,13 +1,18 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/image_cache.dart';
 import 'kit/components.dart';
+import 'kit/tokens.dart';
+import '../core/device_form.dart';
 
+import '../core/connect_service.dart';
 import '../core/downloads.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
+import '../core/para_ahora.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
 import '../core/suggestions.dart';
@@ -26,6 +31,7 @@ part 'home/actions.dart';
 part 'home/header.dart';
 part 'home/cards.dart';
 part 'home/sky.dart';
+part 'home/hero.dart';
 
 const moods = [
   ('Para entrenar', Icons.fitness_center, 'música para entrenar'),
@@ -40,6 +46,7 @@ const moods = [
 
 /// Nombre visible y categoría (filtro) de cada sección del Inicio.
 const homeSections = <String, (String, String)>{
+  'now': ('Para ahora', 'parati'),
   'continue': ('Seguir escuchando', 'tuyo'),
   'quick': ('Accesos rápidos', 'tuyo'),
   'suggest': ('Sugerencias para ti', 'parati'),
@@ -215,6 +222,12 @@ class _HomePageState extends State<HomePage> {
     ].take(10).toList();
     Widget box(Widget w) => SliverToBoxAdapter(child: w);
     switch (id) {
+      case 'now':
+        final now = ParaAhora.of(DateTime.now(), lib);
+        return [
+          if (!kIsWeb) box(const _ContinueElsewhere()),
+          if (now != null) box(_HomeHero(now)),
+        ];
       case 'continue':
         return [if (last != null) box(_ContinueCard(last))];
       case 'quick':

@@ -11,6 +11,7 @@ import 'controls.dart';
 import 'devices_sheet.dart';
 import 'now_playing.dart';
 import 'widgets.dart';
+import 'kit/tokens.dart';
 
 /// Abre el reproductor completo (también desde la barra lateral de la TV).
 void openNowPlaying(BuildContext context) =>
@@ -110,10 +111,13 @@ class PlayerBar extends StatelessWidget {
       ),
     );
 
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
+    final bar = Material(
+      color: wide
+          ? Theme.of(context).colorScheme.surfaceContainer
+          : Theme.of(context).colorScheme.surfaceContainerHigh,
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        verticalDirection: wide ? VerticalDirection.down : VerticalDirection.up,
         children: [
           if (!wide)
             // Progreso suave: interpola entre las actualizaciones del reproductor.
@@ -196,6 +200,25 @@ class PlayerBar extends StatelessWidget {
                   ),
           ),
         ],
+      ),
+    );
+    if (wide) return bar;
+    // Celular y tablet angosta: cápsula flotante con margen y sombra
+    // (plan 2 · 02.28); la barra de progreso queda abajo, dentro.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        SonoraTokens.s2,
+        SonoraTokens.s1,
+        SonoraTokens.s2,
+        SonoraTokens.s2,
+      ),
+      child: PhysicalModel(
+        color: Colors.transparent,
+        elevation: SonoraTokens.elev2,
+        shadowColor: Colors.black54,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: bar,
       ),
     );
   }
