@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sonora/core/audio_math.dart';
+import 'package:sonora/core/auto_backup.dart';
 import 'package:sonora/core/connect_service.dart';
 import 'package:sonora/core/greetings.dart';
 import 'package:sonora/core/library.dart';
@@ -105,5 +106,35 @@ void main() {
     lib.db.addPlay(pid, c, at: DateTime(2026, 12, 19, 10));
     final d = lib.db.playsByDay(pid);
     expect(d.map((e) => (e.$1, e.$2)), [('2026-12-19', 1), ('2026-12-18', 2)]);
+  });
+
+  test('respaldo semanal: cuándo toca y cuáles se borran', () {
+    final now = DateTime(2026, 12, 19);
+    expect(AutoBackup.due(null, now), isTrue);
+    expect(
+      AutoBackup.due(
+        now.subtract(const Duration(days: 3)).millisecondsSinceEpoch,
+        now,
+      ),
+      isFalse,
+    );
+    expect(
+      AutoBackup.due(
+        now.subtract(const Duration(days: 8)).millisecondsSinceEpoch,
+        now,
+      ),
+      isTrue,
+    );
+    expect(
+      AutoBackup.toPrune([
+        'sonora-auto-20261201.json',
+        'sonora-auto-20261208.json',
+        'sonora-auto-20261124.json',
+        'sonora-auto-20261215.json',
+        'sonora-auto-20261117.json',
+        'sonora-auto-20261219.json',
+      ]),
+      ['sonora-auto-20261117.json', 'sonora-auto-20261124.json'],
+    );
   });
 }

@@ -469,6 +469,8 @@ class _TrackListEditorState extends State<TrackListEditor> {
             child: EmptyState(
               pl == null ? Icons.favorite_outline : Icons.queue_music,
               pl == null ? 'Tocá ♥ en una canción para guardarla aquí.' : 'Lista vacía. Añadí canciones desde el menú ⋮ de cualquier canción.',
+              actionLabel: 'Buscar música',
+              onAction: () => EmptyState.goSearch(context),
             ),
           ),
         ],

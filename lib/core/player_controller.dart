@@ -172,12 +172,17 @@ class PlayerController extends ChangeNotifier {
   bool get hasPrevious => index > 0;
 
   /// Reemplaza la cola y reproduce desde [start].
+  /// De dónde salió la cola (plan 2 · 01.58): «Favoritas», «Para ahora»…
+  String? queueSource;
+
   Future<void> playList(
     List<Track> tracks, {
     int start = 0,
     Duration startAt = Duration.zero,
     bool autoplay = true,
+    String? from,
   }) async {
+    queueSource = from;
     queue
       ..clear()
       ..addAll(tracks);
@@ -293,7 +298,7 @@ class PlayerController extends ChangeNotifier {
     'error': error,
   };
 
-  Future<void> playTrack(Track t) => playList([t]);
+  Future<void> playTrack(Track t, {String? from}) => playList([t], from: from);
 
   void addToQueue(Track t) {
     Haptics.tap();

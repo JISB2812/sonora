@@ -14,7 +14,7 @@ class _HomeHero extends StatelessWidget {
     final player = context.read<PlayerController>();
     final seed = now.seed;
     final height = tv ? 230.0 : 210.0;
-    void play() => player.playTrack(seed);
+    void play() => player.playTrack(seed, from: now.title);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         SonoraTokens.s4,
@@ -147,7 +147,11 @@ class _ContinueElsewhere extends StatelessWidget {
       'tablet' => Icons.tablet_android,
       _ => Icons.smartphone,
     };
-    void go() => p.playList([t], startAt: Duration(seconds: pos));
+    void go() => p.playList(
+      [t],
+      startAt: Duration(seconds: pos),
+      from: 'otro equipo',
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         SonoraTokens.s4,

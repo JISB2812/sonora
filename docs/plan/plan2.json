@@ -463,7 +463,8 @@
   "q": "Mostrar «de: Mix Tarde» bajo la canción en reproductor.",
   "w": "Contexto de por qué suena.",
   "h": "Campo queueSource en PlayerController.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -2650,7 +2651,8 @@
   "q": "Respaldo local rotativo (últimas 4).",
   "w": "Protege ante corrupción.",
   "h": "Copia con backup API de SQLite.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 5,
@@ -4996,7 +4998,8 @@
   "q": "Cada vacío dice qué hacer y ofrece botón.",
   "w": "Cierra 11.05.",
   "h": "Revisar 12 vacíos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 10,

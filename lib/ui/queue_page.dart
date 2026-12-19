@@ -44,7 +44,12 @@ class QueuePage extends StatelessWidget {
         ),
         Expanded(
           child: p.queue.isEmpty
-              ? const EmptyState(Icons.queue_music, 'La cola está vacía')
+              ? EmptyState(
+                  Icons.queue_music,
+                  'La cola está vacía',
+                  actionLabel: 'Buscar algo para escuchar',
+                  onAction: () => EmptyState.goSearch(context),
+                )
               : ReorderableListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   itemCount: p.queue.length,
