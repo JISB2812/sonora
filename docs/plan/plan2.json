@@ -136,7 +136,8 @@
   "q": "Línea de tiempo «Hoy / Ayer / Esta semana» con lo escuchado.",
   "w": "Encontrar «esa canción de ayer» hoy requiere memoria.",
   "h": "Consulta agrupada por fecha en db.dart; vista con cabeceras fijas.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.28"
  },
  {
   "c": 0,
@@ -3100,7 +3101,8 @@
   "q": "Cierra 07.07: filtros por país y votos.",
   "w": "Radios locales de Argentina.",
   "h": "Parámetros countrycode y order=votes.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.28"
  },
  {
   "c": 6,
@@ -4032,7 +4034,8 @@
   "q": "Ocultar pantalla de PIN en recientes.",
   "w": "Privacidad básica.",
   "h": "FLAG_SECURE solo en esa pantalla.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.28"
  },
  {
   "c": 8,
@@ -4056,7 +4059,8 @@
   "q": "Borrar datos de un solo perfil.",
   "w": "Control granular.",
   "h": "Botón en perfil.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.28"
  },
  {
   "c": 8,

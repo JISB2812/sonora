@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'kit/components.dart';
 
 import '../core/library.dart';
+import '../core/platform.dart';
 
 Future<String?> askName(
   BuildContext context,
@@ -48,6 +49,15 @@ Future<String?> askPin(
   final ctrl = TextEditingController();
   final shake = ShakeController();
   String? error;
+  // Sin capturas de pantalla mientras está abierto (plan 2 · 09.30).
+  void secure(bool on) {
+    if (!isAndroid) return;
+    const MethodChannel('sonora/platform')
+        .invokeMethod('secure', {'on': on})
+        .catchError((_) => null);
+  }
+
+  secure(true);
   return showDialog<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -104,7 +114,7 @@ Future<String?> askPin(
         );
       },
     ),
-  );
+  ).whenComplete(() => secure(false));
 }
 
 /// Abre el perfil [p], pidiendo su PIN si lo tiene.

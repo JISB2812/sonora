@@ -215,6 +215,19 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Historial con fecha, agrupado por día (más reciente primero).
+  List<(DateTime, List<(DateTime, Track)>)> historyByDay({int limit = 400}) {
+    final p = current;
+    if (p == null) return const [];
+    final out = <(DateTime, List<(DateTime, Track)>)>[];
+    for (final e in _db.recentPlays(p.id, limit: limit)) {
+      final day = DateTime(e.$1.year, e.$1.month, e.$1.day);
+      if (out.isEmpty || out.last.$1 != day) out.add((day, []));
+      out.last.$2.add(e);
+    }
+    return out;
+  }
+
   /// Preferencia de vista por pantalla y perfil (plan 2 · 01.36), p. ej.
   /// el orden elegido en Favoritas o en una lista.
   String? viewPref(String screen) {
