@@ -19,13 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # Revisa el árbol actual (lo que se publica); en el historial viejo hay
+      # claves falsas de pruebas ya marcadas en el código.
       - name: Buscar secretos (gitleaks)
         run: |
           v=8.28.0
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" | tar xz gitleaks
-          ./gitleaks git . --no-banner --redact
+          ./gitleaks dir . --no-banner --redact
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
