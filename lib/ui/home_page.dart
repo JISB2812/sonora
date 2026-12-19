@@ -77,7 +77,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  String _filter = 'todo';
+  late String _filter = context.read<Library>().viewPref('home') ?? 'todo';
   int _refresh = 0;
 
   String _greeting() {
@@ -172,7 +172,13 @@ class _HomePageState extends State<HomePage> {
                         selected: _filter == id,
                         showCheckmark: false,
                         shape: const StadiumBorder(),
-                        onSelected: (_) => setState(() => _filter = id),
+                        onSelected: (_) {
+                          setState(() => _filter = id);
+                          context.read<Library>().setViewPref(
+                            'home',
+                            id == 'todo' ? null : id,
+                          );
+                        },
                       ),
                     ),
                 ],

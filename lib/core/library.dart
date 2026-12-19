@@ -215,6 +215,18 @@ class Library extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Preferencia de vista por pantalla y perfil (plan 2 · 01.36), p. ej.
+  /// el orden elegido en Favoritas o en una lista.
+  String? viewPref(String screen) {
+    final p = current;
+    return p == null ? null : _db.get(p.id, 'view:$screen');
+  }
+
+  void setViewPref(String screen, String? value) {
+    final p = current;
+    if (p != null) _db.set(p.id, 'view:$screen', value);
+  }
+
   List<Track> withoutBlocked(Iterable<Track> ts) => [
     for (final t in ts)
       if (!isBlocked(t)) t,

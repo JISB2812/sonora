@@ -32,6 +32,25 @@ class _TrackListEditorState extends State<TrackListEditor> {
 
   Playlist? get _pl => widget.playlist;
 
+  String get _screen => _pl == null ? 'favorites' : 'list:${_pl!.id}';
+
+  @override
+  void initState() {
+    super.initState();
+    // Se recuerda el orden elegido en esta pantalla (plan 2 · 01.36).
+    final saved = context.read<Library>().viewPref(_screen);
+    final s = TrackSort.values.where((e) => e.name == saved).firstOrNull;
+    if (s != null) _f = _f.copyWith(sort: s);
+  }
+
+  void _setSort(TrackSort s) {
+    setState(() => _f = _f.copyWith(sort: s));
+    context.read<Library>().setViewPref(
+      _screen,
+      s == TrackSort.custom ? null : s.name,
+    );
+  }
+
   List<Track> _source(Library lib) => _pl?.tracks ?? lib.favorites;
 
   @override
@@ -392,7 +411,7 @@ class _TrackListEditorState extends State<TrackListEditor> {
                 tooltip: 'Ordenar',
                 icon: const Icon(Icons.sort),
                 initialValue: _f.sort,
-                onSelected: (s) => setState(() => _f = _f.copyWith(sort: s)),
+                onSelected: _setSort,
                 itemBuilder: (_) => [
                   for (final e in _sortNames.entries)
                     if (pl != null ||

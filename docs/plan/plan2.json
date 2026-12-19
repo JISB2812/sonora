@@ -196,7 +196,8 @@
   "q": "Cada lista recuerda su orden y filtro por perfil.",
   "w": "Hoy se resetea al salir; repetición molesta.",
   "h": "Guardar en tabla kv 'view:<id>' del perfil.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 0,
@@ -1068,8 +1069,8 @@
   "q": "Al cambiar skin, transición de color 400 ms en vez de salto.",
   "w": "Cambio de tema brusco resulta molesto.",
   "h": "AnimatedTheme + ThemeExtension.lerp de tokens.",
-  "estado": "Parcial",
-  "since": "1.23"
+  "estado": "Hecho",
+  "since": "1.25"
  },
  {
   "c": 2,
