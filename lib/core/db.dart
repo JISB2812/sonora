@@ -572,6 +572,16 @@ class LibraryDb {
   // --- Ajustes por perfil (06.21) ---
 
   /// Ajustes propios de [pid] (clave → valor JSON).
+  /// Últimas escuchas con fecha (historial por día, plan 2 · 01.31).
+  List<(DateTime, Track)> recentPlays(String pid, {int limit = 400}) => [
+    for (final r in db.select(
+      'SELECT p.at, t.json FROM plays p JOIN tracks t ON t.id = p.track_id '
+      'WHERE p.profile_id = ? ORDER BY p.at DESC LIMIT ?',
+      [pid, limit],
+    ))
+      (DateTime.fromMillisecondsSinceEpoch(r['at'] as int), _track(r)),
+  ];
+
   // --- Grafo de co-escucha (v6) ---
 
   /// Vida media del peso de una transición.

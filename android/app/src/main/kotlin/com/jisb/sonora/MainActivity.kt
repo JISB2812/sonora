@@ -84,6 +84,15 @@ class MainActivity : AudioServiceActivity() {
                             startActivityForResult(i, LISTEN_CODE)
                         }
                     }
+                    // Bloqueo de capturas mientras se escribe un PIN (plan 2 · 09.30).
+                    "secure" -> {
+                        if (call.argument<Boolean>("on") == true) {
+                            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                        result.success(true)
+                    }
                     "canListen" -> result.success(
                         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) != null
                     )
