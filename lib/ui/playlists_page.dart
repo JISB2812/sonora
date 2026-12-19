@@ -13,6 +13,7 @@ import 'profiles_page.dart' show askName;
 import 'artist_page.dart' show openArtist;
 import 'track_list_editor.dart';
 import 'widgets.dart';
+import 'kit/undo.dart';
 
 /// Listas: inteligentes (automáticas), propias e importadas de Spotify,
 /// más tus artistas seguidos.
@@ -594,14 +595,10 @@ class FollowedArtistsPage extends StatelessWidget {
               trailing: TextButton(
                 onPressed: () {
                   lib.toggleFollow(a);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Dejaste de seguir a $a'),
-                      action: SnackBarAction(
-                        label: 'Deshacer',
-                        onPressed: () => lib.toggleFollow(a),
-                      ),
-                    ),
+                  Undo.push(
+                    'Dejaste de seguir a $a',
+                    () => lib.toggleFollow(a),
+                    messenger: ScaffoldMessenger.of(context),
                   );
                 },
                 child: const Text('Dejar de seguir'),

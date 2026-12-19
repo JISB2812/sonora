@@ -356,14 +356,46 @@ class MusicSource {
   final Map<String, (AudioSource, DateTime)> _urlCache = {};
   DateTime? _explodeBlockedUntil;
 
-  /// Resuelve por adelantado la URL de la próxima canción.
+  /// Cola de resolución anticipada (plan 2 · 05.24): hasta 2 a la vez, sin
+  /// repetir lo que ya está en caché o en curso.
+  final Set<String> _prefetching = {};
+  final List<(String, AudioQuality)> _prefetchQueue = [];
+  static const prefetchConcurrency = 2;
+
+  /// Resuelve por adelantado la URL de las próximas canciones.
   void prefetch(String id, AudioQuality quality) {
-    if (kIsWeb || _urlCache.containsKey('$id:${quality.name}')) return;
-    audioUrl(id, quality: quality).then((_) {}, onError: (_) {});
+    final key = '$id:${quality.name}';
+    if (kIsWeb || _urlCache.containsKey(key) || _prefetching.contains(key)) {
+      return;
+    }
+    if (_prefetchQueue.any((e) => e.$1 == id && e.$2 == quality)) return;
+    _prefetchQueue.add((id, quality));
+    _pumpPrefetch();
+  }
+
+  void _pumpPrefetch() {
+    while (_prefetching.length < prefetchConcurrency &&
+        _prefetchQueue.isNotEmpty) {
+      final (id, q) = _prefetchQueue.removeAt(0);
+      final key = '$id:${q.name}';
+      _prefetching.add(key);
+      audioUrl(id, quality: q).then((_) {}, onError: (_) {}).whenComplete(() {
+        _prefetching.remove(key);
+        _pumpPrefetch();
+      });
+    }
   }
 
   /// Respaldo: otro equipo de la casa resuelve el audio (lo pone Connect).
   Future<AudioSource?> Function(String id, AudioQuality q)? helper;
+
+  /// En la TV se pide primero al celular (plan 2 · 05.23): YouTube frena más
+  /// a las TV. También se adelanta si el extractor propio falló 2 veces
+  /// seguidas.
+  bool preferHelper = false;
+  int _nativeFailStreak = 0;
+
+  bool get _helperFirst => preferHelper || _nativeFailStreak >= 2;
 
   /// Dirección directa de YouTube (sin el proxy local), para otro equipo.
   Future<AudioSource> rawAudioUrl(String id, AudioQuality quality) =>
@@ -377,6 +409,20 @@ class MusicSource {
   }) async {
     final errors = <String>[];
     final sw = Stopwatch()..start();
+    if (useHelper && !skipNative && isAndroid && _helperFirst) {
+      final h = helper;
+      if (h != null) {
+        try {
+          final a = await h(id, quality).timeout(Timeouts.resolve);
+          if (a != null) {
+            _record('celular', true, sw.elapsedMilliseconds);
+            return a;
+          }
+        } catch (e) {
+          errors.add('Celular: $e');
+        }
+      }
+    }
     if (skipNative) {
     } else if (isAndroid) {
       try {
@@ -387,11 +433,14 @@ class MusicSource {
             })
             .timeout(Timeouts.resolve);
         _record('newpipe', true, sw.elapsedMilliseconds);
+        _nativeFailStreak = 0;
         return AudioSource(Uri.parse(r!['url']!), {'User-Agent': r['ua']!});
       } catch (e) {
         _record('newpipe', false, 0);
+        _nativeFailStreak++;
         errors.add('NewPipe: $e');
-        final h = useHelper ? helper : null;
+        // Si ya se probó primero el celular, no repetir.
+        final h = useHelper && !_helperFirst ? helper : null;
         if (h != null) {
           final a = await h(id, quality);
           if (a != null) {

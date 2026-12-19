@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/player_controller.dart';
 import 'widgets.dart';
+import 'kit/undo.dart';
 
 class QueuePage extends StatelessWidget {
   const QueuePage({super.key});
@@ -10,16 +11,10 @@ class QueuePage extends StatelessWidget {
   void _remove(BuildContext context, PlayerController p, int i) {
     final t = p.queue[i];
     p.removeFromQueue(i);
-    final m = ScaffoldMessenger.of(context);
-    m.hideCurrentSnackBar();
-    m.showSnackBar(
-      SnackBar(
-        content: Text('Quitaste "${t.title}"'),
-        action: SnackBarAction(
-          label: 'Deshacer',
-          onPressed: () => p.insertAt(i, t),
-        ),
-      ),
+    Undo.push(
+      'Quitaste «${t.title}»',
+      () => p.insertAt(i, t),
+      messenger: ScaffoldMessenger.of(context),
     );
   }
 

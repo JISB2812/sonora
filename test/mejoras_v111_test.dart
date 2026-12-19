@@ -126,7 +126,7 @@ void main() {
 
   test('registro: oculta URLs completas y claves', () {
     final s = Diag.sanitize(
-      'fallo https://rr3.googlevideo.com/videoplayback?c=ANDROID_VR&itag=251&sig=XYZ key=AIzaSyA1234567890abcdef',
+      'fallo https://rr3.googlevideo.com/videoplayback?c=ANDROID_VR&itag=251&sig=XYZ key=AIzaSyA1234567890abcdef', // gitleaks:allow (clave falsa de prueba)
     );
     expect(s, contains('<rr3.googlevideo.com c=ANDROID_VR itag=251>'));
     expect(s, isNot(contains('sig=XYZ')));

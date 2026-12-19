@@ -6,7 +6,7 @@ import 'models.dart';
 import 'player_controller.dart';
 
 /// Gancho de pruebas automáticas (solo web con --dart-define=SONORA_TEST=true):
-/// window.sonoraTest('play:[urls]') y window.sonoraTest('state').
+/// window.sonoraTest('play:[urls]'), 'history:[…]' y 'state'.
 void installTestHook(PlayerController p) {
   String run(String cmd) {
     if (cmd.startsWith('play:')) {
@@ -21,6 +21,19 @@ void installTestHook(PlayerController p) {
             durationSec: 35,
           ),
       ]);
+      return 'ok';
+    }
+    if (cmd.startsWith('history:')) {
+      // Historial de ejemplo para capturas: [{id,title,artist}, …].
+      for (final m in (jsonDecode(cmd.substring(8)) as List).reversed) {
+        p.library.addToHistory(
+          Track(
+            id: m['id'] as String,
+            title: m['title'] as String,
+            artist: m['artist'] as String,
+          ),
+        );
+      }
       return 'ok';
     }
     if (cmd.startsWith('seek:')) {

@@ -469,11 +469,15 @@ class PlayerController extends ChangeNotifier {
         _scheduleScrobble(t, token);
       }
       // Precarga la URL de la siguiente para que el cambio sea inmediato.
+      // Las 2 siguientes entran a la cola de resolución (05.24).
+      for (var k = i + 1; k < queue.length && k <= i + 2; k++) {
+        final t2 = queue[k];
+        if (t2.isSong && downloads.localPath(t2.id) == null) {
+          source.prefetch(t2.id, settings.quality);
+        }
+      }
       if (i + 1 < queue.length) {
         final nx = queue[i + 1];
-        if (nx.isSong && downloads.localPath(nx.id) == null) {
-          source.prefetch(nx.id, settings.quality);
-        }
         if (nx.isSong && settings.normalize) source.loudness(nx.id);
         // Portada de la siguiente lista antes de que suene.
         ImageDiskCache.prefetch(nx.thumbHigh);

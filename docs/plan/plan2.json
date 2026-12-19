@@ -9,7 +9,8 @@
   "q": "Botón en Inicio que arma una cola según hora, día y último uso, sin elegir nada.",
   "w": "Reduce la decisión inicial; hoy hay que buscar o elegir un mix.",
   "h": "Reglas en suggestions.dart (hora, historial 14 días, skips) + radio YTM de semilla.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -21,7 +22,8 @@
   "q": "Aviso «Seguías escuchando X en el celular» al abrir la TV o Windows.",
   "w": "Une la sincronización LAN con la reanudación; hoy hay que buscar la canción.",
   "h": "Leer última sesión del perfil emparejado vía sync_service; tarjeta descartable en Inicio.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -33,7 +35,8 @@
   "q": "Desde encender la TV hasta sonar música en máx. 3 pulsaciones del control.",
   "w": "En TV cada paso con D-pad cuesta; métrica clara de calidad.",
   "h": "Foco inicial en «Para ahora», fila «Continuar» primera, OK reproduce.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -45,7 +48,8 @@
   "q": "Cualquier acción destructiva (quitar, borrar, vaciar cola) muestra «Deshacer» 8 s.",
   "w": "Hoy solo algunas acciones lo tienen; evita miedo a tocar.",
   "h": "Servicio UndoStack único en notices.dart; registrar acción + inversa.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -81,7 +85,8 @@
   "q": "Mostrar portada, título y onda de «preparando» al instante al tocar.",
   "w": "La espera sin feedback se percibe como fallo.",
   "h": "Estado optimista en PlayerController antes de resolver URL.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.24"
  },
  {
   "c": 0,
@@ -528,7 +533,8 @@
   "q": "Cabecera de Inicio con la recomendación principal a ancho completo y degradado.",
   "w": "Primera impresión más editorial y menos lista.",
   "h": "Widget HomeHero; imagen 1200 px YTM; texto sobre velo 60 %.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 1,
@@ -540,7 +546,8 @@
   "q": "Elegir layout Clásico (portada), Disco (vinilo) o Letra (letra a pantalla) independiente del skin.",
   "w": "Separar forma (layout) de color (skin) multiplica combinaciones sin código extra.",
   "h": "Settings.playerLayout; now_playing compone layout + skin.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 1,
@@ -578,7 +585,8 @@
   "q": "Mini reproductor como cápsula flotante con margen y sombra, no barra pegada.",
   "w": "Estilo actual moderno; separa contenido de control.",
   "h": "PlayerBar con margin 8, radio 20, blur de fondo.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.24"
  },
  {
   "c": 1,
@@ -1973,7 +1981,8 @@
   "q": "Si la TV recibió anti-bot 2 veces en 10 min, pedir URLs al celular sin esperar fallo.",
   "w": "Evita la espera de cada error en TV.",
   "h": "Contador en MusicSource + preferencia helper.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 4,
@@ -1985,7 +1994,8 @@
   "q": "Resolver URLs de las próximas 3 canciones en segundo plano.",
   "w": "Cambio instantáneo de pista.",
   "h": "Worker con concurrencia 2 y caché TTL.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 4,
@@ -2430,7 +2440,8 @@
   "q": "Cierra 06.13: skin, EQ, layout y acento propios de cada persona.",
   "w": "En una TV familiar cada uno quiere su estilo.",
   "h": "Tabla profile_settings(profile, key, value) con herencia de globales.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2442,7 +2453,8 @@
   "q": "Guardar estilos creados por el usuario (JSON de tokens).",
   "w": "Base del editor de skin.",
   "h": "Tabla skins(id, name, spec, created, profile).",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2454,7 +2466,8 @@
   "q": "Diagrama ER y diccionario de columnas.",
   "w": "Facilita migraciones seguras.",
   "h": "docs/db/esquema.md generado desde PRAGMA.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2466,7 +2479,8 @@
   "q": "Tabla cache(key, json, fetched, ttl) para Inicio, artista, álbum.",
   "w": "Pantallas instantáneas offline.",
   "h": "Limpieza por TTL en el scheduler.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 5,
@@ -2946,7 +2960,8 @@
   "q": "Seguir la última versión y probarla en la sonda.",
   "w": "YouTube cambia; versiones viejas fallan.",
   "h": "Dependabot en build.gradle + sonda.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 6,
@@ -3873,7 +3888,8 @@
   "q": "Escaneo de historial y bloqueo de secretos en commits.",
   "w": "El repo es público; cualquier fuga es permanente.",
   "h": "gitleaks en CI + push protection de GitHub.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.24"
  },
  {
   "c": 8,
@@ -3921,7 +3937,8 @@
   "q": "Revisar /resolve, /sync, /pair: solo LAN privada y firmados.",
   "w": "Superficie de ataque en red doméstica.",
   "h": "Validar IP privada + firma en todos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 8,
@@ -4353,7 +4370,8 @@
   "q": "Análisis, tests, golden y tamaño antes de construir releases.",
   "w": "Hoy se publica aunque falten pruebas visuales.",
   "h": "Job quality como needs de build.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 9,
@@ -4871,7 +4889,7 @@
   "q": "Formato: qué pasó + qué hago ahora (botón).",
   "w": "Errores técnicos asustan.",
   "h": "Plantilla en notices.dart.",
-  "estado": "Parcial",
+  "estado": "Hecho",
   "since": "1.23"
  },
  {
@@ -4884,7 +4902,8 @@
   "q": "Descripción de 1 línea por cada uno de los 15 estilos.",
   "w": "Elegir estilo por nombre en inglés no dice nada.",
   "h": "Ej.: «Aurora: verdes boreales suaves».",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 10,
@@ -5316,7 +5335,8 @@
   "q": "Meta: 0 fallos visibles de reproducción en TV y celular en 2 semanas.",
   "w": "Enfoca esfuerzo en lo que más molesta.",
   "h": "Registro de fallos por día en Diag.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 11,
@@ -5341,7 +5361,8 @@
   "q": "Solo calidad, estilo y bugs en v1.23–v1.24.",
   "w": "Muchas funciones, poca pulida.",
   "h": "Regla en hoja de ruta.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 11,
@@ -5353,7 +5374,8 @@
   "q": "Cada fase de este plan requiere tu OK antes de empezar.",
   "w": "Control del rumbo.",
   "h": "Tarjeta de aprobación por fase.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.24"
  },
  {
   "c": 11,

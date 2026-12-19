@@ -12,6 +12,7 @@ import 'core/connect_service.dart';
 import 'core/device_form.dart';
 import 'core/diag.dart';
 import 'core/metrics.dart';
+import 'core/profile_settings.dart';
 import 'core/android_extras.dart';
 import 'core/cleanup.dart';
 import 'core/test_hook.dart'
@@ -62,6 +63,7 @@ Future<void> main() async {
   await library.load();
   final settings = Settings();
   await settings.load();
+  bindProfileSettings(library, settings);
   await DeviceInfo.init();
   final source = MusicSource()..stats = library.db;
   final downloads = Downloads(source, settings, library.db);
@@ -72,6 +74,7 @@ Future<void> main() async {
 
   final connect = ConnectService(player);
   source.helper = connect.resolveViaController;
+  source.preferHelper = DeviceInfo.form == DeviceForm.tv;
   final sync = SyncService(connect, library);
   if (!kIsWeb) {
     await sync.start();

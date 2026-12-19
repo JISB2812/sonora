@@ -41,6 +41,13 @@ class RemoteDevice {
 
   /// Tipo de equipo (phone, tablet, tv, desktop; '' si no lo dice).
   String form = '';
+
+  /// Lo que suena (o sonó) en ese equipo, para «Seguías en…» (01.22).
+  Track? nowPlaying;
+  int npPos = 0;
+  bool npPlaying = false;
+  String npProfile = '';
+  DateTime? npAt;
 }
 
 class _WsLink implements RemoteLink {
@@ -213,8 +220,23 @@ class ConnectService extends ChangeNotifier {
     'kind': Platform.operatingSystem,
     'b': kBuild,
     'f': DeviceInfo.form.name,
+    ...?_nowPlaying(),
     ...?announceExtra?.call(),
   };
+
+  /// Canción actual de este equipo, para que otro ofrezca continuarla.
+  Map<String, Object?>? _nowPlaying() {
+    final t = player.current;
+    if (t == null || player.isRemote || !t.isSong) return null;
+    return {
+      'np': {
+        't': t.toJson(),
+        's': player.position.inSeconds,
+        'p': player.playing,
+        'u': player.library.current?.name ?? '',
+      },
+    };
+  }
 
   /// Direcciones de broadcast de cada red de este equipo (x.y.z.255), además
   /// de la general: muchos routers y celulares descartan 255.255.255.255.
@@ -293,6 +315,22 @@ class ConnectService extends ChangeNotifier {
       ..rev = (m['r'] as num?)?.toInt() ?? 0
       ..build = (m['b'] as num?)?.toInt() ?? 0
       ..form = m['f'] as String? ?? '';
+    final np = m['np'];
+    if (np is Map) {
+      try {
+        final t = Track.fromJson((np['t'] as Map).cast<String, dynamic>());
+        final changed =
+            existing.nowPlaying?.id != t.id ||
+            existing.npPlaying != (np['p'] == true);
+        existing
+          ..nowPlaying = t
+          ..npPos = (np['s'] as num?)?.toInt() ?? 0
+          ..npPlaying = np['p'] == true
+          ..npProfile = np['u'] as String? ?? ''
+          ..npAt = DateTime.now();
+        if (changed) notifyListeners();
+      } catch (_) {}
+    }
     // Contestar directo al que se anunció: aunque los avisos solo viajen
     // en un sentido, los dos equipos se ven.
     if (isNew) {
@@ -414,8 +452,19 @@ class ConnectService extends ChangeNotifier {
 
   // ---------- Receptor ----------
 
+  /// Endpoints LAN mínimos (plan 2 · 09.25): solo red local y nunca desde
+  /// un navegador (una página web de la red no puede usar Sonora).
+  static bool allowRequest(InternetAddress? ip, String? origin) =>
+      ip != null && isLocalAddress(ip) && (origin == null || origin.isEmpty);
+
   Future<void> _onRequest(HttpRequest req) async {
     final ip0 = req.connectionInfo?.remoteAddress;
+    if (!allowRequest(ip0, req.headers.value('origin'))) {
+      req.response
+        ..statusCode = HttpStatus.forbidden
+        ..close();
+      return;
+    }
     if (req.uri.path == '/hello' && ip0 != null && isLocalAddress(ip0)) {
       req.response
         ..headers.contentType = ContentType.json

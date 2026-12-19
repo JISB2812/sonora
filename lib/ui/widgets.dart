@@ -375,6 +375,7 @@ class Pressable extends StatefulWidget {
 class _PressableState extends State<Pressable> {
   bool _down = false;
   bool _focus = false;
+  double _width = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -383,11 +384,15 @@ class _PressableState extends State<Pressable> {
     final tk = context.tokens;
     // Foco de TV (03.22): crece 8 %, borde claro y sombra; en táctil
     // encoge al presionar (respuesta inmediata, 03.23).
+    // Elementos anchos (tarjeta destacada) crecen poco para no salirse.
+    final wideItem = _width > 480;
     final scale = still
         ? 1.0
         : (_down
               ? SonoraTokens.pressScale
-              : (_focus ? (tv ? SonoraTokens.focusScale : 1.04) : 1.0));
+              : (_focus
+                    ? (wideItem ? 1.02 : (tv ? SonoraTokens.focusScale : 1.04))
+                    : 1.0));
     Widget child = widget.child;
     if (tv) {
       child = AnimatedContainer(
@@ -415,6 +420,13 @@ class _PressableState extends State<Pressable> {
         child: child,
       );
     }
+    final content = child;
+    child = LayoutBuilder(
+      builder: (_, c) {
+        _width = c.maxWidth.isFinite ? c.maxWidth : 0;
+        return content;
+      },
+    );
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,

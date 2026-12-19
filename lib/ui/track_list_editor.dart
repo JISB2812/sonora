@@ -7,6 +7,7 @@ import '../core/player_controller.dart';
 import '../core/playlist_tools.dart';
 import 'playlists_page.dart' show pickPlaylist, pickStyle;
 import 'widgets.dart';
+import 'kit/undo.dart';
 
 /// Lista de canciones editable (una lista propia o tus favoritos):
 /// buscar, filtrar por artista, estilo, duración y fecha, ordenar,
@@ -56,15 +57,12 @@ class _TrackListEditorState extends State<TrackListEditor> {
 
   void _snack(String text, {VoidCallback? undo}) {
     final m = ScaffoldMessenger.of(context);
+    if (undo != null) {
+      Undo.push(text, undo, messenger: m);
+      return;
+    }
     m.hideCurrentSnackBar();
-    m.showSnackBar(
-      SnackBar(
-        content: Text(text),
-        action: undo == null
-            ? null
-            : SnackBarAction(label: 'Deshacer', onPressed: undo),
-      ),
-    );
+    m.showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _remove(Library lib, List<Track> tracks) async {

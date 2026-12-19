@@ -9,6 +9,28 @@ import 'models.dart';
 /// Cliente mínimo de YouTube Music (innertube WEB_REMIX):
 /// búsqueda de canciones con paginación y radio (lista "next").
 class YtMusic {
+  /// Caché de páginas (06.24): la conecta Library con la tabla `cache`.
+  static (String, bool)? Function(String key)? cacheGet;
+  static void Function(String key, String json, Duration ttl)? cachePut;
+  static const pageTtl = Duration(hours: 12);
+
+  /// browse con caché: fresca → sin red; vencida → red y, si falla, la vieja.
+  Future<Map<String, dynamic>> _browseCached(String browseId) async {
+    final key = 'ytm:browse:$browseId';
+    final hit = cacheGet?.call(key);
+    if (hit != null && !hit.$2) {
+      return jsonDecode(hit.$1) as Map<String, dynamic>;
+    }
+    try {
+      final data = await _post('browse', {'browseId': browseId});
+      cachePut?.call(key, jsonEncode(data), pageTtl);
+      return data;
+    } catch (_) {
+      if (hit != null) return jsonDecode(hit.$1) as Map<String, dynamic>;
+      rethrow;
+    }
+  }
+
   static final _base = Uri.parse('https://music.youtube.com/youtubei/v1/');
   static const _songsFilter = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
   static const _albumsFilter = 'EgWKAQIYAWoMEA4QChADEAQQCRAF';
@@ -281,7 +303,7 @@ class YtMusic {
 
   /// Canciones de un álbum en orden, con sus datos.
   Future<(Album, List<Track>)> album(String browseId) async {
-    final data = await _post('browse', {'browseId': browseId});
+    final data = await _browseCached(browseId);
     return parseAlbum(browseId, data);
   }
 
@@ -405,7 +427,7 @@ class YtMusic {
 
   /// Página completa de un artista.
   Future<ArtistData> artist(String browseId) async {
-    final data = await _post('browse', {'browseId': browseId});
+    final data = await _browseCached(browseId);
     return parseArtist(browseId, data);
   }
 

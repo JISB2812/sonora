@@ -25,6 +25,7 @@ import 'search_page.dart';
 import 'settings_page.dart';
 import 'kit/tv_focus.dart';
 import 'widgets.dart';
+import 'kit/undo.dart';
 
 /// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
 final shellTab = ValueNotifier<int>(0);
@@ -218,6 +219,8 @@ class _AppShellState extends State<AppShell> {
           player.seekRelative(-10),
       // Teclado de PC.
       const SingleActivator(LogicalKeyboardKey.space): player.togglePlay,
+      const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () =>
+          Undo.undoLast(),
       const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
           player.next,
       const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true):

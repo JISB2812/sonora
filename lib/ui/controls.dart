@@ -5,6 +5,7 @@ import '../core/chapters.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
+import 'kit/undo.dart';
 
 class TransportControls extends StatelessWidget {
   const TransportControls({
@@ -296,21 +297,10 @@ class _FavoriteButtonState extends State<FavoriteButton>
           _c.forward(from: 0);
           return;
         }
-        final m = ScaffoldMessenger.maybeOf(context);
-        m?.hideCurrentSnackBar();
-        m?.showSnackBar(
-          SnackBar(
-            content: const Text('Quitada de favoritos'),
-            action: SnackBarAction(
-              label: 'Deshacer',
-              onPressed: () {
-                if (!lib.isFavorite(widget.track)) {
-                  lib.toggleFavorite(widget.track);
-                }
-              },
-            ),
-          ),
-        );
+        final t = widget.track;
+        Undo.push('Quitada de favoritos', () {
+          if (!lib.isFavorite(t)) lib.toggleFavorite(t);
+        }, messenger: ScaffoldMessenger.maybeOf(context));
       },
       icon: ScaleTransition(
         scale: _scale,

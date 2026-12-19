@@ -107,6 +107,35 @@ class SkinPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: Text(
+            'Diseño del reproductor',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        SegmentedButton<String>(
+          segments: const [
+            ButtonSegment(
+              value: 'clasico',
+              icon: Icon(Icons.crop_square),
+              label: Text('Clásico'),
+            ),
+            ButtonSegment(
+              value: 'disco',
+              icon: Icon(Icons.album),
+              label: Text('Disco'),
+            ),
+            ButtonSegment(
+              value: 'letra',
+              icon: Icon(Icons.lyrics_outlined),
+              label: Text('Letra'),
+            ),
+          ],
+          selected: {s.playerLayout},
+          onSelectionChanged: (v) => s.setPlayerLayout(v.first),
+        ),
+        const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.format_paint_outlined),

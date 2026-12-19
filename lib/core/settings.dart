@@ -80,6 +80,7 @@ const genreChoices = [
 
 /// Secciones del Inicio, en su orden por defecto.
 const homeSectionIds = [
+  'now',
   'continue',
   'quick',
   'suggest',
@@ -113,6 +114,10 @@ class Settings extends ChangeNotifier {
   String eqPreset = 'Plano';
   bool normalize = false;
   bool showLyrics = true;
+
+  /// Diseño del reproductor (plan 2 · 02.25): 'clasico' (portada),
+  /// 'disco' (vinilo) o 'letra' (letra a pantalla). Independiente del estilo.
+  String playerLayout = 'letra';
   bool onboarded = false;
   int accent = 0xFFFF5A5F;
   bool pureBlack = false;
@@ -207,6 +212,8 @@ class Settings extends ChangeNotifier {
     if (!eqPresets.containsKey(eqPreset)) eqPreset = 'Plano';
     normalize = _p.getBool('normalize') ?? true;
     showLyrics = _p.getBool('lyrics') ?? true;
+    playerLayout =
+        _p.getString('playerLayout') ?? (showLyrics ? 'letra' : 'clasico');
     onboarded = _p.getBool('onboarded') ?? false;
     accent = _p.getInt('accent') ?? accent;
     pureBlack = _p.getBool('pureBlack') ?? false;
@@ -229,8 +236,10 @@ class Settings extends ChangeNotifier {
     pureMode = _p.getBool('pureMode') ?? false;
     final ho = _p.getStringList('homeOrder') ?? const [];
     homeOrder = [
+      // «Para ahora» (v1.24) va arriba aunque el orden sea anterior.
+      if (!ho.contains('now')) 'now',
       ...ho.where(homeSectionIds.contains),
-      ...homeSectionIds.where((e) => !ho.contains(e)),
+      ...homeSectionIds.where((e) => e != 'now' && !ho.contains(e)),
     ];
     homeHidden = (_p.getStringList('homeHidden') ?? const []).toSet();
     homeDensity = (_p.getInt('homeDensity') ?? 1).clamp(0, 2);
@@ -266,6 +275,54 @@ class Settings extends ChangeNotifier {
     }
     style = AppStyle
         .values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
+  }
+
+  /// Ajustes que pertenecen a cada persona (plan 2 · 06.21): estilo,
+  /// diseño del reproductor, color, ecualizador y tamaño de letra.
+  static const perProfileKeys = [
+    'playerSkin',
+    'skinOpts',
+    'playerLayout',
+    'lyrics',
+    'eq',
+    'customEq',
+    'accent',
+    'pureBlack',
+    'appSkin',
+    'immersive',
+    'style',
+    'skinDim',
+    'textScale',
+  ];
+
+  /// Valores actuales de [perProfileKeys] (JSON por clave).
+  Map<String, String> profileSnapshot() => {
+    for (final k in perProfileKeys)
+      if (_p.containsKey(k)) k: jsonEncode(_p.get(k)),
+  };
+
+  /// Aplica los ajustes guardados de una persona. Sin datos (perfil
+  /// nuevo) se conservan los actuales.
+  Future<void> applyProfile(Map<String, String> m) async {
+    if (m.isEmpty) return;
+    for (final e in m.entries) {
+      if (!perProfileKeys.contains(e.key)) continue;
+      final v = jsonDecode(e.value);
+      switch (v) {
+        case final bool b:
+          await _p.setBool(e.key, b);
+        case final int i:
+          await _p.setInt(e.key, i);
+        case final double d:
+          await _p.setDouble(e.key, d);
+        case final String t:
+          await _p.setString(e.key, t);
+        case final List l:
+          await _p.setStringList(e.key, l.map((x) => '$x').toList());
+      }
+    }
+    await load();
+    notifyListeners();
   }
 
   void setAutoEqAi(bool v) => _set(() {
@@ -419,6 +476,14 @@ class Settings extends ChangeNotifier {
     _p.setInt('lastSeenBuild', b);
   }
 
+  void setPlayerLayout(String v) {
+    playerLayout = v;
+    showLyrics = v == 'letra';
+    _p.setString('playerLayout', v);
+    _p.setBool('lyrics', showLyrics);
+    notifyListeners();
+  }
+
   void setAudioEngine(String v) {
     audioEngine = v;
     _p.setString('audioEngine', v);
@@ -509,11 +574,9 @@ class Settings extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setShowLyrics(bool v) {
-    showLyrics = v;
-    _p.setBool('lyrics', v);
-    notifyListeners();
-  }
+  void setShowLyrics(bool v) => setPlayerLayout(
+    v ? 'letra' : (playerLayout == 'letra' ? 'clasico' : playerLayout),
+  );
 
   /// Cadena de filtros de audio para mpv (propiedad `af`).
   /// Las builds de libmpv de media_kit (Android y Windows) solo incluyen el
