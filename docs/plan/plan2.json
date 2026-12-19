@@ -3077,7 +3077,8 @@
   "q": "Recibir enlaces de Spotify/YouTube y reproducir.",
   "w": "Flujo natural desde WhatsApp.",
   "h": "Intent filter SEND text/plain.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.29"
  },
  {
   "c": 6,
@@ -4047,7 +4048,8 @@
   "q": "Escuchar sin guardar historial.",
   "w": "Privacidad en equipos compartidos.",
   "h": "Perfil efímero.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.29"
  },
  {
   "c": 8,

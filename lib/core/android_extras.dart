@@ -28,10 +28,40 @@ class AndroidExtras {
     if (!isAndroid) return;
     _ch.setMethodCallHandler((call) async {
       if (call.method == 'voice') await playQuery(call.arguments as String?);
+      if (call.method == 'shared') await playShared(call.arguments as String?);
       return null;
     });
     _ch.invokeMethod<String>('voiceQuery').then(playQuery, onError: (_) {});
+    _ch.invokeMethod<String>('sharedText').then(playShared, onError: (_) {});
     player.addListener(_sync);
+  }
+
+  /// Texto compartido desde otra app (plan 2 · 07.31): si trae un enlace de
+  /// YouTube lo reproduce; si no, lo busca (p. ej. «Artista - Canción»).
+  Future<void> playShared(String? text) async {
+    if (text == null || text.trim().isEmpty) return;
+    final id = sharedVideoId(text);
+    Diag.log('compartido a Sonora: ${id ?? 'texto'}');
+    try {
+      if (id != null) {
+        await player.playTrack(await source.trackById(id), from: 'compartido');
+      } else {
+        await playQuery(text.trim());
+      }
+    } catch (e) {
+      Diag.log('compartido: no se pudo abrir ($e)');
+    }
+  }
+
+  /// Id de video del primer enlace de YouTube dentro de [text].
+  static String? sharedVideoId(String text) {
+    for (final m in RegExp(r'https?://\S+').allMatches(text)) {
+      final u = Uri.tryParse(m.group(0)!);
+      if (u == null) continue;
+      final id = MusicSource.videoIdFromLink(u);
+      if (id != null) return id;
+    }
+    return null;
   }
 
   /// Reproduce lo pedido por voz; vacío = tus favoritos.

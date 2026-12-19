@@ -173,7 +173,14 @@ extension SyncDb on LibraryDb {
     List<Map<String, Object?>> rows(String sql) => [
       for (final r in db.select(sql)) {for (final c in r.keys) c: r[c]},
     ];
-    return {
+    // El modo invitado no se comparte con otros equipos (plan 2 · 09.31).
+    final guests = {
+      for (final r in db.select(
+        "SELECT profile_id FROM kv WHERE key = 'guest' AND value = '1'",
+      ))
+        r['profile_id'] as String,
+    };
+    final snap = <String, dynamic>{
       'v': 1,
       'profiles': rows('SELECT id, name, color, pos FROM profiles'),
       'tracks': rows('SELECT * FROM tracks'),
@@ -191,6 +198,20 @@ extension SyncDb on LibraryDb {
         "SELECT * FROM kv WHERE profile_id <> '' AND (key LIKE 'sync:%' "
         "OR key IN ('follow', 'radios', 'searches'))",
       ),
+    };
+    if (guests.isEmpty) return snap;
+    return {
+      for (final e in snap.entries)
+        e.key: e.value is List
+            ? [
+                for (final r in e.value as List)
+                  if (!guests.contains(
+                    (r as Map)['profile_id'] ??
+                        (e.key == 'profiles' ? r['id'] : null),
+                  ))
+                    r,
+              ]
+            : e.value,
     };
   }
 

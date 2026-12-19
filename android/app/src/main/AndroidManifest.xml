@@ -43,6 +43,12 @@
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
+            <!-- Compartir a Sonora desde otras apps (plan 2 · 07.31) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
             <!-- Abrir enlaces de YouTube Music / YouTube con Sonora -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>

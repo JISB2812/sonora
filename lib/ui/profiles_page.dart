@@ -317,6 +317,21 @@ class _ProfilesPageState extends State<ProfilesPage> {
                 ],
               ),
               const SizedBox(height: 32),
+              TextButton.icon(
+                icon: const Icon(Icons.person_outline),
+                label: const Text('Entrar como invitado'),
+                onPressed: () {
+                  lib.startGuest();
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Modo invitado: lo que escuches se borra al cambiar de perfil',
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
               OutlinedButton(
                 onPressed: () => setState(() => _editing = !_editing),
                 child: Text(_editing ? 'Listo' : 'Administrar perfiles'),
