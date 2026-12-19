@@ -64,9 +64,9 @@ class Downloads extends ChangeNotifier {
 
   /// Ruta local si está descargada.
   String? localPath(String id) {
-    if (!supported) return null;
+    if (!supported || !tracks.any((t) => t.id == id)) return null;
     final f = _file(id);
-    return tracks.any((t) => t.id == id) && f.existsSync() ? f.path : null;
+    return f.existsSync() ? f.path : null;
   }
 
   Future<void> download(Track t) async {

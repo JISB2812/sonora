@@ -877,7 +877,8 @@
   "q": "Splash Android 12+ con ícono y fondo #0B1020.",
   "w": "Hoy puede verse blanco un instante.",
   "h": "flutter_native_splash con colores del logo.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27.1"
  },
  {
   "c": 1,
@@ -961,7 +962,8 @@
   "q": "Banner leanback 320×180 con logo y nombre legibles.",
   "w": "Primera impresión en la TV.",
   "h": "drawable-xhdpi/banner.png regenerado.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27.1"
  },
  {
   "c": 1,
@@ -3460,7 +3462,8 @@
   "q": "Unit tests de cola, siguiente/anterior, corte y relevo.",
   "w": "Núcleo crítico sin tests.",
   "h": "Fake AudioEngine.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.27.1"
  },
  {
   "c": 7,

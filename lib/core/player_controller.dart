@@ -36,7 +36,13 @@ class PlayerController extends ChangeNotifier {
   /// Mide desde tocar una canción hasta que suena (plan 2 · 05.25).
   final _startWatch = Stopwatch();
 
-  PlayerController(this.source, this.library, this.settings, this.downloads) {
+  PlayerController(
+    this.source,
+    this.library,
+    this.settings,
+    this.downloads, {
+    this.engine,
+  }) {
     Diag.log('motor de audio: ${_player.name}');
     settings.addListener(_applyFilters);
     library.addListener(_maybeRestore);
@@ -140,9 +146,11 @@ class PlayerController extends ChangeNotifier {
   bool sleepAfterTrack = false;
 
   /// Motor de audio: mpv (siempre) o ExoPlayer (Android, opcional).
-  late final AudioEngine _player = AudioEngine.create(
-    exo: settings.audioEngine == 'exo',
-  );
+  /// Motor inyectado (pruebas: plan 2 · 08.23).
+  final AudioEngine? engine;
+
+  late final AudioEngine _player =
+      engine ?? AudioEngine.create(exo: settings.audioEngine == 'exo');
 
   /// Motor en uso, para Ajustes y el registro técnico.
   String get engineName => _player.name;
