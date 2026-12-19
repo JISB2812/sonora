@@ -15,6 +15,11 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        private var exo: ExoEngine? = null
+        private var exoMessenger: Any? = null
+    }
+
     private var multicastLock: WifiManager.MulticastLock? = null
     private val io = Executors.newCachedThreadPool()
     private val main = Handler(Looper.getMainLooper())
@@ -30,6 +35,14 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // audio_service reutiliza el mismo motor de Flutter al recrear la
+        // actividad: se conserva ExoPlayer para no cortar la música.
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        if (exo == null || exoMessenger !== messenger) {
+            exo?.release()
+            exo = ExoEngine(applicationContext, messenger)
+            exoMessenger = messenger
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "sonora/platform")
         channel!!.setMethodCallHandler { call, result ->
                 when (call.method) {
