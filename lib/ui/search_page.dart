@@ -182,6 +182,7 @@ class _SearchPageState extends State<SearchPage> {
               trailing: [
                 if (_ctrl.text.isNotEmpty)
                   IconButton(
+                    tooltip: 'Borrar búsqueda',
                     icon: const Icon(Icons.clear),
                     onPressed: () => setState(() {
                       _ctrl.clear();

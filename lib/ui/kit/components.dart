@@ -318,3 +318,30 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
     child: widget.child,
   );
 }
+
+/// Lo que se ve en lugar de una parte de la pantalla que falló al dibujarse.
+class SectionError extends StatelessWidget {
+  const SectionError({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(SonoraTokens.s3),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.error_outline,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: SonoraTokens.s2),
+        Flexible(
+          child: Text(
+            'No se pudo mostrar esta parte',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    ),
+  );
+}
