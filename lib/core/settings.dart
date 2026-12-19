@@ -155,6 +155,10 @@ class Settings extends ChangeNotifier {
   /// termina la actual (un segundo reproductor toca el final).
   bool gapless = true;
 
+  /// Motor de audio en Android: 'mpv' (por defecto) o 'exo' (ExoPlayer).
+  /// Se aplica al volver a abrir Sonora.
+  String audioEngine = 'mpv';
+
   /// Canal de actualizaciones: true = beta (pruebas antes que el resto).
   bool betaChannel = false;
 
@@ -233,6 +237,7 @@ class Settings extends ChangeNotifier {
     haptics = _p.getBool('haptics') ?? true;
     crossfadeSec = (_p.getDouble('crossfade') ?? 0).clamp(0, 12).toDouble();
     gapless = _p.getBool('gapless') ?? true;
+    audioEngine = _p.getString('audioEngine') ?? 'mpv';
     betaChannel = _p.getBool('betaChannel') ?? false;
     playerSkin = _p.getString('playerSkin') ?? 'original';
     deviceForm = _p.getString('deviceForm') ?? 'auto';
@@ -412,6 +417,12 @@ class Settings extends ChangeNotifier {
   void markBuildSeen(int b) {
     lastSeenBuild = b;
     _p.setInt('lastSeenBuild', b);
+  }
+
+  void setAudioEngine(String v) {
+    audioEngine = v;
+    _p.setString('audioEngine', v);
+    notifyListeners();
   }
 
   void answerSurvey(int v) => _set(() {

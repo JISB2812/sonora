@@ -15,6 +15,7 @@ import 'audio_math.dart';
 import 'audio_proxy.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
+import 'engine.dart';
 import 'metrics.dart';
 import 'haptics.dart';
 import 'image_cache.dart';
@@ -36,6 +37,7 @@ class PlayerController extends ChangeNotifier {
   final _startWatch = Stopwatch();
 
   PlayerController(this.source, this.library, this.settings, this.downloads) {
+    Diag.log('motor de audio: ${_player.name}');
     settings.addListener(_applyFilters);
     library.addListener(_maybeRestore);
     _maybeRestore();
@@ -136,9 +138,14 @@ class PlayerController extends ChangeNotifier {
   Timer? _sleepTimer;
   DateTime? sleepAt;
   bool sleepAfterTrack = false;
-  final Player _player = Player(
-    configuration: const PlayerConfiguration(title: 'Sonora'),
+
+  /// Motor de audio: mpv (siempre) o ExoPlayer (Android, opcional).
+  late final AudioEngine _player = AudioEngine.create(
+    exo: settings.audioEngine == 'exo',
   );
+
+  /// Motor en uso, para Ajustes y el registro técnico.
+  String get engineName => _player.name;
   final List<StreamSubscription> _subs = [];
 
   final List<Track> queue = [];
@@ -397,12 +404,9 @@ class PlayerController extends ChangeNotifier {
         media = Media(Uri.file(local).toString());
       } else if (t.url != null) {
         // Radio en vivo o podcast: URL directa.
-        final p = _player.platform;
-        if (p is NativePlayer) {
-          try {
-            await (p as dynamic).setProperty('user-agent', 'Sonora/1.0');
-          } catch (_) {}
-        }
+        try {
+          await _player.setProperty('user-agent', 'Sonora/1.0');
+        } catch (_) {}
         media = Media(t.url!);
         if (t.isPodcast && startAt == Duration.zero) {
           startAt = Duration(seconds: library.podcastPosition(t.id));
@@ -414,12 +418,9 @@ class PlayerController extends ChangeNotifier {
           skipNative: altSource,
         );
         final ua = src.headers['User-Agent'];
-        final p = _player.platform;
-        if (p is NativePlayer) {
-          try {
-            await (p as dynamic).setProperty('user-agent', ua ?? 'Mozilla/5.0');
-          } catch (_) {}
-        }
+        try {
+          await _player.setProperty('user-agent', ua ?? 'Mozilla/5.0');
+        } catch (_) {}
         _proxyUrl = AudioProxy.isLocal(src.url) ? src.url : null;
         media = Media(src.url.toString(), httpHeaders: src.headers);
       }
@@ -506,28 +507,21 @@ class PlayerController extends ChangeNotifier {
     }
     if (pitch != _appliedPitch) {
       _appliedPitch = pitch;
-      final p = _player.platform;
-      if (p is NativePlayer) {
-        try {
-          // Factor de tono: 2^(semitonos/12). La velocidad conserva el tono.
-          await (p as dynamic).setProperty(
-            'pitch',
-            pow(2, pitch / 12).toStringAsFixed(4),
-          );
-        } catch (_) {}
-      }
+      try {
+        // Factor de tono: 2^(semitonos/12). La velocidad conserva el tono.
+        await _player.setProperty(
+          'pitch',
+          pow(2, pitch / 12).toStringAsFixed(4),
+        );
+      } catch (_) {}
     }
     await _applyVolume();
     final af = _fxFailed ? '' : settings.audioFilters;
     if (af == _appliedFilters) return;
-    final p = _player.platform;
-    if (p is NativePlayer) {
-      try {
-        // dynamic: en web NativePlayer es un stub sin setProperty.
-        await (p as dynamic).setProperty('af', af);
-        _appliedFilters = af;
-      } catch (_) {}
-    }
+    try {
+      await _player.setProperty('af', af);
+      _appliedFilters = af;
+    } catch (_) {}
   }
 
   /// Temporizador para dormir: [minutes] o, con 0, al terminar la canción.
@@ -730,12 +724,11 @@ class PlayerController extends ChangeNotifier {
   /// Volumen real = volumen del usuario × preamplificador (hasta +6 dB).
   Future<void> _applyVolume() async {
     if (kIsWeb) return _player.setVolume(volume);
-    final p = _player.platform;
-    if (!_volumeMaxSet && p is NativePlayer) {
+    if (!_volumeMaxSet) {
       _volumeMaxSet = true;
       try {
-        await (p as dynamic).setProperty('volume-max', '200');
-        await (p as dynamic).setProperty('network-timeout', '12');
+        await _player.setProperty('volume-max', '200');
+        await _player.setProperty('network-timeout', '12');
       } catch (_) {}
     }
     final gain = _fxFailed ? 100.0 : settings.mpvVolume;
@@ -901,12 +894,11 @@ class PlayerController extends ChangeNotifier {
       );
       await t.setVolume(0);
       final p = t.platform;
-      final main = _player.platform;
-      if (p is NativePlayer && main is NativePlayer) {
+      if (p is NativePlayer && _player.isNativeMpv) {
         for (final prop in ['user-agent', 'af', 'volume-max', 'pitch']) {
           try {
-            final v = await (main as dynamic).getProperty(prop) as String;
-            await (p as dynamic).setProperty(prop, v);
+            final v = await _player.getProperty(prop);
+            if (v != null) await (p as dynamic).setProperty(prop, v);
           } catch (_) {}
         }
       }
@@ -1142,13 +1134,10 @@ class PlayerController extends ChangeNotifier {
   bool _fxFailed = false;
 
   Future<void> _recoverFromFilterError() async {
-    final p = _player.platform;
-    if (p is NativePlayer) {
-      try {
-        await (p as dynamic).setProperty('af', '');
-        await (p as dynamic).setProperty('pitch', '1');
-      } catch (_) {}
-    }
+    try {
+      await _player.setProperty('af', '');
+      await _player.setProperty('pitch', '1');
+    } catch (_) {}
     _appliedFilters = '';
     _appliedPitch = 0;
     final at = position;

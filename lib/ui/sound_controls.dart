@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/player_controller.dart';
+import '../core/platform.dart';
 import '../core/settings.dart';
 
 /// Abre los controles de sonido como hoja inferior (desde el reproductor).
@@ -256,6 +257,20 @@ class SoundControls extends StatelessWidget {
                         value: s.gapless,
                         onChanged: s.setGapless,
                       ),
+                      if (isAndroid)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Motor ExoPlayer (beta)'),
+                          subtitle: Text(
+                            s.audioEngine == 'exo'
+                                ? 'Usa el reproductor de Android: búfer más grande. '
+                                      'Se aplica al volver a abrir Sonora.'
+                                : 'Probalo si las canciones se cortan. '
+                                      'Se aplica al volver a abrir Sonora.',
+                          ),
+                          value: s.audioEngine == 'exo',
+                          onChanged: (v) => s.setAudioEngine(v ? 'exo' : 'mpv'),
+                        ),
                     ],
                   ),
                 ),
