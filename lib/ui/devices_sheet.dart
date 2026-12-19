@@ -227,7 +227,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                   c.scanning
                       ? 'Buscando en toda la red Wi-Fi…'
                       : 'No aparece ningún equipo. Abrí Sonora en la TV '
-                            '(misma Wi-Fi) y toca «Buscar de nuevo».',
+                            '(misma Wi-Fi) y tocá «Buscar de nuevo».',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

@@ -30,7 +30,7 @@ class _ProfileButton extends StatelessWidget {
     final p = profile;
     final name = p?.name ?? '?';
     return Tooltip(
-      message: 'Cambiar de perfil (mantén pulsado para ver todos)',
+      message: 'Cambiar de perfil (mantené pulsado para ver todos)',
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: () => _profileSheet(context),

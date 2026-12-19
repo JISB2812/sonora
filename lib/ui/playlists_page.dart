@@ -721,7 +721,7 @@ class _ImportPageState extends State<ImportPage> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Opción 1: en Spotify abre la playlist o álbum › Compartir › Copiar enlace, y pégalo aquí. '
+          'Opción 1: en Spotify abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
           'La lista debe ser pública (Spotify no deja leer listas privadas sin iniciar sesión).\n\n'
           'Opción 2: pega una canción por línea ("Artista - Canción") o el contenido de un CSV '
           'exportado (por ejemplo con exportify.app).',
@@ -795,7 +795,7 @@ class _SpotifyAppTileState extends State<_SpotifyAppTile> {
             'canciones. Para traer la lista entera, crea gratis tu propia '
             'app de Spotify (una sola vez):\n'
             '1. Entra a developer.spotify.com › Dashboard › Create app.\n'
-            '2. Ponle cualquier nombre, en Redirect URI escribe '
+            '2. Ponele cualquier nombre, en Redirect URI escribí '
             'http://127.0.0.1:8888 y marca "Web API".\n'
             '3. Copiá el Client ID y el Client Secret y pegalos aquí.\n\n'
             'Se guardan cifrados solo en este dispositivo. Las listas creadas '
