@@ -4023,7 +4023,8 @@
   "q": "Cierra 09.11: alertas de dependencias.",
   "w": "Vulnerabilidades conocidas.",
   "h": "dependabot.yml + osv-scanner en CI.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.39"
  },
  {
   "c": 8,
@@ -4174,7 +4175,8 @@
   "q": "Lista de componentes en cada release.",
   "w": "Trazabilidad.",
   "h": "cyclonedx en CI.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.39"
  },
  {
   "c": 8,
@@ -4586,7 +4588,8 @@
   "q": "Aviso si CI de main falla.",
   "w": "Fallos inadvertidos.",
   "h": "Telegram (07) o issue automático.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.39"
  },
  {
   "c": 9,

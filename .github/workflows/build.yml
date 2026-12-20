@@ -27,6 +27,19 @@ jobs:
           v=8.28.0
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" | tar xz gitleaks
           ./gitleaks dir . --no-banner --redact
+      # Dependencias con fallas conocidas (plan 2 · 09.27): base OSV.
+      # Informativo: avisa en el resumen sin frenar la publicación.
+      - name: Vulnerabilidades conocidas (osv-scanner)
+        run: |
+          curl -sSfL -o osv https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64
+          chmod +x osv
+          if ./osv scan source --lockfile=pubspec.lock > osv.txt 2>&1; then
+            echo "OSV: sin vulnerabilidades conocidas" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=OSV::hay dependencias con vulnerabilidades conocidas (ver el paso)"
+            { echo '### OSV'; echo '```'; tail -n 40 osv.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat osv.txt
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -210,6 +223,27 @@ jobs:
           path: dist
           pattern: sonora-[aw]*
           merge-multiple: true
+      # Lista de componentes (plan 2 · 09.39): SBOM CycloneDX desde pubspec.lock.
+      - name: SBOM
+        run: |
+          python3 - <<'PY'
+          import json, re, uuid
+          pkgs, cur = [], None
+          for line in open('pubspec.lock', encoding='utf-8'):
+              m = re.match(r'^  ([A-Za-z0-9_]+):$', line)
+              if m:
+                  cur = {'name': m.group(1)}
+                  pkgs.append(cur)
+              m = re.match(r'^    version: "(.+)"$', line)
+              if m and cur is not None:
+                  cur['version'] = m.group(1)
+          comps = [{'type': 'library', 'name': p['name'], 'version': p.get('version', ''),
+                    'purl': f"pkg:pub/{p['name']}@{p.get('version', '')}"} for p in pkgs]
+          json.dump({'bomFormat': 'CycloneDX', 'specVersion': '1.5',
+                     'serialNumber': f'urn:uuid:{uuid.uuid4()}', 'version': 1,
+                     'components': comps}, open('dist/sbom.cdx.json', 'w'), indent=1)
+          print(len(comps), 'componentes')
+          PY
       # Huellas SHA-256: la app verifica el APK antes de instalarlo.
       - name: Huellas SHA-256
         run: cd dist && sha256sum -- * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt
@@ -252,3 +286,26 @@ jobs:
           make_latest: ${{ github.ref == 'refs/heads/main' }}
           body_path: notes.md
           files: dist/*
+
+  # Aviso si falla la build de main (plan 2 · 10.33): abre un issue (o
+  # comenta el que ya está abierto) para que no pase desapercibido.
+  alert:
+    needs: [quality, android, windows, web]
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Abrir o actualizar issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Falló la build de main"
+          n=$(gh api "repos/${{ github.repository }}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=50" --jq "[.[]|select(.title==\"$title\")][0].number // empty")
+          body="La build ${{ github.run_number }} (${GITHUB_SHA::7}) falló: $RUN"
+          if [ -n "$n" ]; then
+            gh api "repos/${{ github.repository }}/issues/$n/comments" -f body="$body"
+          else
+            gh api "repos/${{ github.repository }}/issues" -f title="$title" -f body="$body"
+          fi
