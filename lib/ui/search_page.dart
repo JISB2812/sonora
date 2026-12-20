@@ -13,6 +13,22 @@ import 'artist_page.dart';
 import 'widgets.dart';
 import 'kit/components.dart';
 
+/// Géneros sugeridos cuando la búsqueda está vacía.
+const searchGenres = <(String, IconData)>[
+  ('Rock nacional', Icons.electric_bolt),
+  ('Cumbia', Icons.celebration),
+  ('Pop latino', Icons.star_outline),
+  ('Reggaetón', Icons.local_fire_department_outlined),
+  ('Folklore', Icons.landscape_outlined),
+  ('Tango', Icons.nightlife),
+  ('Lo-fi para estudiar', Icons.menu_book_outlined),
+  ('Electrónica', Icons.graphic_eq),
+  ('Jazz', Icons.piano),
+  ('Clásica', Icons.music_note_outlined),
+  ('Trap', Icons.mic_external_on_outlined),
+  ('Indie', Icons.headphones_outlined),
+];
+
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key, this.initialQuery, this.showBar = true});
   final String? initialQuery;
@@ -201,6 +217,29 @@ class _SearchPageState extends State<SearchPage> {
               ],
               onChanged: (_) => setState(() {}),
               onSubmitted: _search,
+            ),
+          ),
+        // Búsqueda vacía (plan 2 · 01.41): géneros para arrancar sin pensar.
+        if (showRecent && widget.showBar && typed.isEmpty)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final (g, icon) in searchGenres)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      avatar: Icon(icon, size: 18),
+                      label: Text(g),
+                      onPressed: () {
+                        _ctrl.text = g;
+                        _search(g);
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
         if (showRecent && searches.isNotEmpty)

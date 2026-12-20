@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'kit/components.dart';
 
 import '../core/library.dart';
+import '../core/story.dart';
 import 'artist_page.dart';
 
 class StatsPage extends StatelessWidget {
@@ -38,6 +39,7 @@ class StatsPage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
+        _Story(lib),
         _Achievements(lib.totalPlays),
         const SizedBox(height: 24),
         _YearChart(lib),
@@ -88,6 +90,56 @@ class StatsPage extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Tus números contados en frases (plan 2 · 11.39).
+class _Story extends StatelessWidget {
+  const _Story(this.lib);
+  final Library lib;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = Story.statsLines(
+      plays: lib.totalPlays,
+      listenSec: lib.listenSec,
+      topArtists: [
+        for (final a in lib.topArtists.take(10)) (a, lib.artistPlays[a] ?? 0),
+      ],
+      favorites: lib.favorites.length,
+      skips: lib.skips,
+    );
+    if (lines.isEmpty) return const SizedBox.shrink();
+    final t = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tu música en frases', style: t.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (final l in lines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome,
+                      size: 16,
+                      color: t.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(l)),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

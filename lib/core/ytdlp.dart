@@ -1,18 +1,20 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
+import 'diag.dart';
 import 'settings.dart';
 
 /// Windows: usa yt-dlp (muy mantenido) + deno para resolver el audio.
 /// Ambos se descargan una vez en %LOCALAPPDATA%\Sonora y yt-dlp se
 /// actualiza solo cada 3 días.
 class YtDlp {
-  static const _ytdlpUrl =
-      'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
-  static const _denoUrl =
-      'https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip';
+  static const _ytdlpRepo = 'yt-dlp/yt-dlp';
+  static const _ytdlpAsset = 'yt-dlp.exe';
+  static const _denoRepo = 'denoland/deno';
+  static const _denoAsset = 'deno-x86_64-pc-windows-msvc.zip';
 
   static Directory get _dir => Directory(
     '${Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path}\\Sonora\\bin',
@@ -20,23 +22,92 @@ class YtDlp {
 
   static Future<void>? _setup;
 
-  static Future<File> _download(String url, String name) async {
+  /// Baja [asset] de la última Release de [repo] y verifica su SHA-256
+  /// (plan 2 · 09.26): la huella sale de la API de GitHub («digest») o del
+  /// archivo de sumas que publica el proyecto. Si no coincide, no se usa.
+  static Future<File> _download(String repo, String asset, String name) async {
+    final want = await _expectedSha(repo, asset);
+    final url = 'https://github.com/$repo/releases/latest/download/$asset';
     final res = await http.get(Uri.parse(url));
     if (res.statusCode != 200) {
       throw Exception('Descarga $name: HTTP ${res.statusCode}');
+    }
+    if (want == null) {
+      Diag.log('$name: sin huella publicada para verificar');
+    } else if (!shaMatches(res.bodyBytes, want)) {
+      throw Exception('Descarga $name: la huella SHA-256 no coincide');
     }
     final f = File('${_dir.path}\\$name');
     await f.writeAsBytes(res.bodyBytes);
     return f;
   }
 
+  static Future<String?> _expectedSha(String repo, String asset) async {
+    try {
+      final r = await http
+          .get(
+            Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
+            headers: {'Accept': 'application/vnd.github+json'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode == 200) {
+        final sha = expectedSha(jsonDecode(r.body) as Map, asset);
+        if (sha != null) return sha;
+      }
+    } catch (_) {}
+    // Respaldo: SHA2-256SUMS (yt-dlp) o <asset>.sha256sum (deno).
+    for (final f in ['SHA2-256SUMS', '$asset.sha256sum']) {
+      try {
+        final r = await http
+            .get(
+              Uri.parse('https://github.com/$repo/releases/latest/download/$f'),
+            )
+            .timeout(const Duration(seconds: 15));
+        if (r.statusCode != 200) continue;
+        final sha = shaFromText(r.body, asset);
+        if (sha != null) return sha;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  /// Huella del asset [name] en la respuesta de `releases/latest`.
+  static String? expectedSha(Map release, String name) {
+    for (final a in (release['assets'] as List? ?? const [])) {
+      if (a is Map && a['name'] == name) {
+        final d = a['digest'];
+        if (d is String && d.startsWith('sha256:')) {
+          return d.substring(7).toLowerCase();
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Huella en un archivo de sumas: la línea que nombra [name] o, si el
+  /// archivo es de un solo asset, el único hash que trae.
+  static String? shaFromText(String text, String name) {
+    final hex = RegExp(r'\b[0-9a-fA-F]{64}\b');
+    for (final l in text.split('\n')) {
+      final m = hex.firstMatch(l);
+      if (m != null && l.contains(name)) return m.group(0)!.toLowerCase();
+    }
+    final all = hex.allMatches(text).toList();
+    return all.length == 1 ? all.first.group(0)!.toLowerCase() : null;
+  }
+
+  static bool shaMatches(List<int> bytes, String hex) =>
+      sha256.convert(bytes).toString() == hex.toLowerCase();
+
   static Future<void> _ensure() async {
     await _dir.create(recursive: true);
     final ytdlp = File('${_dir.path}\\yt-dlp.exe');
-    if (!ytdlp.existsSync()) await _download(_ytdlpUrl, 'yt-dlp.exe');
+    if (!ytdlp.existsSync()) {
+      await _download(_ytdlpRepo, _ytdlpAsset, 'yt-dlp.exe');
+    }
     final deno = File('${_dir.path}\\deno.exe');
     if (!deno.existsSync()) {
-      final zip = await _download(_denoUrl, 'deno.zip');
+      final zip = await _download(_denoRepo, _denoAsset, 'deno.zip');
       final r = await Process.run('powershell', [
         '-NoProfile',
         '-Command',

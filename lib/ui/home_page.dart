@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/story.dart';
 import '../core/image_cache.dart';
 import 'kit/components.dart';
 import 'kit/tokens.dart';
@@ -325,14 +326,17 @@ class _HomePageState extends State<HomePage> {
           if (lib.mostPlayed.isNotEmpty)
             (
               'Lo más escuchado',
-              'Tus repetidas',
+              Story.mixSubtitle(lib.mostPlayed, empty: 'Tus repetidas'),
               lib.mostPlayed,
               const Color(0xFFE8115B),
             ),
           if (lib.recentDiscoveries.isNotEmpty)
             (
               'Descubrimientos',
-              'Artistas nuevos para ti',
+              Story.mixSubtitle(
+                lib.recentDiscoveries,
+                empty: 'Artistas nuevos para vos',
+              ),
               lib.recentDiscoveries,
               const Color(0xFF1E3264),
             ),
@@ -346,7 +350,10 @@ class _HomePageState extends State<HomePage> {
           if (lib.history.length > 3)
             (
               'Volver a escuchar',
-              'Tu historial',
+              Story.mixSubtitle(
+                lib.history.take(50).toList(),
+                empty: 'Tu historial',
+              ),
               lib.history.take(50).toList(),
               const Color(0xFF148A08),
             ),
