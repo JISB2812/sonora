@@ -336,53 +336,96 @@ class ArtistRow extends StatelessWidget {
   final List<ArtistInfo> artists;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 150,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: artists.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 12),
-      itemBuilder: (context, i) {
-        final a = artists[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(60),
-          onTap: () => openArtist(context, a.name, browseId: a.id),
-          child: SizedBox(
-            width: 110,
-            child: Column(
-              children: [
-                CircleAvatar(
-                  radius: 50,
-                  backgroundColor: placeholderColor(
+  Widget build(BuildContext context) {
+    final followed = context.select<Library, Set<String>>(
+      (l) => l.followed.toSet(),
+    );
+    return SizedBox(
+      height: 150,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: artists.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
+          final a = artists[i];
+          return InkWell(
+            borderRadius: BorderRadius.circular(60),
+            onTap: () => openArtist(context, a.name, browseId: a.id),
+            child: SizedBox(
+              width: 110,
+              child: Column(
+                children: [
+                  ArtistRing(
+                    on: followed.contains(a.name),
+                    child: CircleAvatar(
+                      radius: 46,
+                      backgroundColor: placeholderColor(
+                        a.name,
+                        Theme.of(context).brightness,
+                      ),
+                      foregroundImage: a.thumb == null
+                          ? null
+                          : CachedNetImage.of(a.thumb!),
+                      child: Text(
+                        a.name.isEmpty ? '?' : a.name.characters.first,
+                        style: const TextStyle(fontSize: 28),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
                     a.name,
-                    Theme.of(context).brightness,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  foregroundImage: a.thumb == null
-                      ? null
-                      : CachedNetImage.of(a.thumb!),
-                  child: Text(
-                    a.name.isEmpty ? '?' : a.name.characters.first,
-                    style: const TextStyle(fontSize: 28),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  a.name,
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 }
 
-/// Tarjeta de artista arriba de los resultados de búsqueda.
+/// Anillo degradado alrededor de un artista que seguís (plan 2 · 02.34).
+class ArtistRing extends StatelessWidget {
+  const ArtistRing({super.key, required this.on, required this.child});
+  final bool on;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: on
+            ? SweepGradient(
+                colors: [
+                  scheme.primary,
+                  scheme.tertiary,
+                  scheme.secondary,
+                  scheme.primary,
+                ],
+              )
+            : null,
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(1),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: on ? scheme.surface : Colors.transparent,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
 class ArtistCard extends StatelessWidget {
   const ArtistCard({super.key, required this.artist});
   final ArtistInfo artist;
