@@ -1730,7 +1730,8 @@
   "q": "La UI aguanta textScale 0,8–1,6 sin desbordes.",
   "w": "Hoy textScale existe pero no se prueba.",
   "h": "Golden con 3 escalas; FittedBox donde aplique.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.33"
  },
  {
   "c": 3,
@@ -3524,7 +3525,8 @@
   "q": "Cierra 08.15: guidelines de tamaño y contraste.",
   "w": "Accesibilidad verificable.",
   "h": "meetsGuideline(androidTapTargetGuideline…).",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.33"
  },
  {
   "c": 7,
@@ -3646,7 +3648,8 @@
   "q": "Golden con texto 1,3×.",
   "w": "Desbordes en estilos.",
   "h": "Variante en golden.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.33"
  },
  {
   "c": 7,
@@ -5116,7 +5119,8 @@
   "q": "Etiquetas de lector de pantalla con estado («Pausado»).",
   "w": "Cierra 11.14.",
   "h": "Semantics labels.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.33"
  },
  {
   "c": 10,
