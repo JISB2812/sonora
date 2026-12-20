@@ -1602,7 +1602,8 @@
   "q": "3 breakpoints: compacto <600, medio 600–1024, expandido >1024, más TV.",
   "w": "Tablet y Windows usan layout de celular estirado.",
   "h": "Clase Breakpoints + LayoutBuilder en AppShell.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.38"
  },
  {
   "c": 3,
@@ -3106,7 +3107,8 @@
   "q": "Cierra 07.08 con capítulos de Podcasting 2.0.",
   "w": "Navegación dentro de episodios.",
   "h": "podcast:chapters JSON.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.38"
  },
  {
   "c": 6,

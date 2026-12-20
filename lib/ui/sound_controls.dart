@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/player_controller.dart';
 import '../core/platform.dart';
 import '../core/settings.dart';
+import 'kit/breakpoints.dart';
 
 /// Abre los controles de sonido como hoja inferior (desde el reproductor).
 void showSoundSheet(BuildContext context) => showModalBottomSheet<void>(
@@ -169,7 +170,9 @@ class SoundControls extends StatelessWidget {
           GridView.count(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: MediaQuery.sizeOf(context).width > 600 ? 6 : 3,
+            crossAxisCount: Breakpoints.ofContext(context) == WindowSize.compact
+                ? 3
+                : 6,
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
             childAspectRatio: 1.25,

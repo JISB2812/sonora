@@ -5,6 +5,7 @@ import 'dart:io' show HttpDate;
 import 'package:http/http.dart' as http;
 
 import 'net_retry.dart';
+import 'chapters.dart';
 import 'models.dart';
 
 /// Radios en vivo vía Radio Browser (gratis, sin clave).
@@ -180,10 +181,17 @@ class PodcastService {
       final title = _text(_tag(it, 'title')) ?? 'Episodio';
       final img = RegExp(r'<itunes:image[^>]*href="([^"]+)"')
           .firstMatch(it)?[1];
+      final id =
+          'pod:${url.hashCode.toUnsigned(32).toRadixString(16)}${url.length}';
+      final desc =
+          _text(_tag(it, 'itunes:summary') ?? _tag(it, 'description')) ?? '';
+      final chUrl = RegExp(r'<podcast:chapters[^>]*\surl="([^"]+)"')
+          .firstMatch(it)?[1];
+      _chapterSrc[id] = (chUrl == null ? null : _unescape(chUrl), desc);
       out.add(
         Episode(
           Track(
-            id: 'pod:${url.hashCode.toUnsigned(32).toRadixString(16)}${url.length}',
+            id: id,
             title: title,
             artist: p.title,
             durationSec: _duration(_tag(it, 'itunes:duration')),
@@ -192,11 +200,59 @@ class PodcastService {
             kind: 'podcast',
           ),
           _date(_tag(it, 'pubDate')),
-          _text(_tag(it, 'itunes:summary') ?? _tag(it, 'description')) ?? '',
+          desc,
         ),
       );
     }
     return out;
+  }
+
+  /// Episodio → (archivo de capítulos Podcasting 2.0, descripción).
+  static final Map<String, (String?, String)> _chapterSrc = {};
+
+  /// Capítulos de un episodio (plan 2 · 07.32): el JSON `podcast:chapters`
+  /// del feed o, si no hay, las marcas de tiempo de la descripción.
+  static Future<List<Chapter>> chapters(Track t) async {
+    final src = _chapterSrc[t.id];
+    if (src == null) return const [];
+    final (url, desc) = src;
+    if (url != null) {
+      try {
+        final res = await NetRetry.get(
+          Uri.parse(url),
+          timeout: const Duration(seconds: 15),
+        );
+        if (res.statusCode == 200) {
+          final l = parseChaptersJson(utf8.decode(res.bodyBytes));
+          if (l.isNotEmpty) return l;
+        }
+      } catch (_) {}
+    }
+    return parseChapters(desc, duration: t.duration);
+  }
+
+  /// Formato JSON de capítulos de Podcasting 2.0
+  /// (`{"chapters":[{"startTime":0,"title":"…"}]}`); los ocultos
+  /// (`toc: false`) no se listan.
+  static List<Chapter> parseChaptersJson(String json) {
+    try {
+      final j = jsonDecode(json);
+      final list = (j is Map ? j['chapters'] : null) as List? ?? const [];
+      final out = <Chapter>[];
+      for (final c in list) {
+        if (c is! Map || c['toc'] == false) continue;
+        final s = c['startTime'];
+        if (s is! num) continue;
+        final start = Duration(milliseconds: (s * 1000).round());
+        if (out.isNotEmpty && start <= out.last.start) continue;
+        out.add(
+          Chapter(start, '${c['title'] ?? 'Capítulo ${out.length + 1}'}'),
+        );
+      }
+      return out.length >= 2 ? out : const [];
+    } catch (_) {
+      return const [];
+    }
   }
 
   static String? _tag(String s, String tag) =>

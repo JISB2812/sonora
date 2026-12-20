@@ -11,6 +11,7 @@ import 'audio_proxy.dart';
 import 'diag.dart';
 import 'library.dart' show LibraryDb;
 import 'chapters.dart';
+import 'radio_podcasts.dart';
 import 'models.dart';
 import 'net_retry.dart';
 import 'platform.dart';
@@ -568,6 +569,7 @@ class MusicSource {
 
   /// Capítulos del video (marcas de tiempo de la descripción).
   Future<List<Chapter>> chapters(Track t) async {
+    if (t.isPodcast) return PodcastService.chapters(t);
     if (kIsWeb || !t.isSong) return const [];
     try {
       final d = await _ytm.description(t.id).timeout(Timeouts.resolve);

@@ -14,6 +14,7 @@ import 'widgets.dart';
 import 'kit/tokens.dart';
 import 'kit/components.dart';
 import '../core/metrics.dart';
+import 'kit/breakpoints.dart';
 
 /// Abre el reproductor completo (también desde la barra lateral de la TV).
 void openNowPlaying(BuildContext context) {
@@ -29,7 +30,7 @@ class PlayerBar extends StatelessWidget {
     final p = context.watch<PlayerController>();
     final t = p.current;
     if (t == null) return const SizedBox.shrink();
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wideBar;
 
     void openFull() => openNowPlaying(context);
 
