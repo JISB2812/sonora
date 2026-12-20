@@ -943,6 +943,30 @@ class _AboutSection extends StatelessWidget {
           subtitle: Text(QualityMetrics.summary()),
         ),
         ListTile(
+          leading: const Icon(Icons.insights_outlined),
+          title: const Text('Qué pantallas usás más'),
+          subtitle: Text(
+            QualityMetrics.topScreens().isEmpty
+                ? 'Todavía sin datos. Solo se cuenta acá, nunca sale del equipo.'
+                : QualityMetrics.topScreens()
+                      .take(5)
+                      .map((e) => '${e.$1} ${e.$2}')
+                      .join(' · '),
+          ),
+          trailing: IconButton(
+            tooltip: 'Copiar mis métricas',
+            icon: const Icon(Icons.copy_all_outlined),
+            onPressed: () {
+              Clipboard.setData(
+                ClipboardData(text: QualityMetrics.exportJson()),
+              );
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Métricas copiadas (JSON)')),
+              );
+            },
+          ),
+        ),
+        ListTile(
           leading: const Icon(Icons.bug_report_outlined),
           title: const Text('Última búsqueda'),
           subtitle: Text(context.read<MusicSource>().lastSearchInfo),

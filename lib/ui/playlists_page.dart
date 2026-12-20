@@ -681,7 +681,9 @@ class _ImportPageState extends State<ImportPage> {
           : DeepLink.playlistIdFromLink(Uri.parse(input));
       if (ytList != null) {
         final (yName, yTracks) = await src.ytPlaylist(ytList);
-        if (yTracks.isEmpty) throw Exception('La lista está vacía o es privada');
+        if (yTracks.isEmpty) {
+          throw Exception('La lista está vacía o es privada');
+        }
         lib.createPlaylist(yName, tracks: yTracks, source: 'YouTube Music');
         if (mounted) {
           setState(

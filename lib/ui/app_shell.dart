@@ -11,6 +11,7 @@ import '../core/connect_service.dart';
 import '../core/deep_link.dart';
 import '../core/diag.dart';
 import '../core/library.dart';
+import '../core/metrics.dart';
 import '../core/para_ahora.dart';
 import '../core/music_source.dart';
 import '../core/platform.dart';
@@ -45,7 +46,10 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int get _tab => shellTab.value;
 
-  void _onTab() => setState(() {});
+  void _onTab() {
+    QualityMetrics.recordScreen(_dests[_tab].$2);
+    setState(() {});
+  }
 
   @override
   void initState() {

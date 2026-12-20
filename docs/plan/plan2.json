@@ -2629,7 +2629,8 @@
   "q": "Tabla ux_events (pantalla, acción, ms).",
   "w": "Medir el recorrido TV de 3 pulsaciones.",
   "h": "Solo local; exportable.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.36"
  },
  {
   "c": 5,
@@ -5542,7 +5543,8 @@
   "q": "Qué pantallas y botones se usan (local).",
   "w": "Quitar lo que no se usa.",
   "h": "ux_events.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.36"
  },
  {
   "c": 11,
