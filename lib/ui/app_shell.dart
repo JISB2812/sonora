@@ -8,7 +8,10 @@ import 'package:provider/provider.dart';
 
 import '../core/device_form.dart';
 import '../core/connect_service.dart';
+import '../core/deep_link.dart';
 import '../core/diag.dart';
+import '../core/library.dart';
+import '../core/para_ahora.dart';
 import '../core/music_source.dart';
 import '../core/platform.dart';
 import '../core/mini_window.dart';
@@ -20,6 +23,7 @@ import '../core/player_controller.dart';
 import 'home_page.dart';
 import 'library_tabs.dart';
 import 'player_bar.dart';
+import 'playlists_page.dart' show ImportPage;
 import 'radio_podcasts_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -77,18 +81,60 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  /// Enlace de YouTube / YouTube Music abierto con Sonora: lo reproduce.
+  /// Enlace abierto con Sonora (plan 2 · 07.39): YouTube / YouTube Music
+  /// (canción o lista pública) o `sonora://…`, también desde los atajos del
+  /// ícono (01.50).
   Future<void> _openLink(Uri u) async {
-    final id = MusicSource.videoIdFromLink(u);
-    if (id == null) return;
-    Diag.log('enlace entrante: $id');
-    final m = ScaffoldMessenger.of(context);
-    m.showSnackBar(
-      const SnackBar(content: Text('Abriendo la canción compartida…')),
-    );
-    final t = await context.read<MusicSource>().trackById(id);
-    if (!mounted) return;
-    await context.read<PlayerController>().playTrack(t);
+    final l = DeepLink.parse(u);
+    if (l == null || !mounted) return;
+    Diag.log('enlace entrante: ${l.kind.name} ${l.arg ?? ''}');
+    final player = context.read<PlayerController>();
+    final lib = context.read<Library>();
+    switch (l.kind) {
+      case LinkKind.play:
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Abriendo la canción compartida…')),
+        );
+        final t = await context.read<MusicSource>().trackById(l.arg!);
+        if (!mounted) return;
+        await player.playTrack(t, from: 'enlace');
+      case LinkKind.search:
+        shellTab.value = 1;
+        if (l.arg != null) {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('Buscar')),
+                body: SearchPage(initialQuery: l.arg),
+              ),
+            ),
+          );
+        }
+      case LinkKind.tab:
+        shellTab.value = int.parse(l.arg!);
+      case LinkKind.paraAhora:
+        final now = ParaAhora.of(DateTime.now(), lib);
+        if (now != null) {
+          await player.playTrack(now.seed, from: now.title);
+        } else {
+          shellTab.value = 0;
+        }
+      case LinkKind.favorites:
+        if (lib.favorites.isEmpty) {
+          shellTab.value = 2;
+          return;
+        }
+        await player.playList(
+          [...lib.favorites]..shuffle(),
+          from: 'Tus favoritos',
+        );
+      case LinkKind.importList:
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ImportPage(initial: u.toString()),
+          ),
+        );
+    }
   }
 
   /// "Novedades": una vez por versión nueva, con las notas de la Release.

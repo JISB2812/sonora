@@ -7,6 +7,7 @@ import '../core/settings.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
+import '../core/deep_link.dart';
 import '../core/spotify_import.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'profiles_page.dart' show askName;
@@ -63,7 +64,7 @@ class PlaylistsPage extends StatelessWidget {
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => const ImportPage())),
               icon: const Icon(Icons.download),
-              label: const Text('Importar de Spotify'),
+              label: const Text('Importar lista'),
             ),
           ],
         ),
@@ -639,7 +640,10 @@ class FollowedArtistsPage extends StatelessWidget {
 
 /// Importar playlists: enlace público de Spotify o texto/CSV pegado.
 class ImportPage extends StatefulWidget {
-  const ImportPage({super.key});
+  const ImportPage({super.key, this.initial});
+
+  /// Enlace ya cargado (p. ej. una lista de YouTube abierta con Sonora).
+  final String? initial;
 
   @override
   State<ImportPage> createState() => _ImportPageState();
@@ -650,6 +654,15 @@ class _ImportPageState extends State<ImportPage> {
   bool _busy = false;
   String? _status;
   double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initial != null) {
+      _ctrl.text = widget.initial!;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _import());
+    }
+  }
 
   Future<void> _import() async {
     final input = _ctrl.text.trim();
@@ -662,6 +675,21 @@ class _ImportPageState extends State<ImportPage> {
       _status = 'Leyendo la lista…';
     });
     try {
+      // Lista pública de YouTube / YouTube Music: ya trae las canciones.
+      final ytList = Uri.tryParse(input) == null
+          ? null
+          : DeepLink.playlistIdFromLink(Uri.parse(input));
+      if (ytList != null) {
+        final (yName, yTracks) = await src.ytPlaylist(ytList);
+        if (yTracks.isEmpty) throw Exception('La lista está vacía o es privada');
+        lib.createPlaylist(yName, tracks: yTracks, source: 'YouTube Music');
+        if (mounted) {
+          setState(
+            () => _status = 'Listo: "$yName" con ${yTracks.length} canciones.',
+          );
+        }
+        return;
+      }
       String name;
       List<SongRef> songs;
       var missing = 0;
@@ -716,12 +744,12 @@ class _ImportPageState extends State<ImportPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Importar de Spotify')),
+    appBar: AppBar(title: const Text('Importar lista')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Opción 1: en Spotify abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
+          'Opción 1: en Spotify o YouTube Music abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
           'La lista debe ser pública (Spotify no deja leer listas privadas sin iniciar sesión).\n\n'
           'Opción 2: pega una canción por línea ("Artista - Canción") o el contenido de un CSV '
           'exportado (por ejemplo con exportify.app).',
@@ -732,7 +760,7 @@ class _ImportPageState extends State<ImportPage> {
           minLines: 1,
           maxLines: 8,
           decoration: const InputDecoration(
-            labelText: 'Enlace de Spotify o lista de canciones',
+            labelText: 'Enlace de Spotify / YouTube Music o lista de canciones',
             hintText: 'https://open.spotify.com/playlist/…',
             border: OutlineInputBorder(),
           ),

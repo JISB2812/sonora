@@ -97,7 +97,12 @@ class Artwork extends StatelessWidget {
         color: bg,
         child: high
             ? img(track.thumbHigh, img(track.thumb, fallback))
-            : img(track.thumb, fallback),
+            : img(
+                track.thumbFor(
+                  (size * MediaQuery.devicePixelRatioOf(context)).round(),
+                ),
+                img(track.thumb, fallback),
+              ),
       ),
     );
     if (heroTag != null) art = Hero(tag: heroTag!, child: art);

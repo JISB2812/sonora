@@ -539,8 +539,11 @@ class YtMusic {
   }
 
   /// Todas las canciones de una lista (p. ej. "Canciones" del artista).
-  Future<List<Track>> playlistSongs(String browseId, String artist) async {
-    final data = await _post('browse', {'browseId': browseId});
+  Future<List<Track>> playlistSongs(String browseId, String artist) async =>
+      songsOf(await _post('browse', {'browseId': browseId}), artist);
+
+  /// Canciones de una respuesta `browse` de lista; sin artista usa [artist].
+  static List<Track> songsOf(Map<String, dynamic> data, String artist) {
     final out = <Track>[];
     for (final r in _all(data['contents'], 'musicResponsiveListItemRenderer')) {
       final t = _songFromListItemStatic(r);
@@ -557,6 +560,29 @@ class YtMusic {
       );
     }
     return out;
+  }
+
+  /// Lista pública de YouTube / YouTube Music por su id (`PL…`, `OLAK…`):
+  /// nombre y canciones (plan 2 · 07.29, importar sin cuenta).
+  Future<(String, List<Track>)> playlist(String listId) async {
+    final data = await _post('browse', {'browseId': 'VL$listId'});
+    return (playlistTitle(data) ?? 'Lista de YouTube Music', songsOf(data, ''));
+  }
+
+  /// Título de una lista en la respuesta de `browse` (cabecera nueva o vieja).
+  static String? playlistTitle(Map<String, dynamic> data) {
+    for (final k in const [
+      'musicResponsiveHeaderRenderer',
+      'musicDetailHeaderRenderer',
+      'musicEditablePlaylistDetailHeaderRenderer',
+    ]) {
+      for (final h in _all(data, k)) {
+        final runs = (h['title'] as Map?)?['runs'] as List?;
+        final t = runs?.map((r) => (r as Map)['text'] ?? '').join().trim();
+        if (t != null && t.isNotEmpty) return t;
+      }
+    }
+    return null;
   }
 
   /// Todos los nodos con la clave [key] (búsqueda en profundidad, en orden).
