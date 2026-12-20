@@ -28,6 +28,8 @@ class _TrackListEditorState extends State<TrackListEditor> {
   TrackFilter _f = const TrackFilter();
   final Set<String> _sel = {};
   final _search = TextEditingController();
+  final _scroll = ScrollController();
+  final _topKey = GlobalKey();
   bool _selecting = false;
 
   Playlist? get _pl => widget.playlist;
@@ -56,6 +58,7 @@ class _TrackListEditorState extends State<TrackListEditor> {
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -478,6 +481,15 @@ class _TrackListEditorState extends State<TrackListEditor> {
       child: tile(i, t),
     );
 
+    final alpha =
+        shown.length >= 30 &&
+            !_selecting &&
+            (_f.sort == TrackSort.title || _f.sort == TrackSort.artist)
+        ? alphaIndex([
+            for (final t in shown)
+              _f.sort == TrackSort.title ? t.title : t.artist,
+          ])
+        : null;
     final Widget list;
     if (all.isEmpty) {
       list = ListView(
@@ -505,6 +517,29 @@ class _TrackListEditorState extends State<TrackListEditor> {
           child: dismissible(i, shown[i]),
         ),
       );
+    } else if (alpha != null) {
+      // Orden alfabético en listas largas: filas de alto fijo para poder
+      // saltar a una letra exacta.
+      list = CustomScrollView(
+        controller: _scroll,
+        slivers: [
+          SliverToBoxAdapter(
+            child: KeyedSubtree(key: _topKey, child: top),
+          ),
+          // Lugar para la barra de letras: no tapa el menú ⋮ de cada fila.
+          SliverPadding(
+            padding: const EdgeInsets.only(right: 28),
+            sliver: SliverPrototypeExtentList(
+              prototypeItem: tile(0, shown[0]),
+              delegate: SliverChildBuilderDelegate(
+                (_, i) => dismissible(i, shown[i]),
+                childCount: shown.length,
+              ),
+            ),
+          ),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 96)),
+        ],
+      );
     } else {
       list = ListView.builder(
         padding: const EdgeInsets.only(bottom: 96),
@@ -517,6 +552,32 @@ class _TrackListEditorState extends State<TrackListEditor> {
     return Stack(
       children: [
         Positioned.fill(child: list),
+        if (alpha != null)
+          Positioned(
+            right: 0,
+            top: 8,
+            bottom: 96,
+            child: AlphaBar(
+              letters: alpha,
+              onLetter: (i) {
+                final head =
+                    (_topKey.currentContext?.findRenderObject() as RenderBox?)
+                        ?.size
+                        .height ??
+                    0;
+                final row = shown.isEmpty || !_scroll.hasClients
+                    ? 0.0
+                    : (_scroll.position.maxScrollExtent +
+                              _scroll.position.viewportDimension -
+                              head -
+                              96) /
+                          shown.length;
+                _scroll.jumpTo(
+                  (head + row * i).clamp(0.0, _scroll.position.maxScrollExtent),
+                );
+              },
+            ),
+          ),
         if (_selecting)
           Positioned(
             left: 8,
@@ -649,4 +710,62 @@ class _Act extends StatelessWidget {
       label: Text(label),
     ),
   );
+}
+
+/// Barra de letras al costado (plan 2 · 01.45): tocar o arrastrar salta a
+/// la primera canción con esa inicial.
+class AlphaBar extends StatelessWidget {
+  const AlphaBar({super.key, required this.letters, required this.onLetter});
+  final Map<String, int> letters;
+  final void Function(int index) onLetter;
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = letters.keys.toList()
+      ..sort(
+        (a, b) => a == '#'
+            ? 1
+            : b == '#'
+            ? -1
+            : a.compareTo(b),
+      );
+    void pick(double y, double h) {
+      if (keys.isEmpty || h <= 0) return;
+      final i = (y / h * keys.length).floor().clamp(0, keys.length - 1);
+      onLetter(letters[keys[i]]!);
+    }
+
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'Índice alfabético',
+      child: LayoutBuilder(
+        builder: (context, c) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => pick(d.localPosition.dy, c.maxHeight),
+          onVerticalDragUpdate: (d) => pick(d.localPosition.dy, c.maxHeight),
+          child: SizedBox(
+            width: 28,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                for (final k in keys)
+                  Flexible(
+                    child: FittedBox(
+                      child: Text(
+                        k,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

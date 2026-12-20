@@ -309,7 +309,8 @@
   "q": "Índice alfabético lateral en biblioteca y artistas seguidos.",
   "w": "Listas largas son lentas de recorrer, sobre todo en TV.",
   "h": "Scrollbar con letras; en TV salto con teclas CH+/CH−.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.34"
  },
  {
   "c": 0,
@@ -1192,7 +1193,8 @@
   "q": "En layout Disco, el vinilo sale y entra el nuevo.",
   "w": "Refuerza el layout temático.",
   "h": "AnimatedSwitcher con transición personalizada.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.34"
  },
  {
   "c": 2,
@@ -1204,7 +1206,8 @@
   "q": "Aleatorio/repetir cambian forma (morph) no solo color.",
   "w": "Estado legible sin depender del color.",
   "h": "AnimatedIcon/CustomPainter.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.34"
  },
  {
   "c": 2,

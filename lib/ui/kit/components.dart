@@ -345,3 +345,50 @@ class SectionError extends StatelessWidget {
     ),
   );
 }
+
+/// Ícono de reproducir/pausar que se transforma (plan 2 · 03.37). Con
+/// «reducir movimiento» del sistema cambia sin animación.
+class PlayPauseIcon extends StatefulWidget {
+  const PlayPauseIcon({super.key, required this.playing, this.size});
+  final bool playing;
+  final double? size;
+
+  @override
+  State<PlayPauseIcon> createState() => _PlayPauseIconState();
+}
+
+class _PlayPauseIconState extends State<PlayPauseIcon>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: widget.playing ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(PlayPauseIcon old) {
+    super.didUpdateWidget(old);
+    if (old.playing == widget.playing) return;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _c.value = widget.playing ? 1 : 0;
+    } else if (widget.playing) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedIcon(
+    icon: AnimatedIcons.play_pause,
+    progress: CurvedAnimation(parent: _c, curve: Curves.easeInOut),
+    size: widget.size,
+    semanticLabel: widget.playing ? 'Pausa' : 'Reproducir',
+  );
+}

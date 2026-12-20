@@ -12,6 +12,7 @@ import 'devices_sheet.dart';
 import 'now_playing.dart';
 import 'widgets.dart';
 import 'kit/tokens.dart';
+import 'kit/components.dart';
 
 /// Abre el reproductor completo (también desde la barra lateral de la TV).
 void openNowPlaying(BuildContext context) =>
@@ -178,19 +179,7 @@ class PlayerBar extends StatelessWidget {
                         iconSize: 32,
                         onPressed: p.togglePlay,
                         tooltip: p.playing ? 'Pausar' : 'Reproducir',
-                        icon: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          transitionBuilder: (c, a) => RotationTransition(
-                            turns: Tween(begin: 0.75, end: 1.0).animate(a),
-                            child: ScaleTransition(scale: a, child: c),
-                          ),
-                          child: Icon(
-                            p.playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            key: ValueKey(p.playing),
-                          ),
-                        ),
+                        icon: PlayPauseIcon(playing: p.playing),
                       ),
                       IconButton(
                         tooltip: 'Siguiente',
