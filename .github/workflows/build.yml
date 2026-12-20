@@ -213,6 +213,22 @@ jobs:
       # Huellas SHA-256: la app verifica el APK antes de instalarlo.
       - name: Huellas SHA-256
         run: cd dist && sha256sum -- * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt
+      # Manifiesto de actualización (plan 2 · 10.32): build, versión y huella
+      # de cada archivo en un JSON chico, para clientes y herramientas.
+      - name: Manifiesto update.json
+        run: |
+          v=$(sed -nE 's/^version: ([0-9.]+).*/\1/p' pubspec.yaml)
+          python3 - "$v" "${{ github.run_number }}" "${{ github.ref_name }}" <<'PY'
+          import json, sys
+          v, b, ch = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          files = {}
+          for l in open('dist/SHA256SUMS.txt'):
+              h, n = l.split(None, 1)
+              files[n.strip().lstrip('*')] = h
+          json.dump({'build': b, 'version': v, 'channel': 'beta' if ch == 'beta' else 'stable',
+                     'rollout': 100, 'files': files}, open('dist/update.json', 'w'), indent=1)
+          PY
+          cat dist/update.json
       # Notas de versión: las líneas "- ..." de los commits desde la Release anterior.
       # Versión semántica desde pubspec.yaml + número de build automático.
       - name: Versión
