@@ -15,6 +15,7 @@ import 'core/connect_service.dart';
 import 'core/device_form.dart';
 import 'core/diag.dart';
 import 'core/metrics.dart';
+import 'core/perf_probe.dart';
 import 'core/profile_settings.dart';
 import 'core/android_extras.dart';
 import 'core/cleanup.dart';
@@ -137,6 +138,7 @@ Future<void> main() async {
   // Tiempo de arranque hasta el primer cuadro (plan 2 · 04.26).
   WidgetsBinding.instance.addPostFrameCallback((_) {
     QualityMetrics.recordLaunch(launch.elapsed);
+    if (DeviceInfo.form == DeviceForm.tv) PerfProbe.start();
     // Respaldo semanal, después del primer cuadro (no demora el arranque).
     if (!kIsWeb) {
       Future<void>.delayed(const Duration(seconds: 20), () async {
@@ -184,13 +186,20 @@ class SonoraApp extends StatelessWidget {
         final k =
             settings.textScale *
             (DeviceInfo.form == DeviceForm.tv ? 1.15 : 1.0);
-        if (k == 1.0) return child!;
-        final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(
-            textScaler: TextScaler.linear(mq.textScaler.scale(1) * k),
-          ),
-          child: child!,
+        // Equipo lento (TV de gama baja): menos animación (plan 2 · 03.60).
+        return ValueListenableBuilder<bool>(
+          valueListenable: PerfProbe.lowEnd,
+          builder: (context, slow, _) {
+            if (k == 1.0 && !slow) return child!;
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                textScaler: TextScaler.linear(mq.textScaler.scale(1) * k),
+                disableAnimations: mq.disableAnimations || slow,
+              ),
+              child: child!,
+            );
+          },
         );
       },
       home: !settings.onboarded

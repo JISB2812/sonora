@@ -1487,7 +1487,8 @@
   "q": "Perfil «ligero» automático si fps < 45.",
   "w": "TV TCL de 32 bits tiene GPU limitada.",
   "h": "Medir 5 s al inicio; ajustar motion tokens.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.37"
  },
  {
   "c": 3,
