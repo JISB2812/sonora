@@ -22,6 +22,16 @@ extension SyncDb on LibraryDb {
   /// Máximo de elementos borrados que se recuerdan por colección.
   static const maxTombstones = 2000;
 
+  /// Orden total entre dos versiones de un elemento: gana la fecha más
+  /// nueva y, si empatan (mismo milisegundo), la que está viva y luego la
+  /// huella mayor. Así todos los equipos eligen lo mismo (plan 2 · 08.30).
+  static bool newer(Map a, Map b) {
+    final c = (a['t'] as num).compareTo(b['t'] as num);
+    if (c != 0) return c > 0;
+    String k(Map m) => m['h'] == null ? '0' : '1${m['h']}';
+    return k(a).compareTo(k(b)) > 0;
+  }
+
   static String _h(Object o) =>
       sha1.convert(utf8.encode(jsonEncode(o))).toString().substring(0, 16);
 
@@ -293,8 +303,7 @@ extension SyncDb on LibraryDb {
         final wins = <String>{}; // ids donde gana el otro equipo
         for (final e in theirs.entries) {
           final m = mine[e.key];
-          final tt = (e.value['t'] as num).toInt();
-          if (m == null || tt > (m['t'] as num).toInt()) {
+          if (m == null || newer(e.value, m)) {
             if (m == null || m['h'] != e.value['h']) wins.add(e.key);
             mine[e.key] = e.value;
           }

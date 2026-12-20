@@ -2133,7 +2133,8 @@
   "q": "Guardar estado cada 10 s y al pasar a segundo plano.",
   "w": "Android mata la app en TV con poca RAM.",
   "h": "AppLifecycle + snapshot en SQLite.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.32"
  },
  {
   "c": 4,
@@ -3547,7 +3548,8 @@
   "q": "Dos apps en un test sincronizan cambios.",
   "w": "Sync es complejo; regresiones probables.",
   "h": "Dos SyncService en memoria.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.32"
  },
  {
   "c": 7,
@@ -3559,7 +3561,8 @@
   "q": "Generar cambios aleatorios y verificar convergencia.",
   "w": "Conflictos raros.",
   "h": "package:glados.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.32"
  },
  {
   "c": 7,
@@ -4533,7 +4536,8 @@
   "q": "Descripciones y capturas en el repo.",
   "w": "Requisito de tiendas alternativas.",
   "h": "fastlane/metadata/android/es.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.32"
  },
  {
   "c": 9,
@@ -4557,7 +4561,8 @@
   "q": "JSON con versión, hash, notas y mínimo soportado.",
   "w": "Desacoplar de la API de GitHub.",
   "h": "Asset update.json por release.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.32"
  },
  {
   "c": 9,
@@ -4642,7 +4647,8 @@
   "q": "Un comando para preparar una release.",
   "w": "Menos pasos manuales.",
   "h": "tools/release.sh.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.32"
  },
  {
   "c": 9,
