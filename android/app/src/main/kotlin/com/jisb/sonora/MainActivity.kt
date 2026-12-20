@@ -97,6 +97,11 @@ class MainActivity : AudioServiceActivity() {
                         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) != null
                     )
                     // Búsqueda por voz pendiente ("Ok Google, pon X en Sonora").
+                    // Texto compartido pendiente (enlace de YouTube, etc.).
+                    "sharedText" -> {
+                        result.success(pendingShared)
+                        pendingShared = null
+                    }
                     "voiceQuery" -> {
                         result.success(pendingVoice)
                         pendingVoice = null
@@ -185,7 +190,15 @@ class MainActivity : AudioServiceActivity() {
     private var pendingVoice: String? = null
     private var channel: MethodChannel? = null
 
+    private var pendingShared: String? = null
+
     private fun voiceFrom(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+            pendingShared = text
+            channel?.invokeMethod("shared", text)
+            return
+        }
         if (intent?.action != MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) return
         val q = intent.getStringExtra(SearchManager.QUERY) ?: ""
         pendingVoice = q

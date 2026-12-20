@@ -80,6 +80,16 @@ class Library extends ChangeNotifier {
       await importLegacy(await SharedPreferences.getInstance());
     }
     profiles.addAll(_db.profiles());
+    // Un invitado que quedó abierto (la app se cerró) se borra al volver.
+    for (final g in [
+      for (final p in profiles)
+        if (_db.get(p.id, 'guest') == '1') p,
+    ]) {
+      if (profiles.length > 1) {
+        profiles.remove(g);
+        _db.deleteProfile(g.id);
+      }
+    }
     YtMusic.cacheGet = _db.cacheGet;
     YtMusic.cachePut = _db.cachePut;
     try {
@@ -245,7 +255,27 @@ class Library extends ChangeNotifier {
       if (!isBlocked(t)) t,
   ];
 
+  // --- Modo invitado (plan 2 · 09.31) ---
+
+  bool isGuest(Profile? p) => p != null && _db.get(p.id, 'guest') == '1';
+  bool get guestActive => isGuest(current);
+
+  /// Entra como invitado: perfil temporal que se borra al cambiar de perfil
+  /// (nada de lo que escuche toca el historial de la familia).
+  Profile startGuest() {
+    final g = addProfile('Invitado');
+    _db.set(g.id, 'guest', '1');
+    selectProfile(g);
+    return g;
+  }
+
   void _select(Profile p) {
+    final prev = current;
+    if (prev != null && prev != p && isGuest(prev)) {
+      profiles.remove(prev);
+      _db.deleteProfile(prev.id);
+      _saveProfiles();
+    }
     _flushListen();
     _playId = null;
     current = p;
