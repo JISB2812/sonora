@@ -550,6 +550,9 @@ class MusicSource {
   Future<List<Track>> playlistSongs(String browseId, String artist) =>
       _ytm.playlistSongs(browseId, artist).timeout(Timeouts.resolve);
 
+  Future<(String, List<Track>)> ytPlaylist(String listId) =>
+      _ytm.playlist(listId).timeout(Timeouts.resolve);
+
   Future<(Album, List<Track>)> album(String browseId) =>
       _ytm.album(browseId).timeout(Timeouts.resolve);
 

@@ -369,7 +369,8 @@
   "q": "Mantener ícono: Para ahora, Favoritas, Buscar.",
   "w": "Acceso directo sin abrir Inicio.",
   "h": "shortcuts.xml estáticos + dinámicos con último mix.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 0,
@@ -1618,7 +1619,8 @@
   "q": "Pedir miniaturas YTM al tamaño mostrado (w120, w544, w1200).",
   "w": "Ahorra memoria y datos en TV.",
   "h": "Helper thumbFor(size, dpr).",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 3,
@@ -2190,7 +2192,8 @@
   "q": "Evitar dobles cargas al tocar siguiente rápido.",
   "w": "Condiciones de carrera generan errores.",
   "h": "Token de operación en PlayerController.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 4,
@@ -2680,7 +2683,8 @@
   "q": "Activar journal_mode=WAL.",
   "w": "Lecturas sin bloqueo durante escrituras.",
   "h": "PRAGMA al abrir.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 5,
@@ -3053,7 +3057,8 @@
   "q": "Pegar enlace de lista YTM y copiarla.",
   "w": "Migración fácil.",
   "h": "playlistSongs ya existe; UI de importar.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 6,
@@ -3175,7 +3180,8 @@
   "q": "Esquema propio para abrir canción, artista o lista.",
   "w": "Compartir entre equipos de la casa.",
   "h": "app_links + router.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 6,
@@ -3659,7 +3665,8 @@
   "q": "Cierra 08.08 con umbral en CI.",
   "w": "Evita bajar calidad.",
   "h": "lcov + check en build.yml.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.30"
  },
  {
   "c": 7,
@@ -4960,7 +4967,8 @@
   "q": "«YouTube pidió verificación; pedimos la canción a tu celular».",
   "w": "Explica el respaldo en TV.",
   "h": "Texto en MusicSource.helper.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.30"
  },
  {
   "c": 10,

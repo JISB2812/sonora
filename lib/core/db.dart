@@ -22,6 +22,12 @@ class LibraryDb {
   /// [upTo]: solo para pruebas de migración (esquemas viejos).
   LibraryDb(this.db, {int upTo = schemaVersion}) {
     db.execute('PRAGMA foreign_keys = ON');
+    // Plan 2 · 06.38: WAL = leer mientras se escribe y menos esperas a disco.
+    // En memoria o en la web (IndexedDB) SQLite lo ignora y sigue igual.
+    try {
+      db.execute('PRAGMA journal_mode = WAL');
+      db.execute('PRAGMA synchronous = NORMAL');
+    } catch (_) {}
     _migrate(upTo);
   }
 

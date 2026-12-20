@@ -30,6 +30,29 @@ class Track {
   String get thumb => art ?? 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
   String get thumbHigh => art ?? 'https://i.ytimg.com/vi/$id/maxresdefault.jpg';
 
+  /// Portada del tamaño que se va a mostrar, en píxeles físicos (plan 2 ·
+  /// 04.31): las miniaturas chicas bajan ~4 veces menos datos.
+  String thumbFor(int px) {
+    final a = art;
+    if (a != null) return sizedArt(a, px);
+    return px <= 200
+        ? 'https://i.ytimg.com/vi/$id/mqdefault.jpg'
+        : 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+  }
+
+  static final _gSize = RegExp(r'=w\d+-h\d+[^/]*$');
+
+  /// Ajusta el tamaño pedido en portadas de Google (`…=w544-h544-l90-rj`).
+  static String sizedArt(String url, int px) {
+    if (!url.contains('googleusercontent.com') && !url.contains('ggpht.com')) {
+      return url;
+    }
+    final p = px.clamp(60, 1200);
+    return _gSize.hasMatch(url)
+        ? url.replaceFirst(_gSize, '=w$p-h$p-l90-rj')
+        : url;
+  }
+
   Duration get duration => Duration(seconds: durationSec);
 
   Map<String, dynamic> toJson() => {

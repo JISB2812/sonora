@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atajos al mantener el ícono (plan 2 · 01.50); abren enlaces sonora:// -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="parahora"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_play"
+        android:shortcutShortLabel="@string/shortcut_now">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jisb.sonora"
+            android:targetClass="com.jisb.sonora.MainActivity"
+            android:data="sonora://parahora"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="favoritos"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_favorite"
+        android:shortcutShortLabel="@string/shortcut_favorites">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jisb.sonora"
+            android:targetClass="com.jisb.sonora.MainActivity"
+            android:data="sonora://favoritos"/>
+    </shortcut>
+    <shortcut
+        android:shortcutId="buscar"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.jisb.sonora"
+            android:targetClass="com.jisb.sonora.MainActivity"
+            android:data="sonora://tab/buscar"/>
+    </shortcut>
+</shortcuts>
