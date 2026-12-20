@@ -50,7 +50,7 @@ class StatsPage extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (top.isEmpty)
-          const Text('Aún no hay datos: escucha algo de música.'),
+          const Text('Todavía no hay datos: escuchá algo de música.'),
         for (final (i, a) in top.indexed)
           InkWell(
             onTap: () => openArtist(context, a),

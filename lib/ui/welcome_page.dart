@@ -170,47 +170,75 @@ class _WelcomePageState extends State<WelcomePage>
   );
 
   Widget _intro(Color accent) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0.6, end: 1),
-          duration: const Duration(milliseconds: 900),
-          curve: Curves.elasticOut,
-          builder: (_, v, child) => Transform.scale(scale: v, child: child),
-          child: Container(
-            width: 132,
-            height: 132,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(30),
-              boxShadow: [
-                BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 40),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(30),
-              child: Image.asset('assets/logo.png', semanticLabel: 'Sonora'),
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.6, end: 1),
+            duration: const Duration(milliseconds: 900),
+            curve: Curves.elasticOut,
+            builder: (_, v, child) => Transform.scale(scale: v, child: child),
+            child: Container(
+              width: 132,
+              height: 132,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.5),
+                    blurRadius: 40,
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: Image.asset('assets/logo.png', semanticLabel: 'Sonora'),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 32),
-        const Text(
-          'Sonora',
-          style: TextStyle(fontSize: 48, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Tu música. Sin anuncios, sin cuentas, sin rastreo.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, color: Colors.white70),
-        ),
-      ],
+          const SizedBox(height: 32),
+          const Text(
+            'Sonora',
+            style: TextStyle(fontSize: 48, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Tu música. Sin anuncios, sin cuentas, sin rastreo.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 18, color: Colors.white70),
+          ),
+          const SizedBox(height: 24),
+          // Bienvenida en 3 frases (plan 2 · 11.28): qué hace, para quién, dónde.
+          for (final (icon, line) in const [
+            (Icons.search, 'Buscá cualquier canción y suena al instante.'),
+            (
+              Icons.people_outline,
+              'Un perfil por persona, cada uno con su música.',
+            ),
+            (Icons.cast, 'Pasá la música a la TV o la PC con un toque.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 24),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 20, color: accent),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(line, style: const TextStyle(fontSize: 15)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
     ),
   );
 
   Widget _profileStep() => _step(
-    '¿Cómo te llamas?',
-    'Crearemos tu perfil. Luego podés añadir uno para cada persona de la casa.',
+    '¿Cómo te llamás?',
+    'Vamos a crear tu perfil. Después podés sumar uno para cada persona de la casa.',
     TextField(
       controller: _name,
       style: const TextStyle(fontSize: 24),

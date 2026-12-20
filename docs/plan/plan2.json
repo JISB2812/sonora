@@ -612,7 +612,8 @@
   "q": "Chips de Inicio con icono + color propio (Ejercicio, Relax, Fiesta…).",
   "w": "Escaneo visual más rápido que solo texto.",
   "h": "Mapa mood→(icono, color) en tokens.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.35"
  },
  {
   "c": 1,
@@ -674,7 +675,8 @@
   "q": "Anillo de color si hay novedades del artista seguido.",
   "w": "Patrón reconocible (historias) para novedades.",
   "h": "ArtistCard con borde degradado si newRelease.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.35"
  },
  {
   "c": 1,
@@ -5008,7 +5010,8 @@
   "q": "Pantalla inicial con propuesta de valor breve.",
   "w": "Primera impresión.",
   "h": "Reescritura welcome_page.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.35"
  },
  {
   "c": 10,
