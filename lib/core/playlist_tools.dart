@@ -246,3 +246,20 @@ bool artistMatches(String query, String name) {
   if (q.length >= 3 && n.startsWith('$q ')) return true;
   return q.length >= 3 && n.startsWith(q) && q.length * 2 >= n.length;
 }
+
+/// Índice alfabético (plan 2 · 01.45): primera posición de cada inicial en
+/// una lista ya ordenada. Acentos se pliegan (Á → A) y lo que no empieza
+/// con letra va a «#».
+Map<String, int> alphaIndex(List<String> sortedKeys) {
+  const from = 'ÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛ';
+  const to = 'AAAAEEEEIIIIOOOOUUUU';
+  final out = <String, int>{};
+  for (final (i, k) in sortedKeys.indexed) {
+    var c = k.trim().isEmpty ? '#' : k.trim()[0].toUpperCase();
+    final j = from.indexOf(c);
+    if (j >= 0) c = to[j];
+    if (!RegExp(r'^[A-ZÑ]$').hasMatch(c)) c = '#';
+    out.putIfAbsent(c, () => i);
+  }
+  return out;
+}

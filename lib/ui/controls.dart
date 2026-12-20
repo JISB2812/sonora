@@ -8,6 +8,7 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import 'kit/undo.dart';
+import 'kit/components.dart';
 
 class TransportControls extends StatelessWidget {
   const TransportControls({
@@ -52,9 +53,7 @@ class TransportControls extends StatelessWidget {
                   tooltip: p.playing ? 'Pausa' : 'Reproducir',
                   iconSize: s,
                   onPressed: p.current == null ? null : p.togglePlay,
-                  icon: Icon(
-                    p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  ),
+                  icon: PlayPauseIcon(playing: p.playing),
                 ),
         ),
         IconButton(

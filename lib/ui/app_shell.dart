@@ -30,6 +30,7 @@ import 'settings_page.dart';
 import 'kit/tv_focus.dart';
 import 'widgets.dart';
 import 'kit/undo.dart';
+import 'kit/components.dart';
 
 /// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
 final shellTab = ValueNotifier<int>(0);
@@ -130,9 +131,7 @@ class _AppShellState extends State<AppShell> {
         );
       case LinkKind.importList:
         Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ImportPage(initial: u.toString()),
-          ),
+          MaterialPageRoute(builder: (_) => ImportPage(initial: u.toString())),
         );
     }
   }
@@ -606,11 +605,7 @@ class MiniPlayerView extends StatelessWidget {
                       IconButton.filled(
                         tooltip: p.playing ? 'Pausa' : 'Reproducir',
                         onPressed: t == null ? null : p.togglePlay,
-                        icon: Icon(
-                          p.playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                        ),
+                        icon: PlayPauseIcon(playing: p.playing),
                       ),
                       IconButton(
                         tooltip: 'Siguiente',
