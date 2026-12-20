@@ -711,7 +711,7 @@ class PlayerController extends ChangeNotifier {
   /// descripción). Se piden la primera vez que se consultan.
   List<Chapter> get chapters {
     final t = current;
-    if (t == null || !t.isSong) return const [];
+    if (t == null || t.isRadio) return const [];
     final c = _chapters[t.id];
     if (c != null) return c;
     _chapters[t.id] = const [];

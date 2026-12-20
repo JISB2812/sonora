@@ -32,6 +32,7 @@ import 'kit/tv_focus.dart';
 import 'widgets.dart';
 import 'kit/undo.dart';
 import 'kit/components.dart';
+import 'kit/breakpoints.dart';
 
 /// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
 final shellTab = ValueNotifier<int>(0);
@@ -251,7 +252,9 @@ class _AppShellState extends State<AppShell> {
     final wide =
         form == DeviceForm.tv ||
         MediaQuery.sizeOf(context).width >=
-            (form == DeviceForm.tablet ? 600 : 760);
+            (form == DeviceForm.tablet
+                ? Breakpoints.medium
+                : Breakpoints.railPhone);
 
     // Teclas multimedia (teclado de PC y control remoto de TV).
     final shortcuts = <ShortcutActivator, VoidCallback>{
