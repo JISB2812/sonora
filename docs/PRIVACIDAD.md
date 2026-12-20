@@ -21,3 +21,7 @@ Sonora no tiene cuentas, anuncios ni analíticas. No hay un servidor de Sonora q
 
 ## Borrar tus datos
 Ajustes › Perfiles › Borrar los datos del perfil, o desinstalar la app.
+
+## Uso de pantallas (desde v1.36)
+
+Sonora cuenta cuántas veces abrís cada pestaña y el reproductor, agrupado por mes (últimos 6 meses). No guarda canciones, horarios ni nada que te identifique, y nunca lo envía: lo ves en Ajustes › Diagnóstico › «Qué pantallas usás más» y podés copiarlo en JSON si querés compartirlo.

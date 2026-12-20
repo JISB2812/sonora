@@ -13,10 +13,13 @@ import 'now_playing.dart';
 import 'widgets.dart';
 import 'kit/tokens.dart';
 import 'kit/components.dart';
+import '../core/metrics.dart';
 
 /// Abre el reproductor completo (también desde la barra lateral de la TV).
-void openNowPlaying(BuildContext context) =>
-    Navigator.of(context).push(slideUpRoute(const NowPlayingPage()));
+void openNowPlaying(BuildContext context) {
+  QualityMetrics.recordScreen('Reproductor');
+  Navigator.of(context).push(slideUpRoute(const NowPlayingPage()));
+}
 
 class PlayerBar extends StatelessWidget {
   const PlayerBar({super.key});
