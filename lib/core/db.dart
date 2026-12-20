@@ -748,6 +748,21 @@ class LibraryDb {
     [key, json, DateTime.now().millisecondsSinceEpoch, ttl.inMilliseconds],
   );
 
+  /// Compactación periódica (plan 2 · 06.36): `PRAGMA optimize` y `VACUUM`
+  /// una vez cada [every]. Devuelve true si la hizo.
+  bool maintain({DateTime? now, Duration every = const Duration(days: 30)}) {
+    final t = now ?? DateTime.now();
+    final last = int.tryParse(get('', 'maintained') ?? '');
+    if (last != null &&
+        t.millisecondsSinceEpoch - last < every.inMilliseconds) {
+      return false;
+    }
+    db.execute('PRAGMA optimize');
+    db.execute('VACUUM');
+    set('', 'maintained', '${t.millisecondsSinceEpoch}');
+    return true;
+  }
+
   /// Borra lo vencido hace más de una semana.
   int cachePrune() {
     db.execute('DELETE FROM cache WHERE fetched + ttl < ?', [
