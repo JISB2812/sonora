@@ -45,12 +45,21 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final s = context.watch<Settings>();
     final o = SkinOpts.of(s);
     final skinned = o.skin.id != 'original';
+    // Inmersivo: fondo oscuro con la portada, pero con los controles del
+    // estilo elegido.
+    var theme = buildTheme(
+      Brightness.dark,
+      seed: skinned ? o.color : Color(s.accent),
+      style: s.style,
+      skin: skinned && !s.immersive ? o : null,
+    );
+    if (skinned && s.immersive) {
+      theme = theme.copyWith(
+        extensions: [...theme.extensions.values, SkinLook(o)],
+      );
+    }
     return Theme(
-      data: buildTheme(
-        skinned && o.light && !s.immersive ? Brightness.light : Brightness.dark,
-        seed: skinned ? o.color : Color(s.accent),
-        style: s.style,
-      ),
+      data: theme,
       child: Builder(builder: _build),
     );
   }
@@ -84,8 +93,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final scheme = theme.colorScheme;
     String up(String v) => o.skin.upper ? v.toUpperCase() : v;
     final titleStyle = theme.textTheme.headlineSmall?.copyWith(
-      fontWeight: FontWeight.bold,
-      fontFamily: skinned ? o.skin.font : null,
+      fontWeight: o.skin.fx.titleFont == null ? FontWeight.bold : null,
+      fontFamily: skinned ? o.skin.fx.titleFont ?? o.skin.font : null,
       color: skinned ? Color.lerp(scheme.onSurface, o.color, 0.15) : null,
       letterSpacing: o.skin.upper ? 1.2 : null,
     );
@@ -329,6 +338,30 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     : Backdrop(t, key: const ValueKey('bd')),
               ),
             ),
+            // Velo del color del estilo detrás de los controles, para que el
+            // dibujo del fondo no compita con los textos y botones.
+            if (skinned && !s.immersive)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: landscape
+                          ? Alignment.centerLeft
+                          : Alignment.topCenter,
+                      end: landscape
+                          ? Alignment.centerRight
+                          : Alignment.bottomCenter,
+                      stops: landscape
+                          ? const [0, 0.24, 0.42, 1]
+                          : const [0, 0.14, 0.54, 1],
+                      colors: [
+                        for (final k in const [0.3, 0.0, 0.62, 0.62])
+                          theme.scaffoldBackgroundColor.withValues(alpha: k),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             SafeArea(
               child: Column(
                 children: [
@@ -406,7 +439,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     final immersive = context.select<Settings, bool>((s) => s.immersive);
     final disco =
         context.select<Settings, bool>((s) => s.playerLayout == 'disco') &&
-        o.skin.id != 'tocadiscos';
+        o.core != SkinCore.vinilo;
     Widget cover = disco
         // Diseño Disco: vinilo negro con el color del estilo (02.25, 03.36).
         ? SkinCover(

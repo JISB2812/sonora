@@ -41,13 +41,14 @@ class SkinCover extends StatelessWidget {
     );
     return SkinClock(
       speed: _speed(o),
+      fps: _fps(o),
       builder: (context, t) {
-        switch (o.skin.id) {
-          case 'tocadiscos':
+        switch (o.core) {
+          case SkinCore.vinilo:
             return _Turntable(o, image(), size, playing, t);
-          case 'retro80' when o.variant == 0:
+          case SkinCore.casete:
             return _Cassette(o, image(), size, playing, t);
-          case 'galaxia':
+          case SkinCore.planeta:
             return SizedBox.square(
               dimension: size,
               child: Stack(
@@ -78,7 +79,7 @@ class SkinCover extends StatelessWidget {
                 ],
               ),
             );
-          case 'futurista':
+          case SkinCore.holograma:
             return SizedBox.square(
               dimension: size,
               child: Stack(
@@ -98,7 +99,7 @@ class SkinCover extends StatelessWidget {
                 ],
               ),
             );
-          case 'anime':
+          case SkinCore.sakura:
             return SizedBox.square(
               dimension: size,
               child: Stack(
@@ -130,9 +131,15 @@ class SkinCover extends StatelessWidget {
                 ],
               ),
             );
-          case 'rock':
+          case SkinCore.poster:
+            // Grunge: la misma lámina, pero fotocopiada en blanco y negro.
+            final xerox = o.skin.id == 'grunge';
             return Transform.rotate(
-              angle: -0.05 + (playing ? 0.01 * math.sin(t * 8) : 0),
+              angle:
+                  -0.05 +
+                  (playing && o.motion != 0 && !xerox
+                      ? 0.01 * math.sin(t * 8)
+                      : 0),
               child: Container(
                 width: size * 0.84,
                 height: size * 0.84,
@@ -141,24 +148,31 @@ class SkinCover extends StatelessWidget {
                   color: const Color(0xFFF2EFE6),
                   boxShadow: [
                     BoxShadow(
-                      color: o.color.withValues(alpha: 0.6),
-                      blurRadius: 36,
+                      color: o.color.withValues(alpha: xerox ? 0.3 : 0.6),
+                      blurRadius: xerox ? 12 : 36,
                       spreadRadius: 2,
                     ),
                   ],
                 ),
                 child: ColorFiltered(
-                  colorFilter: const ColorFilter.matrix([
-                    1.25, 0, 0, 0, -20, //
-                    0, 1.1, 0, 0, -20,
-                    0, 0, 1.1, 0, -20,
-                    0, 0, 0, 1, 0,
-                  ]),
+                  colorFilter: xerox
+                      ? const ColorFilter.matrix([
+                          0.55, 1.05, 0.2, 0, -95, //
+                          0.55, 1.05, 0.2, 0, -95,
+                          0.55, 1.05, 0.2, 0, -100,
+                          0, 0, 0, 1, 0,
+                        ])
+                      : const ColorFilter.matrix([
+                          1.25, 0, 0, 0, -20, //
+                          0, 1.1, 0, 0, -20,
+                          0, 0, 1.1, 0, -20,
+                          0, 0, 0, 1, 0,
+                        ]),
                   child: image(),
                 ),
               ),
             );
-          case 'oceano':
+          case SkinCore.boya:
             return SizedBox(
               width: size * 0.84,
               height: size * 0.84,
@@ -181,7 +195,7 @@ class SkinCover extends StatelessWidget {
                 ),
               ),
             );
-          case 'minimal':
+          case SkinCore.limpia:
             return Container(
               width: size * 0.84,
               height: size * 0.84,
@@ -196,7 +210,7 @@ class SkinCover extends StatelessWidget {
               ),
               child: image(),
             );
-          case 'pixel':
+          case SkinCore.pixel:
             return Container(
               width: size * 0.8,
               height: size * 0.8,
@@ -210,11 +224,13 @@ class SkinCover extends StatelessWidget {
                   ? image(q: FilterQuality.none, pixel: 40)
                   : image(),
             );
-          default:
+          case SkinCore.portada:
             return ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: SizedBox.square(dimension: size * 0.84, child: image()),
             );
+          default:
+            return _CoreCover(o, image(), size, playing, t);
         }
       },
     );

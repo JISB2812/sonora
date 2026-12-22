@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/playlist_tools.dart';
 import 'playlists_page.dart' show pickPlaylist, pickStyle;
+import 'player_skins.dart';
 import 'widgets.dart';
 import 'kit/undo.dart';
 
@@ -71,6 +72,27 @@ class _TrackListEditorState extends State<TrackListEditor> {
     _sel.clear();
     _selecting = false;
   });
+
+  /// Escuchas por canción, solo si el estilo las muestra. Se vuelven a
+  /// contar cuando suena algo nuevo, no en cada redibujo.
+  Map<String, int> _plays = const {};
+  Object? _playsKey;
+
+  Map<String, int> _playsFor(Library lib, SkinLook? look) {
+    if (!const {
+      RowTag.rango,
+      RowTag.nivel,
+      RowTag.puntos,
+    }.contains(look?.fx.tag)) {
+      return const {};
+    }
+    final key = (lib.current?.id, lib.totalPlays);
+    if (key != _playsKey) {
+      _playsKey = key;
+      _plays = lib.playsByTrack();
+    }
+    return _plays;
+  }
 
   List<Track> _selected(List<Track> all) => [
     for (final t in all)
@@ -448,6 +470,8 @@ class _TrackListEditorState extends State<TrackListEditor> {
       ],
     );
 
+    final tagPlays = _playsFor(lib, SkinLook.of(context));
+
     Widget tile(int i, Track t) {
       final sel = _selecting ? _sel.contains(t.id) : null;
       final style = lib.styleOf(t);
@@ -456,6 +480,8 @@ class _TrackListEditorState extends State<TrackListEditor> {
         track: t,
         selected: sel,
         subtitleExtra: style,
+        index: i,
+        plays: tagPlays[t.id] ?? 0,
         onLongPress: () => setState(() {
           _selecting = true;
           _sel.add(t.id);

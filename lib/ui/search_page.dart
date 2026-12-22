@@ -18,6 +18,7 @@ import 'moods_page.dart';
 import 'widgets.dart';
 import 'kit/components.dart';
 import 'kit/tv_keyboard.dart';
+import 'player_skins.dart';
 
 /// Géneros sugeridos cuando la búsqueda está vacía.
 const searchGenres = <(String, IconData, Color)>[
@@ -245,7 +246,9 @@ class _SearchPageState extends State<SearchPage> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: SearchBar(
               controller: _ctrl,
-              hintText: 'Canciones, artistas, álbumes…',
+              hintText:
+                  SkinLook.of(context)?.fx.hint ??
+                  'Canciones, artistas, álbumes…',
               leading: const Icon(Icons.search),
               trailing: [
                 if (_ctrl.text.isNotEmpty)
@@ -308,27 +311,41 @@ class _SearchPageState extends State<SearchPage> {
                       onPressed: () => openMoods(context),
                     ),
                   ),
-                // Fila de categorías con íconos y color propio (02.29).
-                for (final (g, icon, color) in searchGenres)
+                // Géneros que van con el estilo elegido.
+                for (final g
+                    in SkinLook.of(context)?.fx.genres ?? const <String>[])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ActionChip(
-                      backgroundColor: color,
-                      side: BorderSide.none,
-                      avatar: Icon(icon, size: 18, color: Colors.white),
-                      label: Text(
-                        g,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      label: Text(g),
                       onPressed: () {
                         _ctrl.text = g;
                         _search(g);
                       },
                     ),
                   ),
+                // Fila de categorías con íconos y color propio (02.29).
+                for (final (g, icon, color) in searchGenres)
+                  if (!(SkinLook.of(context)?.fx.genres.contains(g) ?? false))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        backgroundColor: color,
+                        side: BorderSide.none,
+                        avatar: Icon(icon, size: 18, color: Colors.white),
+                        label: Text(
+                          g,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        onPressed: () {
+                          _ctrl.text = g;
+                          _search(g);
+                        },
+                      ),
+                    ),
               ],
             ),
           ),

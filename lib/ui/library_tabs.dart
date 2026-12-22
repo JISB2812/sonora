@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'downloads_page.dart';
 import 'library_pages.dart';
+import 'player_skins.dart';
 import 'playlists_page.dart';
 import 'stats_page.dart';
 
@@ -54,15 +55,25 @@ class _LibraryTabsState extends State<LibraryTabs>
           controller: _tabs,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          tabs: const [
-            Tab(icon: Icon(Icons.queue_music), text: 'Listas'),
-            Tab(icon: Icon(Icons.favorite_outline), text: 'Favoritos'),
-            Tab(icon: Icon(Icons.history), text: 'Historial'),
+          tabs: [
+            const Tab(icon: Icon(Icons.queue_music), text: 'Listas'),
             Tab(
+              icon: switch (SkinLook.of(context)) {
+                null => const Icon(Icons.favorite_outline),
+                final look => SkinHeart(
+                  look: look,
+                  filled: true,
+                  color: IconTheme.of(context).color,
+                ),
+              },
+              text: 'Favoritos',
+            ),
+            const Tab(icon: Icon(Icons.history), text: 'Historial'),
+            const Tab(
               icon: Icon(Icons.download_for_offline_outlined),
               text: 'Descargas',
             ),
-            Tab(icon: Icon(Icons.insights), text: 'Estadísticas'),
+            const Tab(icon: Icon(Icons.insights), text: 'Estadísticas'),
           ],
         ),
         Expanded(

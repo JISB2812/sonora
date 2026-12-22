@@ -9,6 +9,7 @@ import '../core/models.dart';
 import '../core/player_controller.dart';
 import 'kit/undo.dart';
 import 'kit/components.dart';
+import 'player_skins.dart';
 
 class TransportControls extends StatelessWidget {
   const TransportControls({
@@ -19,11 +20,27 @@ class TransportControls extends StatelessWidget {
   final bool big;
   final bool autofocusPlay;
 
+  Widget _play(PlayerController p, double s, SkinLook? look) =>
+      IconButton.filled(
+        autofocus: autofocusPlay,
+        tooltip: p.playing ? 'Pausa' : 'Reproducir',
+        iconSize: s,
+        style: look == null
+            ? null
+            : ButtonStyle(
+                shape: WidgetStatePropertyAll(skinPlayShape(look.fx.play)),
+              ),
+        onPressed: p.current == null ? null : p.togglePlay,
+        icon: PlayPauseIcon(playing: p.playing),
+      );
+
   @override
   Widget build(BuildContext context) {
     final p = context.watch<PlayerController>();
     final s = big ? 40.0 : 26.0;
     final busy = p.loading || p.buffering;
+    final look = SkinLook.of(context);
+    final play = _play(p, s, look);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -40,6 +57,8 @@ class TransportControls extends StatelessWidget {
           onPressed: p.current == null ? null : p.previous,
           icon: const Icon(Icons.skip_previous_rounded),
         ),
+        // Lugar para el adorno del botón (rayos, laureles…).
+        if (big && look != null) const SizedBox(width: 8),
         SizedBox(
           width: s * 1.8,
           height: s * 1.8,
@@ -48,14 +67,11 @@ class TransportControls extends StatelessWidget {
                   padding: EdgeInsets.all(s * 0.4),
                   child: const CircularProgressIndicator(strokeWidth: 3),
                 )
-              : IconButton.filled(
-                  autofocus: autofocusPlay,
-                  tooltip: p.playing ? 'Pausa' : 'Reproducir',
-                  iconSize: s,
-                  onPressed: p.current == null ? null : p.togglePlay,
-                  icon: PlayPauseIcon(playing: p.playing),
-                ),
+              : big && look != null
+              ? SkinPlayFrame(look: look, child: play)
+              : play,
         ),
+        if (big && look != null) const SizedBox(width: 8),
         IconButton(
           tooltip: 'Siguiente',
           iconSize: s,
@@ -98,6 +114,7 @@ class _SeekBarState extends State<SeekBar> {
       total > 0 ? total : 1.0,
     );
     final style = Theme.of(context).textTheme.bodySmall;
+    final look = SkinLook.of(context);
     final chaps = widget.chapters ? p.chapters : const <Chapter>[];
     final bar = Row(
       children: [
@@ -122,14 +139,40 @@ class _SeekBarState extends State<SeekBar> {
                     ], Theme.of(context).colorScheme.onSurface),
                   ),
                 ),
-              Slider(
-                value: pos,
-                max: total > 0 ? total : 1,
-                onChanged: total > 0 ? (v) => setState(() => _drag = v) : null,
-                onChangeEnd: (v) {
-                  p.seek(Duration(milliseconds: v.toInt()));
-                  setState(() => _drag = null);
-                },
+              if (look != null && look.fx.seek != SeekStyle.linea)
+                Positioned.fill(
+                  child: SkinSeekTrack(
+                    look: look,
+                    value: total > 0 ? pos / total : 0,
+                    seconds: pos / 1000,
+                    seed: p.current?.id.hashCode ?? 0,
+                  ),
+                ),
+              SliderTheme(
+                data: look == null || look.fx.seek == SeekStyle.linea
+                    ? SliderTheme.of(context)
+                    : const SliderThemeData(
+                        // El estilo dibuja el riel; el Slider queda para
+                        // tocar, el control remoto y el lector de pantalla.
+                        activeTrackColor: Colors.transparent,
+                        inactiveTrackColor: Colors.transparent,
+                        disabledActiveTrackColor: Colors.transparent,
+                        disabledInactiveTrackColor: Colors.transparent,
+                        thumbColor: Colors.transparent,
+                        disabledThumbColor: Colors.transparent,
+                        thumbShape: RoundSliderThumbShape(elevation: 0),
+                      ),
+                child: Slider(
+                  value: pos,
+                  max: total > 0 ? total : 1,
+                  onChanged: total > 0
+                      ? (v) => setState(() => _drag = v)
+                      : null,
+                  onChangeEnd: (v) {
+                    p.seek(Duration(milliseconds: v.toInt()));
+                    setState(() => _drag = null);
+                  },
+                ),
               ),
             ],
           ),
@@ -290,6 +333,7 @@ class _FavoriteButtonState extends State<FavoriteButton>
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
     final fav = lib.isFavorite(widget.track);
+    final look = SkinLook.of(context);
     return IconButton(
       tooltip: fav ? 'Quitar de favoritos' : 'Añadir a favoritos',
       onPressed: () {
@@ -308,10 +352,12 @@ class _FavoriteButtonState extends State<FavoriteButton>
         painter: _Burst(_c, Theme.of(context).colorScheme.primary),
         child: ScaleTransition(
           scale: _scale,
-          child: Icon(
-            fav ? Icons.favorite : Icons.favorite_border,
-            color: fav ? Theme.of(context).colorScheme.primary : null,
-          ),
+          child: look != null
+              ? SkinHeart(look: look, filled: fav)
+              : Icon(
+                  fav ? Icons.favorite : Icons.favorite_border,
+                  color: fav ? Theme.of(context).colorScheme.primary : null,
+                ),
         ),
       ),
     );
