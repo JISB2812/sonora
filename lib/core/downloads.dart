@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'audio_proxy.dart';
+import 'diag.dart';
 import 'library.dart';
 import 'models.dart';
 import 'music_source.dart';
@@ -47,71 +49,145 @@ class Downloads extends ChangeNotifier {
         db.set('', 'downloadsMigrated', '1');
       });
     }
-    for (final (t, path, _, _) in db.downloads()) {
+    for (final (t, path, size, _) in db.downloads()) {
       if (File(path).existsSync()) {
         tracks.add(t);
+        _saved[t.id] = (path, size);
       } else {
         db.removeDownload(t.id);
       }
     }
+    try {
+      final raw = db.get('', _autoKey);
+      if (raw != null) {
+        _auto.addAll((jsonDecode(raw) as List).cast<String>());
+        _auto.removeWhere((id) => !_saved.containsKey(id));
+      }
+    } catch (_) {}
   }
 
-  File _file(String id) =>
-      File('${_dir.path}${Platform.pathSeparator}$id.audio');
+  static const _autoKey = 'autoDownloads';
 
-  bool isDownloaded(Track t) => supported && tracks.contains(t);
+  /// Archivo y tamaño de cada descarga (id → ruta, bytes).
+  final Map<String, (String, int)> _saved = {};
+
+  /// Las que guardó Sonora sola: se pueden borrar para hacer lugar. Las que
+  /// eligió la persona no se tocan nunca.
+  final Set<String> _auto = {};
+  final Set<String> _broken = {};
+
+  bool isAuto(String id) => _auto.contains(id);
+  int get autoCount => _auto.length;
+  Map<String, int> get autoSizes => {
+    for (final id in _auto) id: _saved[id]?.$2 ?? 0,
+  };
+
+  void _saveAuto() => db.set('', _autoKey, jsonEncode(_auto.toList()));
+
+  File _file(String id, [String ext = 'audio']) =>
+      File('${_dir.path}${Platform.pathSeparator}$id.$ext');
+
+  bool isDownloaded(Track t) => supported && _saved.containsKey(t.id);
   bool isDownloading(Track t) => progress.containsKey(t.id);
 
   /// Ruta local si está descargada.
   String? localPath(String id) {
-    if (!supported || !tracks.any((t) => t.id == id)) return null;
-    final f = _file(id);
-    return f.existsSync() ? f.path : null;
+    final path = supported && !_broken.contains(id) ? _saved[id]?.$1 : null;
+    return path != null && File(path).existsSync() ? path : null;
   }
 
-  Future<void> download(Track t) async {
-    if (!supported || isDownloaded(t) || isDownloading(t)) return;
+  /// El reproductor no pudo abrir el archivo: esta canción vuelve a sonar por
+  /// internet. Si era automática se borra, y más adelante se baja de nuevo.
+  Future<void> reportBroken(Track t) async {
+    _broken.add(t.id);
+    if (isAuto(t.id)) await remove(t);
+  }
+
+  /// Formato según los primeros bytes, o null si no es audio (por ejemplo,
+  /// una página de error).
+  static String? audioExtension(List<int> h) {
+    if (h.length < 12) return null;
+    if (h[4] == 0x66 && h[5] == 0x74 && h[6] == 0x79 && h[7] == 0x70) {
+      return 'm4a';
+    }
+    if (h[0] == 0x1A && h[1] == 0x45 && h[2] == 0xDF && h[3] == 0xA3) {
+      return 'webm';
+    }
+    return null;
+  }
+
+  /// Guarda la canción. [auto]: la eligió Sonora por ser de las más
+  /// escuchadas, en la calidad máxima. Devuelve si quedó guardada.
+  Future<bool> download(Track t, {bool auto = false}) async {
+    if (!supported) return false;
+    if (isDownloaded(t)) {
+      // La persona la pidió: deja de ser automática y ya no se borra sola.
+      if (!auto && _auto.remove(t.id)) {
+        _saveAuto();
+        notifyListeners();
+      }
+      return true;
+    }
+    if (isDownloading(t)) return false;
+    final quality = auto ? AudioQuality.high : settings.downloadQuality;
     progress[t.id] = 0;
     errors.remove(t.id);
     notifyListeners();
-    final tmp = File('${_file(t.id).path}.part');
+    final tmp = _file(t.id, 'part');
     final client = http.Client();
+    Uri? local;
     try {
-      final src = await source.audioUrl(
-        t.id,
-        quality: settings.downloadQuality,
-      );
+      final src = await source.downloadUrl(t.id, quality);
+      if (AudioProxy.isLocal(src.url)) local = src.url;
       final req = http.Request('GET', src.url)..headers.addAll(src.headers);
-      final res = await client.send(req);
+      final res = await client.send(req).timeout(const Duration(seconds: 60));
       if (res.statusCode >= 400) throw Exception('HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
       var received = 0;
+      final head = <int>[];
       final sink = tmp.openWrite();
-      var lastNotify = DateTime.now();
-      await for (final chunk in res.stream) {
-        sink.add(chunk);
-        received += chunk.length;
-        if (total > 0 &&
-            DateTime.now().difference(lastNotify).inMilliseconds > 300) {
-          progress[t.id] = received / total;
-          lastNotify = DateTime.now();
-          notifyListeners();
+      try {
+        var lastNotify = DateTime.now();
+        // Sin datos por un minuto = conexión muerta.
+        await for (final chunk in res.stream.timeout(
+          const Duration(seconds: 60),
+        )) {
+          if (head.length < 12) head.addAll(chunk.take(12 - head.length));
+          sink.add(chunk);
+          received += chunk.length;
+          if (total > 0 &&
+              DateTime.now().difference(lastNotify).inMilliseconds > 300) {
+            progress[t.id] = received / total;
+            lastNotify = DateTime.now();
+            notifyListeners();
+          }
         }
+      } finally {
+        await sink.close();
       }
-      await sink.close();
-      final done = await tmp.rename(_file(t.id).path);
+      if (total > 0 && received != total) {
+        throw Exception('descarga incompleta ($received de $total bytes)');
+      }
+      final ext = audioExtension(head);
+      if (ext == null) throw Exception('la respuesta no es audio');
+      final done = await tmp.rename(_file(t.id, ext).path);
       tracks.insert(0, t);
-      db.putDownload(
-        t,
-        done.path,
-        await done.length(),
-        settings.downloadQuality.name,
-      );
+      _saved[t.id] = (done.path, received);
+      _broken.remove(t.id);
+      if (auto) {
+        _auto.add(t.id);
+        _saveAuto();
+      }
+      db.putDownload(t, done.path, received, quality.name);
+      return true;
     } catch (e) {
       errors[t.id] = '$e';
+      Diag.log('descarga ${t.id} falló: $e');
       if (tmp.existsSync()) await tmp.delete();
+      return false;
     } finally {
       client.close();
+      if (local != null) AudioProxy.instance.release(local);
       progress.remove(t.id);
       notifyListeners();
     }
@@ -119,14 +195,17 @@ class Downloads extends ChangeNotifier {
 
   Future<void> remove(Track t) async {
     tracks.remove(t);
-    final f = _file(t.id);
-    if (f.existsSync()) await f.delete();
+    final path = _saved.remove(t.id)?.$1;
+    if (_auto.remove(t.id)) _saveAuto();
     db.removeDownload(t.id);
     notifyListeners();
+    try {
+      if (path != null) await File(path).delete();
+    } catch (e) {
+      // Windows no deja borrar un archivo que está sonando.
+      Diag.log('no se pudo borrar $path: $e');
+    }
   }
 
-  int get totalBytes => tracks.fold(0, (s, t) {
-    final f = _file(t.id);
-    return s + (f.existsSync() ? f.lengthSync() : 0);
-  });
+  int get totalBytes => _saved.values.fold(0, (s, f) => s + f.$2);
 }

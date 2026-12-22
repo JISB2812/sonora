@@ -21,6 +21,7 @@ import '../core/suggestions.dart';
 import 'app_shell.dart' show shellTab;
 import 'assistant_page.dart';
 import 'library_pages.dart' show TrackListPage;
+import 'moods_page.dart';
 import 'playlists_page.dart' show PlaylistDetailPage, addToPlaylistSheet;
 import 'profiles_page.dart' show unlockProfile;
 import 'search_page.dart';
@@ -293,7 +294,17 @@ class _HomePageState extends State<HomePage> {
         ];
       case 'moods':
         return [
-          box(const _SectionTitle('Moods y momentos')),
+          box(
+            _SectionTitle(
+              'Moods y momentos',
+              trailing: kIsWeb
+                  ? null
+                  : TextButton(
+                      onPressed: () => openMoods(context),
+                      child: const Text('Ver todo'),
+                    ),
+            ),
+          ),
           box(
             SizedBox(
               height: 2 * 64 + 10,

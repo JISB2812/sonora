@@ -21,6 +21,7 @@ import 'core/android_extras.dart';
 import 'core/cleanup.dart';
 import 'core/test_hook.dart'
     if (dart.library.js_interop) 'core/test_hook_web.dart';
+import 'core/auto_downloads.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
 import 'core/net_status.dart';
@@ -105,6 +106,7 @@ Future<void> main() async {
     ..start();
   connect.onUpdateRequest = updater.check;
   final net = NetStatus()..start();
+  AutoDownloads(downloads, library, settings, player, net).start();
   // Al volver internet, reintentar la canción que había fallado.
   var wasOnline = true;
   net.addListener(() {
@@ -129,7 +131,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider.value(value: source),
-        Provider(create: (_) => LyricsService()),
+        Provider(create: (_) => LyricsService(fallback: source.lyrics)),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: library),

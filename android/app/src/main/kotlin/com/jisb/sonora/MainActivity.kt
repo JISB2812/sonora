@@ -93,6 +93,23 @@ class MainActivity : AudioServiceActivity() {
                         }
                         result.success(true)
                     }
+                    // Descargas automáticas: red medida (datos) y espacio libre.
+                    "netInfo" -> {
+                        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                        result.success(
+                            mapOf(
+                                "metered" to cm.isActiveNetworkMetered,
+                                "freeMb" to (filesDir.usableSpace / (1024 * 1024)).toInt(),
+                            ),
+                        )
+                    }
+                    // Modo auto: pantalla siempre encendida (plan 2 · 01.35).
+                    "keepScreenOn" -> {
+                        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        if (call.argument<Boolean>("on") == true) window.addFlags(flag)
+                        else window.clearFlags(flag)
+                        result.success(true)
+                    }
                     "canListen" -> result.success(
                         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(packageManager) != null
                     )

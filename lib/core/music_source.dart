@@ -337,6 +337,18 @@ class MusicSource {
     String id, {
     AudioQuality quality = AudioQuality.high,
     bool skipNative = false,
+  }) => _audioUrl(id, quality, skipNative: skipNative);
+
+  /// Igual que [audioUrl], para guardar a disco sin desplazar de memoria lo
+  /// que está sonando.
+  Future<AudioSource> downloadUrl(String id, AudioQuality quality) =>
+      _audioUrl(id, quality, background: true);
+
+  Future<AudioSource> _audioUrl(
+    String id,
+    AudioQuality quality, {
+    bool skipNative = false,
+    bool background = false,
   }) async {
     if (kIsWeb) return AudioSource(_api.resolve('stream/$id'));
     final key = '$id:${quality.name}';
@@ -359,7 +371,13 @@ class MusicSource {
       if (!skipNative) _urlCache[key] = (r, DateTime.now());
     }
     if (AudioProxy.shouldProxy(r.url)) {
-      return AudioSource(await AudioProxy.instance.wrap(r.url, r.headers));
+      return AudioSource(
+        await AudioProxy.instance.wrap(
+          r.url,
+          r.headers,
+          background: background,
+        ),
+      );
     }
     return r;
   }
@@ -561,6 +579,27 @@ class MusicSource {
 
   Future<List<Track>> playlistSongs(String browseId, String artist) =>
       _ytm.playlistSongs(browseId, artist).timeout(Timeouts.resolve);
+
+  /// Autocompletado mientras se escribe; vacío si no hay o falla.
+  Future<List<String>> suggestions(String input) async {
+    if (kIsWeb || input.trim().isEmpty) return const [];
+    try {
+      return await _ytm.suggestions(input).timeout(const Duration(seconds: 4));
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Momentos y géneros curados por YouTube Music.
+  Future<List<MoodCategory>> moods() => _ytm.moods().timeout(Timeouts.resolve);
+
+  Future<List<MoodPlaylist>> moodPlaylists(String params) =>
+      _ytm.moodPlaylists(params).timeout(Timeouts.resolve);
+
+  /// Letra de YouTube Music (null si la canción no tiene).
+  Future<String?> lyrics(Track t) async => kIsWeb || !t.isSong
+      ? null
+      : await _ytm.lyrics(t.id).timeout(Timeouts.resolve);
 
   Future<(String, List<Track>)> ytPlaylist(String listId) =>
       _ytm.playlist(listId).timeout(Timeouts.resolve);

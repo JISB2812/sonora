@@ -110,6 +110,16 @@ class Settings extends ChangeNotifier {
 
   AudioQuality quality = AudioQuality.high;
   AudioQuality downloadQuality = AudioQuality.high;
+
+  /// Guardar solas las canciones más escuchadas (de este equipo).
+  bool autoDownload = true;
+  bool autoDownloadWifi = true;
+
+  /// Espacio máximo para las automáticas; 0 = sin elegir (según el equipo).
+  int _autoDownloadMb = 0;
+  int get autoDownloadMb => _autoDownloadMb > 0
+      ? _autoDownloadMb
+      : (DeviceInfo.form == DeviceForm.tv ? 512 : 2048);
   ThemeMode themeMode = ThemeMode.dark;
   String eqPreset = 'Plano';
   bool normalize = false;
@@ -207,6 +217,9 @@ class Settings extends ChangeNotifier {
     _p = await SharedPreferences.getInstance();
     quality = AudioQuality.values[_p.getInt('quality') ?? 0];
     downloadQuality = AudioQuality.values[_p.getInt('dlQuality') ?? 0];
+    autoDownload = _p.getBool('autoDl') ?? true;
+    autoDownloadWifi = _p.getBool('autoDlWifi') ?? true;
+    _autoDownloadMb = _p.getInt('autoDlMb') ?? 0;
     themeMode = ThemeMode.values[_p.getInt('theme') ?? ThemeMode.dark.index];
     eqPreset = _p.getString('eq') ?? 'Automático';
     if (!eqPresets.containsKey(eqPreset)) eqPreset = 'Plano';
@@ -553,6 +566,24 @@ class Settings extends ChangeNotifier {
   void setDownloadQuality(AudioQuality q) {
     downloadQuality = q;
     _p.setInt('dlQuality', q.index);
+    notifyListeners();
+  }
+
+  void setAutoDownload(bool v) {
+    autoDownload = v;
+    _p.setBool('autoDl', v);
+    notifyListeners();
+  }
+
+  void setAutoDownloadWifi(bool v) {
+    autoDownloadWifi = v;
+    _p.setBool('autoDlWifi', v);
+    notifyListeners();
+  }
+
+  void setAutoDownloadMb(int mb) {
+    _autoDownloadMb = mb;
+    _p.setInt('autoDlMb', mb);
     notifyListeners();
   }
 

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/library.dart';
 import '../core/mini_window.dart';
 import '../core/platform.dart';
 import '../core/player_controller.dart';
@@ -10,6 +11,7 @@ import 'artist_page.dart' show openArtist;
 import 'controls.dart';
 import 'devices_sheet.dart';
 import 'now_playing.dart';
+import 'queue_page.dart' show QueuePanel;
 import 'widgets.dart';
 import 'kit/tokens.dart';
 import 'kit/components.dart';
@@ -31,6 +33,7 @@ class PlayerBar extends StatelessWidget {
     final t = p.current;
     if (t == null) return const SizedBox.shrink();
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wideBar;
+    final roomy = MediaQuery.sizeOf(context).width >= 1100;
 
     void openFull() => openNowPlaying(context);
 
@@ -150,28 +153,34 @@ class PlayerBar extends StatelessWidget {
                           children: [TransportControls(), SeekBar()],
                         ),
                       ),
-                      Expanded(
-                        flex: 3,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            FavoriteButton(t),
-                            if (!kIsWeb) const DevicesButton(),
-                            if (hasVolumeControl || p.isRemote)
-                              const VolumeControl(),
-                            if (MiniWindow.supported)
-                              const IconButton(
-                                tooltip: 'Mini reproductor (siempre visible)',
-                                onPressed: MiniWindow.enter,
-                                icon: Icon(Icons.picture_in_picture_alt),
-                              ),
+                      // Ancho propio (no flexible): con todos los botones no
+                      // entraba en ventanas de menos de 1200 px.
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FavoriteButton(t),
+                          if (!kIsWeb) const DevicesButton(),
+                          if (QueuePanel.fits(context))
                             IconButton(
-                              tooltip: 'Pantalla completa',
-                              onPressed: openFull,
-                              icon: const Icon(Icons.open_in_full),
+                              tooltip: 'Mostrar u ocultar la cola',
+                              onPressed: () =>
+                                  QueuePanel.toggle(context.read<Library>()),
+                              icon: const Icon(Icons.queue_music),
                             ),
-                          ],
-                        ),
+                          if (hasVolumeControl || p.isRemote)
+                            VolumeControl(sliderWidth: roomy ? 120 : 88),
+                          if (MiniWindow.supported && roomy)
+                            const IconButton(
+                              tooltip: 'Mini reproductor (siempre visible)',
+                              onPressed: MiniWindow.enter,
+                              icon: Icon(Icons.picture_in_picture_alt),
+                            ),
+                          IconButton(
+                            tooltip: 'Pantalla completa',
+                            onPressed: openFull,
+                            icon: const Icon(Icons.open_in_full),
+                          ),
+                        ],
                       ),
                     ],
                   )

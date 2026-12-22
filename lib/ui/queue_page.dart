@@ -1,12 +1,71 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/device_form.dart';
+import '../core/library.dart';
 import '../core/player_controller.dart';
 import 'widgets.dart';
+import 'kit/breakpoints.dart';
 import 'kit/undo.dart';
 
+/// Panel de cola siempre visible en pantallas anchas (plan 2 · 01.38).
+/// Se puede ocultar; la elección se guarda por perfil.
+class QueuePanel extends StatelessWidget {
+  const QueuePanel({super.key});
+
+  static const double width = 300;
+  static final _changed = ValueNotifier<int>(0);
+
+  /// En TV no: sumaría paradas al control remoto.
+  static bool fits(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return DeviceInfo.form != DeviceForm.tv &&
+        size.width >= Breakpoints.wideBar &&
+        size.height >= 480;
+  }
+
+  static bool isOpen(Library lib) => lib.viewPref('queuePanel') != 'off';
+
+  static void toggle(Library lib) {
+    lib.setViewPref('queuePanel', isOpen(lib) ? 'off' : null);
+    _changed.value++;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final has = context.select<PlayerController, bool>(
+      (p) => p.queue.isNotEmpty,
+    );
+    return ValueListenableBuilder(
+      valueListenable: _changed,
+      builder: (context, _, _) => !has || !fits(context) || !isOpen(lib)
+          ? const SizedBox.shrink()
+          : Container(
+              width: width,
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                ),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: FocusTraversalGroup(
+                  child: QueuePage(onClose: () => toggle(lib)),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
 class QueuePage extends StatelessWidget {
-  const QueuePage({super.key});
+  const QueuePage({super.key, this.onClose});
+
+  /// Como panel lateral: encabezado compacto con botón de cerrar.
+  final VoidCallback? onClose;
 
   void _remove(BuildContext context, PlayerController p, int i) {
     final t = p.queue[i];
@@ -25,20 +84,40 @@ class QueuePage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
+          padding: onClose == null
+              ? const EdgeInsets.fromLTRB(20, 20, 12, 8)
+              : const EdgeInsets.fromLTRB(16, 8, 4, 0),
           child: Row(
             children: [
               Expanded(
                 child: Text(
-                  'Cola de reproducción',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                  onClose == null ? 'Cola de reproducción' : 'Cola',
+                  style: onClose == null
+                      ? Theme.of(context).textTheme.headlineSmall
+                      : Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              FilterChip(
-                label: const Text('Radio automática'),
-                selected: p.autoRadio,
-                onSelected: (_) => p.toggleAutoRadio(),
-              ),
+              if (onClose == null)
+                FilterChip(
+                  label: const Text('Radio automática'),
+                  selected: p.autoRadio,
+                  onSelected: (_) => p.toggleAutoRadio(),
+                )
+              else ...[
+                IconButton(
+                  tooltip: p.autoRadio
+                      ? 'Apagar la radio automática'
+                      : 'Encender la radio automática',
+                  isSelected: p.autoRadio,
+                  onPressed: p.toggleAutoRadio,
+                  icon: const Icon(Icons.radio),
+                ),
+                IconButton(
+                  tooltip: 'Ocultar la cola',
+                  onPressed: onClose,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ],
           ),
         ),

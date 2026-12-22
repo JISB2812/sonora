@@ -40,6 +40,11 @@ class DownloadsPage extends StatelessWidget {
                       '${tracks.length} canciones · ${fmtBytes(dl.totalBytes)} · suenan sin internet',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (dl.autoCount > 0)
+                      Text(
+                        '${dl.autoCount} guardadas solas por ser las que más escuchás',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                   ],
                 ),
               ),

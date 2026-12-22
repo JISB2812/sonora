@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
 
+import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
@@ -10,8 +14,10 @@ import '../core/player_controller.dart';
 import '../core/playlist_tools.dart' show artistMatches;
 import 'album_page.dart' show AlbumRow;
 import 'artist_page.dart';
+import 'moods_page.dart';
 import 'widgets.dart';
 import 'kit/components.dart';
+import 'kit/tv_keyboard.dart';
 
 /// Géneros sugeridos cuando la búsqueda está vacía.
 const searchGenres = <(String, IconData, Color)>[
@@ -80,31 +86,73 @@ class _SearchPageState extends State<SearchPage> {
     });
   }
 
-  Future<void> _search(String q) async {
-    if (q.trim().isEmpty) return;
+  /// Autocompletado y, en TV, resultados mientras se escribe (01.26).
+  Timer? _typing;
+  List<String> _suggestions = const [];
+  int _searchToken = 0;
+  bool _systemKeyboard = false;
+
+  void _clearResults() {
+    _results = [];
+    _suggestions = const [];
+    _artist = null;
+    _artistData = null;
+    _artistToken++;
+    _searchToken++;
+    _error = null;
+    _loading = false;
+  }
+
+  void _onTyped(String text, {bool live = false}) {
+    _typing?.cancel();
+    final q = text.trim();
     setState(() {
-      _loading = true;
+      if (q.isEmpty) _clearResults();
+    });
+    if (q.length < 2) return;
+    _typing = Timer(const Duration(milliseconds: 450), () async {
+      if (live) unawaited(_search(q, live: true));
+      final s = await context.read<MusicSource>().suggestions(q);
+      if (mounted && _ctrl.text.trim() == q) {
+        setState(() => _suggestions = s.take(6).toList());
+      }
+    });
+  }
+
+  Future<void> _search(String q, {bool live = false}) async {
+    if (q.trim().isEmpty) return;
+    _typing?.cancel();
+    final token = ++_searchToken;
+    setState(() {
+      if (!live) _suggestions = const [];
+      // Escribiendo en la TV, los resultados anteriores quedan a la vista.
+      _loading = !live || _results.isEmpty;
       _error = null;
       _artist = null;
       _artistData = null;
     });
     _findArtist(q.trim());
-    if (widget.showBar) context.read<Library>().addSearch(q);
+    if (widget.showBar && !live) context.read<Library>().addSearch(q);
     try {
       final r = await context.read<MusicSource>().search(q.trim());
-      setState(() => _results = r);
+      if (mounted && token == _searchToken) setState(() => _results = r);
     } catch (e) {
-      setState(() => _error = 'Error de búsqueda: $e');
+      if (mounted && token == _searchToken) {
+        setState(() => _error = 'Error de búsqueda: $e');
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && token == _searchToken) setState(() => _loading = false);
     }
   }
 
   Future<void> _more() async {
     if (_loadingMore || _loading || _results.isEmpty) return;
     _loadingMore = true;
+    final token = _searchToken;
     try {
       final r = await context.read<MusicSource>().nextPage();
+      // Cambió la búsqueda mientras cargaba: esta página ya no va.
+      if (token != _searchToken) return;
       final fresh = r.where((t) => !_results.contains(t));
       if (mounted) setState(() => _results = [..._results, ...fresh]);
     } catch (_) {
@@ -115,6 +163,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   void dispose() {
+    _typing?.cancel();
     _ctrl.dispose();
     _scroll.dispose();
     super.dispose();
@@ -186,9 +235,12 @@ class _SearchPageState extends State<SearchPage> {
             ],
           );
 
-    return Column(
+    final tvKeyboard =
+        widget.showBar && DeviceInfo.form == DeviceForm.tv && !_systemKeyboard;
+
+    final content = Column(
       children: [
-        if (widget.showBar)
+        if (widget.showBar && !tvKeyboard)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: SearchBar(
@@ -201,11 +253,9 @@ class _SearchPageState extends State<SearchPage> {
                     tooltip: 'Borrar búsqueda',
                     icon: const Icon(Icons.clear),
                     onPressed: () => setState(() {
+                      _typing?.cancel();
                       _ctrl.clear();
-                      _results = [];
-                      _artist = null;
-                      _artistData = null;
-                      _artistToken++;
+                      _clearResults();
                     }),
                   ),
                 if (isAndroid && _ctrl.text.isEmpty)
@@ -215,8 +265,30 @@ class _SearchPageState extends State<SearchPage> {
                     onPressed: _voice,
                   ),
               ],
-              onChanged: (_) => setState(() {}),
+              onChanged: _onTyped,
               onSubmitted: _search,
+            ),
+          ),
+        if (_suggestions.isNotEmpty && typed.isNotEmpty)
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                for (final s in _suggestions)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      avatar: const Icon(Icons.search, size: 18),
+                      label: Text(s),
+                      onPressed: () {
+                        _ctrl.text = s;
+                        _search(s);
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
         // Búsqueda vacía (plan 2 · 01.41): géneros para arrancar sin pensar.
@@ -227,6 +299,15 @@ class _SearchPageState extends State<SearchPage> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
+                if (!kIsWeb)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ActionChip(
+                      avatar: const Icon(Icons.explore_outlined, size: 18),
+                      label: const Text('Momentos y géneros'),
+                      onPressed: () => openMoods(context),
+                    ),
+                  ),
                 // Fila de categorías con íconos y color propio (02.29).
                 for (final (g, icon, color) in searchGenres)
                   Padding(
@@ -330,14 +411,46 @@ class _SearchPageState extends State<SearchPage> {
                       index: i,
                       child: TrackTile(
                         track: list[i],
-                        onTap: () => context.read<PlayerController>().playList(
-                          list,
-                          start: i,
-                        ),
+                        onTap: () {
+                          // Con el teclado de TV no hay "enviar": la búsqueda
+                          // se recuerda al elegir un resultado.
+                          if (tvKeyboard && typed.isNotEmpty) {
+                            lib.addSearch(typed);
+                          }
+                          context.read<PlayerController>().playList(
+                            list,
+                            start: i,
+                          );
+                        },
                       ),
                     );
                   },
                 ),
+        ),
+      ],
+    );
+    if (!tvKeyboard) return content;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 340,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+            child: TvKeyboard(
+              controller: _ctrl,
+              onChanged: (v) => _onTyped(v, live: true),
+              onSubmitted: _search,
+              onVoice: isAndroid ? _voice : null,
+              onSystemKeyboard: () => setState(() => _systemKeyboard = true),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: content,
+          ),
         ),
       ],
     );

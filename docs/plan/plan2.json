@@ -74,7 +74,8 @@
   "q": "Teclado en pantalla propio con letras en grilla ABC y sugerencias en vivo.",
   "w": "El teclado del sistema tapa resultados y es lento con flechas.",
   "h": "Widget TvKeyboard (6×6) + autocompletar YTM a la derecha.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.41"
  },
  {
   "c": 0,
@@ -186,7 +187,8 @@
   "q": "Pantalla con 3 botones gigantes y texto grande al conectar Bluetooth del coche.",
   "w": "Seguridad y uso con una mano.",
   "h": "Detectar dispositivo BT tipo A2DP car; ruta /drive simplificada.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.41"
  },
  {
   "c": 0,
@@ -223,7 +225,8 @@
   "q": "En ≥900 px la cola queda visible a la derecha permanentemente.",
   "w": "Aprovecha espacio; menos navegación.",
   "h": "LayoutBuilder en AppShell con tercer panel colapsable.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.41"
  },
  {
   "c": 0,
@@ -2984,7 +2987,8 @@
   "q": "Usar el endpoint de «Moods & genres» para chips y explorar.",
   "w": "Contenido curado oficial para la UI de categorías.",
   "h": "Innertube browse FEmusic_moods_and_genres en ytmusic.dart.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.41"
  },
  {
   "c": 6,
@@ -2996,7 +3000,8 @@
   "q": "Usar las letras de YouTube Music cuando estén.",
   "w": "Más cobertura que LRCLIB.",
   "h": "Endpoint next → lyrics browseId.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.41"
  },
  {
   "c": 6,
