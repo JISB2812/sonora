@@ -9,6 +9,7 @@ import '../core/device_form.dart';
 import '../core/image_cache.dart';
 import 'kit/tokens.dart';
 import 'kit/undo.dart';
+import 'player_skins.dart';
 
 import 'app_shell.dart' show shellTab;
 import 'artist_page.dart';
@@ -120,6 +121,8 @@ class TrackTile extends StatelessWidget {
     this.onLongPress,
     this.selected,
     this.subtitleExtra,
+    this.index,
+    this.plays = 0,
   });
   final Track track;
   final VoidCallback onTap;
@@ -134,6 +137,11 @@ class TrackTile extends StatelessWidget {
   /// Texto extra tras el artista (p. ej. el estilo).
   final String? subtitleExtra;
 
+  /// Lugar en la lista y veces que la escuchaste: con eso cada estilo arma
+  /// su etiqueta (rango, puntos, lado del vinilo…).
+  final int? index;
+  final int plays;
+
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerController>();
@@ -142,13 +150,34 @@ class TrackTile extends StatelessWidget {
     final isCurrent = sameSong(player.current, track);
     final sel = selected;
     final scheme = Theme.of(context).colorScheme;
-    return ListTile(
+    final look = SkinLook.of(context);
+    final fx = look?.fx;
+    final framed = fx != null && fx.border > 0;
+    final tag = index == null ? null : look?.tag(index!, plays);
+    final active = sel == null && isCurrent;
+    final tile = ListTile(
       autofocus: autofocus,
       selected: sel ?? isCurrent,
-      selectedTileColor: sel == null && isCurrent
-          ? scheme.primary.withValues(alpha: 0.12)
+      selectedTileColor: active
+          ? framed
+                ? Color.alphaBlend(
+                    scheme.primary.withValues(alpha: 0.18),
+                    scheme.surface.withValues(alpha: 0.75),
+                  )
+                : scheme.primary.withValues(alpha: 0.12)
           : null,
-      shape: sel == null && isCurrent
+      tileColor: framed ? scheme.surface.withValues(alpha: 0.6) : null,
+      shape: framed
+          ? SkinLook.shapeOf(
+              fx,
+              side: BorderSide(
+                color: active
+                    ? scheme.primary
+                    : (fx.ink ?? scheme.primary).withValues(alpha: 0.55),
+                width: active ? fx.border + 0.8 : fx.border,
+              ),
+            )
+          : active
           ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
           : null,
       onLongPress: onLongPress,
@@ -172,13 +201,20 @@ class TrackTile extends StatelessWidget {
                 ),
               ],
             ),
-      title: Text(
-        track.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: isCurrent && sel == null
-            ? const TextStyle(fontWeight: FontWeight.bold)
-            : null,
+      title: Row(
+        children: [
+          if (tag != null) _SkinTag(tag, look!),
+          Expanded(
+            child: Text(
+              track.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: active
+                  ? const TextStyle(fontWeight: FontWeight.bold)
+                  : null,
+            ),
+          ),
+        ],
       ),
       subtitle: Text(
         subtitleExtra == null
@@ -333,6 +369,47 @@ class TrackTile extends StatelessWidget {
               ],
             ),
       onTap: onTap,
+    );
+    if (!framed) return tile;
+    // Filas con marco: separadas entre sí, como fichas.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      child: tile,
+    );
+  }
+}
+
+/// Etiqueta del estilo junto al título: `[01]`, rango S, lado A1…
+class _SkinTag extends StatelessWidget {
+  const _SkinTag(this.text, this.look);
+  final String text;
+  final SkinLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Los rangos altos llevan el color invertido, como una medalla.
+    final medal = look.fx.tag == RowTag.rango && (text == 'S' || text == 'A');
+    return Container(
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: ShapeDecoration(
+        color: medal ? scheme.primary : null,
+        shape: SkinLook.shapeOf(
+          look.fx,
+          radius: math.min(look.fx.radius, 5),
+          side: BorderSide(color: scheme.primary.withValues(alpha: 0.7)),
+        ),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          fontFamily: look.opts.skin.font,
+          color: medal ? scheme.onPrimary : scheme.primary,
+        ),
+      ),
     );
   }
 }

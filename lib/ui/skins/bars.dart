@@ -12,63 +12,18 @@ class SkinBars extends StatelessWidget {
     final playing = context.select<PlayerController, bool>((p) => p.playing);
     return SkinClock(
       speed: _speed(opts) == 0 ? 0 : 1,
+      fps: _fps(opts),
       builder: (context, t) => CustomPaint(
         size: Size(double.infinity, height),
-        painter: _BarsPainter(opts, playing ? t : 0, playing),
+        painter: _VizPainter(
+          opts,
+          Theme.of(context).colorScheme,
+          playing ? t : 0,
+          playing,
+        ),
       ),
     );
   }
-}
-
-class _BarsPainter extends CustomPainter {
-  _BarsPainter(this.o, this.t, this.playing);
-  final SkinOpts o;
-  final double t;
-  final bool playing;
-
-  @override
-  void paint(Canvas c, Size s) {
-    const n = 28;
-    final w = s.width / n;
-    final blocks = o.skin.id == 'pixel' || o.skin.id == 'retro80';
-    for (var i = 0; i < n; i++) {
-      final v = playing
-          ? (0.25 +
-                    0.75 *
-                        ((math.sin(t * (3 + i % 5) + i * 1.3) +
-                                math.sin(t * 1.7 + i * 0.4) +
-                                2) /
-                            4))
-                .clamp(0.08, 1.0)
-          : 0.08;
-      final h = s.height * v;
-      final paint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [o.color, o.color.withValues(alpha: 0.35)],
-        ).createShader(Rect.fromLTWH(0, 0, s.width, s.height));
-      if (blocks) {
-        for (var y = 0.0; y < h; y += 6) {
-          c.drawRect(
-            Rect.fromLTWH(i * w + 1, s.height - y - 5, w - 2, 4),
-            paint,
-          );
-        }
-      } else {
-        c.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(i * w + w * 0.2, s.height - h, w * 0.6, h),
-            Radius.circular(w * 0.3),
-          ),
-          paint,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_BarsPainter old) => old.t != t || old.playing != playing;
 }
 
 /// Galería para elegir el estilo del reproductor y personalizarlo.
@@ -155,84 +110,165 @@ class SkinPicker extends StatelessWidget {
           onChanged: s.setImmersive,
         ),
         const SizedBox(height: 4),
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.78,
-          children: [
-            for (final k in PlayerSkin.all)
-              SkinTile(
-                k,
-                SkinOpts(k, s.skinOpts[k.id]),
-                selected: k.id == skin.id,
-                onTap: () => s.setPlayerSkin(k.id),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Text(skin.name, style: Theme.of(context).textTheme.titleMedium),
-        Text(skin.description),
-        if (skin.id != 'original') ...[
-          const SizedBox(height: 12),
-          const Text('Color'),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 10,
+        // Lo que se puede ajustar del estilo elegido va antes de la galería,
+        // que es larga.
+        if (skin.id == 'original')
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(skin.icon),
+            title: Text(skin.name),
+            subtitle: Text(skin.description),
+          )
+        else
+          ExpansionTile(
+            key: const ValueKey('personalizar'),
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            leading: Icon(skin.icon),
+            title: Text('Personalizar ${skin.name}'),
+            subtitle: Text(skin.description),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final c in skin.colors)
-                GestureDetector(
-                  onTap: () => s.setSkinOpt(skin.id, 'color', c.toARGB32()),
-                  child: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: c,
-                    child: o.color == c
-                        ? Icon(
-                            Icons.check,
-                            color: c.computeLuminance() > 0.5
-                                ? Colors.black
-                                : Colors.white,
-                          )
-                        : null,
+              const SizedBox(height: 12),
+              const Text('Color'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 10,
+                children: [
+                  for (final c in skin.colors)
+                    GestureDetector(
+                      onTap: () => s.setSkinOpt(skin.id, 'color', c.toARGB32()),
+                      child: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: c,
+                        child: o.color == c
+                            ? Icon(
+                                Icons.check,
+                                color: c.computeLuminance() > 0.5
+                                    ? Colors.black
+                                    : Colors.white,
+                              )
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+              if (skin.variants.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(skin.variantLabel),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (var i = 0; i < skin.variants.length; i++)
+                      ChoiceChip(
+                        label: Text(skin.variants[i]),
+                        selected: o.variant == i,
+                        onSelected: (_) => s.setSkinOpt(skin.id, 'variant', i),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              const Text('Objeto central'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('El del estilo'),
+                    selected: o.ownCore == null,
+                    onSelected: (_) => s.setSkinOpt(skin.id, 'core', null),
                   ),
+                  for (final k in SkinCore.selectable)
+                    if (k != skin.fx.core)
+                      ChoiceChip(
+                        label: Text(k.label),
+                        selected: o.ownCore == k,
+                        onSelected: (_) =>
+                            s.setSkinOpt(skin.id, 'core', k.name),
+                      ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Text('Movimiento'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final (i, label) in const [
+                    (0, 'Quieto'),
+                    (1, 'Suave'),
+                    (2, 'Mucho'),
+                    (3, 'Cuadro a cuadro'),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: o.motion == i,
+                      onSelected: (_) => s.setSkinOpt(skin.id, 'motion', i),
+                    ),
+                ],
+              ),
+              if (skin.fx.amountLabel != null) ...[
+                const SizedBox(height: 12),
+                Text(skin.fx.amountLabel!),
+                Slider(
+                  value: o.amount,
+                  max: 2,
+                  divisions: 8,
+                  label: switch (o.amount) {
+                    0 => 'Nada',
+                    < 1 => 'Poco',
+                    1 => 'Normal',
+                    _ => 'Mucho',
+                  },
+                  onChanged: (v) => s.setSkinOpt(skin.id, 'amount', v),
+                ),
+              ],
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.equalizer),
+                title: Text('Sonido sugerido: ${skin.fx.eq}'),
+                subtitle: const Text('Ecualizador que combina con este estilo'),
+                trailing: s.eqPreset == skin.fx.eq
+                    ? const Icon(Icons.check, semanticLabel: 'En uso')
+                    : TextButton(
+                        onPressed: () => s.setEq(skin.fx.eq),
+                        child: const Text('Usar'),
+                      ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Barras que bailan con la música'),
+                value: o.viz,
+                onChanged: (v) => s.setSkinOpt(skin.id, 'viz', v),
+              ),
+            ],
+          ),
+        for (final e in PlayerSkin.families.entries) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 8),
+            child: Semantics(
+              header: true,
+              child: Text(e.key, style: Theme.of(context).textTheme.titleSmall),
+            ),
+          ),
+          GridView.extent(
+            maxCrossAxisExtent: 150,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.78,
+            children: [
+              for (final k in e.value)
+                SkinTile(
+                  k,
+                  SkinOpts(k, s.skinOpts[k.id]),
+                  selected: k.id == skin.id,
+                  onTap: () => s.setPlayerSkin(k.id),
                 ),
             ],
-          ),
-          if (skin.variants.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(skin.variantLabel),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (var i = 0; i < skin.variants.length; i++)
-                  ChoiceChip(
-                    label: Text(skin.variants[i]),
-                    selected: o.variant == i,
-                    onSelected: (_) => s.setSkinOpt(skin.id, 'variant', i),
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          const Text('Movimiento'),
-          const SizedBox(height: 6),
-          SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Quieto')),
-              ButtonSegment(value: 1, label: Text('Suave')),
-              ButtonSegment(value: 2, label: Text('Mucho')),
-            ],
-            selected: {o.motion},
-            onSelectionChanged: (v) => s.setSkinOpt(skin.id, 'motion', v.first),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Barras que bailan con la música'),
-            value: o.viz,
-            onChanged: (v) => s.setSkinOpt(skin.id, 'viz', v),
           ),
         ],
       ],
@@ -285,19 +321,12 @@ class SkinTile extends StatelessWidget {
                       ),
                     )
                   else
-                    CustomPaint(
-                      painter: _BgPainter(
-                        SkinOpts(skin, {
-                          ...?context.read<Settings>().skinOpts[skin.id],
-                        }),
-                        12,
-                      ),
-                    ),
+                    CustomPaint(painter: _BgPainter(opts, 12)),
                   Center(
                     child: Icon(
                       skin.icon,
                       size: 30,
-                      color: skin.light ? Colors.black87 : Colors.white,
+                      color: opts.light ? Colors.black87 : Colors.white,
                     ),
                   ),
                 ],

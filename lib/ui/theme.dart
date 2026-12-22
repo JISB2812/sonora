@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/device_form.dart';
@@ -23,6 +25,7 @@ ThemeData buildTheme(
       _skinTheme(skin, density, pureBlack: pureBlack),
       skin.skin.id,
       skin.color,
+      look: SkinLook(skin),
     );
   }
   return _withTokens(
@@ -36,12 +39,48 @@ ThemeData buildTheme(
 const tvTextScale = 1.15;
 
 /// Agrega los tokens del sistema de diseño v2 y la escala tipográfica.
-ThemeData _withTokens(ThemeData t, String skinId, Color accent) {
-  final tokens = SonoraTokens.forSkin(skinId, accent: accent);
+ThemeData _withTokens(
+  ThemeData t,
+  String skinId,
+  Color accent, {
+  SkinLook? look,
+}) {
+  var tokens = SonoraTokens.forSkin(skinId, accent: accent);
+  if (look != null) {
+    // Las formas salen de los datos del estilo.
+    final r = look.fx.radius;
+    tokens = tokens.copyWith(
+      radiusRow: math.min(r, 12),
+      radiusCover: math.min(r, 18),
+      radiusCard: r,
+      focusColor: look.opts.light ? t.colorScheme.primary : Colors.white,
+    );
+  }
   final scale = _tvFocus ? tvTextScale : 1.0;
   return t.copyWith(
-    textTheme: SonoraType.apply(t.textTheme, scale: scale),
-    extensions: [tokens],
+    textTheme: _titleFont(
+      SonoraType.apply(t.textTheme, scale: scale),
+      look?.fx,
+    ),
+    extensions: [tokens, ?look],
+  );
+}
+
+/// Letra propia del estilo en los títulos; el resto sigue siendo fácil de
+/// leer.
+TextTheme _titleFont(TextTheme t, SkinFx? fx) {
+  final font = fx?.titleFont;
+  if (fx == null || font == null) return t;
+  TextStyle? f(TextStyle? s) => s?.copyWith(
+    fontFamily: font,
+    fontSize: s.fontSize! * fx.titleScale,
+    letterSpacing: 0,
+  );
+  return t.copyWith(
+    displaySmall: f(t.displaySmall),
+    headlineMedium: f(t.headlineMedium),
+    headlineSmall: f(t.headlineSmall),
+    titleLarge: f(t.titleLarge),
   );
 }
 
@@ -138,29 +177,27 @@ ThemeData _baseTheme(
 /// letra y forma de las tarjetas.
 ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
   final light = o.light;
-  final bg = light && o.skin.id != 'minimal'
+  final bg = light && !o.skin.light
       ? const Color(0xFFFCEFF6) // anime claro (sakura)
       : pureBlack
       ? Colors.black
       : o.skin.bg;
+  // En estilos claros se usa el color elegido si se lee bien sobre el papel.
+  final own = !light || contrastRatio(o.color, bg) >= 4.5;
   final scheme = ColorScheme.fromSeed(
     seedColor: o.color,
     brightness: light ? Brightness.light : Brightness.dark,
     dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
-    primary: light ? null : o.color,
+    primary: own ? o.color : null,
     // Texto sobre el acento: blanco o negro, el que más contraste dé (02.27).
-    onPrimary: light ? null : _onColor(o.color),
+    onPrimary: own ? _onColor(o.color) : null,
     surface: Color.lerp(bg, Colors.white, light ? 0.5 : 0.05),
   );
-  final radius = switch (o.skin.id) {
-    'pixel' || 'matrix' => 2.0,
-    'futurista' || 'cyberpunk' || 'rock' => 6.0,
-    'anime' || 'oceano' || 'lava' || 'vaporwave' => 22.0,
-    _ => 14.0,
-  };
-  final shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(radius),
-  );
+  final fx = o.skin.fx;
+  final shape = SkinLook.shapeOf(fx);
+  final ink = fx.ink ?? o.color;
+  // Los botones y chips son bajos: con mucho radio pierden la forma.
+  final small = SkinLook.shapeOf(fx, radius: math.min(fx.radius, 14));
   final glass = Color.lerp(
     bg,
     Colors.black,
@@ -188,11 +225,17 @@ ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
       surfaceTintColor: Colors.transparent,
       foregroundColor: scheme.onSurface,
     ),
-    listTileTheme: ListTileThemeData(selectedColor: o.color, shape: shape),
+    listTileTheme: ListTileThemeData(
+      selectedColor: scheme.primary,
+      shape: shape,
+    ),
     cardTheme: CardThemeData(
       color: scheme.surface.withValues(alpha: 0.72),
       shape: shape.copyWith(
-        side: BorderSide(color: o.color.withValues(alpha: 0.25)),
+        side: BorderSide(
+          color: ink.withValues(alpha: fx.border > 0 ? 0.7 : 0.25),
+          width: math.max(1, fx.border),
+        ),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -210,9 +253,25 @@ ThemeData _skinTheme(SkinOpts o, int density, {bool pureBlack = false}) {
     dialogTheme: DialogThemeData(
       backgroundColor: Color.lerp(bg, Colors.white, light ? 0.6 : 0.08),
     ),
-    chipTheme: ChipThemeData(shape: shape),
+    chipTheme: ChipThemeData(shape: small),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: shape),
+      style: FilledButton.styleFrom(shape: small),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(shape: small),
+    ),
+    searchBarTheme: SearchBarThemeData(
+      backgroundColor: WidgetStatePropertyAll(
+        scheme.surface.withValues(alpha: 0.85),
+      ),
+      elevation: const WidgetStatePropertyAll(0),
+      shape: WidgetStatePropertyAll(small),
+      side: WidgetStateProperty.resolveWith(
+        (st) => BorderSide(
+          color: st.contains(WidgetState.focused) ? scheme.primary : ink,
+          width: math.max(1, fx.border),
+        ),
+      ),
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {

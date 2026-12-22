@@ -3,9 +3,17 @@ part of '../player_skins.dart';
 // Reloj de animación y fondos animados de cada estilo.
 /// Reloj de animación compartido por fondo, portada y barras.
 class SkinClock extends StatefulWidget {
-  const SkinClock({super.key, required this.builder, this.speed = 1});
+  const SkinClock({
+    super.key,
+    required this.builder,
+    this.speed = 1,
+    this.fps = 0,
+  });
   final Widget Function(BuildContext context, double t) builder;
   final double speed;
+
+  /// Cuadros por segundo; 0 = todos los que dé la pantalla.
+  final int fps;
 
   @override
   State<SkinClock> createState() => _SkinClockState();
@@ -36,8 +44,11 @@ class _SkinClockState extends State<SkinClock>
     if (!_c.isAnimating) _c.repeat();
     return AnimatedBuilder(
       animation: _c,
-      builder: (context, _) =>
-          widget.builder(context, _c.value * 3600 * widget.speed),
+      builder: (context, _) {
+        var sec = _c.value * 3600;
+        if (widget.fps > 0) sec = (sec * widget.fps).floor() / widget.fps;
+        return widget.builder(context, sec * widget.speed);
+      },
     );
   }
 }
@@ -48,19 +59,44 @@ double _speed(SkinOpts o) => switch (o.motion) {
   _ => 1,
 };
 
+/// Cuadros por segundo: 12 en «Cuadro a cuadro» y 30 para fondos en la TV,
+/// que suele tener poca potencia.
+int _fps(SkinOpts o, {bool background = false}) => o.motion == 3
+    ? 12
+    : background && DeviceInfo.form == DeviceForm.tv
+    ? 30
+    : 0;
+
 /// Fondo animado del estilo.
 class SkinBackground extends StatelessWidget {
   const SkinBackground(this.opts, {super.key});
   final SkinOpts opts;
 
   @override
-  Widget build(BuildContext context) => SkinClock(
-    speed: _speed(opts),
-    builder: (context, t) => CustomPaint(
-      painter: _BgPainter(opts, t),
-      child: const SizedBox.expand(),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final scene = _scenes.contains(opts.skin.id);
+    final moving = SkinClock(
+      speed: _speed(opts),
+      fps: _fps(opts, background: true),
+      builder: (context, t) => CustomPaint(
+        painter: scene ? _SceneMotion(opts, t) : _BgPainter(opts, t),
+        child: const SizedBox.expand(),
+      ),
+    );
+    if (!scene) return moving;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: CustomPaint(
+            painter: _SceneStill(opts),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        moving,
+      ],
+    );
+  }
 }
 
 class _BgPainter extends CustomPainter {
@@ -72,6 +108,11 @@ class _BgPainter extends CustomPainter {
   void paint(Canvas c, Size s) {
     final r = Offset.zero & s;
     final a = o.color;
+    if (_scenes.contains(o.skin.id)) {
+      _paintStill(c, s, o);
+      _paintMotion(c, s, o, t);
+      return;
+    }
     switch (o.skin.id) {
       case 'futurista':
         c.drawRect(r, Paint()..color = const Color(0xFF04060C));
@@ -310,7 +351,7 @@ class _BgPainter extends CustomPainter {
         );
         // Sol con franjas.
         final sun = Offset(s.width / 2, hy);
-        final sr = s.width * 0.32;
+        final sr = math.min(s.width * 0.32, s.height * 0.3);
         c.save();
         c.clipRect(Rect.fromLTRB(0, 0, s.width, hy));
         c.drawCircle(
@@ -354,6 +395,7 @@ class _BgPainter extends CustomPainter {
             g,
           );
         }
+        _scanlines(c, s, o.amount);
       case 'galaxia':
         c.drawRect(r, Paint()..color = const Color(0xFF02010A));
         _glow(c, Offset(s.width * 0.2, s.height * 0.25), s.width, a, 0.22);
@@ -382,7 +424,7 @@ class _BgPainter extends CustomPainter {
         );
         // Burbujas.
         final rnd = math.Random(5);
-        for (var i = 0; i < 24; i++) {
+        for (var i = 0; i < 24 * o.amount; i++) {
           final sp = 15 + rnd.nextDouble() * 25;
           final x = rnd.nextDouble() * s.width + 6 * math.sin(t + i);
           final y =
@@ -464,7 +506,7 @@ class _BgPainter extends CustomPainter {
             ..strokeWidth = 1.2
             ..color = a.withValues(alpha: 0.35);
           final rr = math.Random(4);
-          for (var i = 0; i < 70; i++) {
+          for (var i = 0; i < 70 * o.amount; i++) {
             final rx = rr.nextDouble() * s.width;
             final sp = 300 + rr.nextDouble() * 300;
             final ry =
@@ -509,7 +551,7 @@ class _BgPainter extends CustomPainter {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  cols[k].withValues(alpha: 0.42),
+                  cols[k].withValues(alpha: (0.42 * o.amount).clamp(0, 0.85)),
                   cols[k].withValues(alpha: 0),
                 ],
               ).createShader(rect),
@@ -547,15 +589,17 @@ class _BgPainter extends CustomPainter {
                 const Color(0xFFFF3D7F),
                 const Color(0xFF40C4FF),
               ];
+        // Más fluida = más rápida; cerca de 0 queda espesa.
+        final f = t * o.amount;
         for (var i = 0; i < 7; i++) {
           final col = blobs[i % blobs.length];
           final bx =
               s.width * (0.15 + 0.7 * ((i * 0.37) % 1)) +
-              20 * math.sin(t * 0.4 + i);
+              20 * math.sin(f * 0.4 + i);
           final by =
               s.height *
-              (0.5 + 0.42 * math.sin(t * (0.18 + i * 0.03) + i * 1.7));
-          final rad = s.width * (0.12 + 0.05 * math.sin(t * 0.5 + i));
+              (0.5 + 0.42 * math.sin(f * (0.18 + i * 0.03) + i * 1.7));
+          final rad = s.width * (0.12 + 0.05 * math.sin(f * 0.5 + i));
           _glow(c, Offset(bx, by), rad * 1.9, col, 0.35);
           c.drawCircle(
             Offset(bx, by),
@@ -567,7 +611,7 @@ class _BgPainter extends CustomPainter {
         c.drawRect(r, Paint()..color = const Color(0xFF000A02));
         const cw = 14.0;
         final rnd = math.Random(13);
-        final speed = o.variant == 1 ? 2.0 : 1.0;
+        final speed = (o.variant == 1 ? 2.0 : 1.0) * o.amount;
         for (var col = 0.0; col < s.width; col += cw) {
           final sp = (60 + rnd.nextDouble() * 120) * speed;
           final len = 8 + rnd.nextInt(18);
@@ -627,7 +671,7 @@ class _BgPainter extends CustomPainter {
         );
         // Sol a rayas.
         final sc = Offset(s.width / 2, hy - s.width * 0.08);
-        final sr = s.width * 0.26;
+        final sr = math.min(s.width * 0.26, s.height * 0.26);
         c.save();
         c.clipRect(Rect.fromLTWH(0, 0, s.width, hy));
         final sun = Paint()
@@ -690,6 +734,7 @@ class _BgPainter extends CustomPainter {
               ][i].withValues(alpha: 0.8),
           );
         }
+        _scanlines(c, s, o.amount);
       case 'pixel':
         c.drawRect(r, Paint()..color = const Color(0xFF0E0B1E));
         const px = 8.0;

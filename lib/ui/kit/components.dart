@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../player_skins.dart';
 import 'tokens.dart';
 
 /// Cabecera de sección única (02.36): título, subtítulo opcional y acción
@@ -40,7 +41,8 @@ class SectionHeader extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    text,
+                    SkinLook.of(context)?.heading(text) ?? text,
+                    semanticsLabel: text,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t.textTheme.titleLarge,
