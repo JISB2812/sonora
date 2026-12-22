@@ -12,12 +12,14 @@ import 'sound_controls.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/platform.dart';
+import '../core/device_form.dart';
 import '../core/downloads.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
 import 'controls.dart';
 import 'devices_sheet.dart';
+import 'drive_page.dart';
 import 'artist_page.dart' show openArtist;
 import 'immersive.dart';
 import 'lyrics_view.dart';
@@ -187,6 +189,15 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           icon: const Icon(Icons.playlist_add),
         ),
         if (!kIsWeb) const SleepTimerButton(),
+        if (DeviceInfo.form == DeviceForm.phone ||
+            DeviceInfo.form == DeviceForm.tablet)
+          IconButton(
+            tooltip: 'Modo auto',
+            onPressed: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const DrivePage())),
+            icon: const Icon(Icons.directions_car_outlined),
+          ),
         if (dl.supported && t.isSong)
           dl.isDownloading(t)
               ? const Padding(

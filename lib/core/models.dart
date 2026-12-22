@@ -138,6 +138,40 @@ class ArtistData {
   final String? description;
 }
 
+/// Momento o género de YouTube Music ("Para entrenar", "Rock"…).
+class MoodCategory {
+  const MoodCategory({
+    required this.title,
+    required this.params,
+    this.section = '',
+    this.color,
+  });
+  final String title;
+
+  /// Identificador interno de la categoría.
+  final String params;
+  final String section;
+
+  /// Color ARGB que le asigna YouTube Music.
+  final int? color;
+}
+
+/// Lista curada de un momento o género.
+class MoodPlaylist {
+  const MoodPlaylist({
+    required this.id,
+    required this.title,
+    this.subtitle = '',
+    this.thumb,
+  });
+
+  /// browseId (VL…).
+  final String id;
+  final String title;
+  final String subtitle;
+  final String? thumb;
+}
+
 String fmtDuration(Duration d) {
   final h = d.inHours;
   final m = d.inMinutes.remainder(60).toString().padLeft(h > 0 ? 2 : 1, '0');

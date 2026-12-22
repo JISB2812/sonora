@@ -15,14 +15,20 @@ class YtMusic {
   static const pageTtl = Duration(hours: 12);
 
   /// browse con caché: fresca → sin red; vencida → red y, si falla, la vieja.
-  Future<Map<String, dynamic>> _browseCached(String browseId) async {
-    final key = 'ytm:browse:$browseId';
+  Future<Map<String, dynamic>> _browseCached(
+    String browseId, [
+    String? params,
+  ]) async {
+    final key = 'ytm:browse:$browseId${params == null ? '' : ':$params'}';
     final hit = cacheGet?.call(key);
     if (hit != null && !hit.$2) {
       return jsonDecode(hit.$1) as Map<String, dynamic>;
     }
     try {
-      final data = await _post('browse', {'browseId': browseId});
+      final data = await _post('browse', {
+        'browseId': browseId,
+        'params': ?params,
+      });
       cachePut?.call(key, jsonEncode(data), pageTtl);
       return data;
     } catch (_) {
@@ -581,6 +587,95 @@ class YtMusic {
         final t = runs?.map((r) => (r as Map)['text'] ?? '').join().trim();
         if (t != null && t.isNotEmpty) return t;
       }
+    }
+    return null;
+  }
+
+  /// Autocompletado de la búsqueda (plan 2 · 01.26).
+  Future<List<String>> suggestions(String input) async => parseSuggestions(
+    await _post('music/get_search_suggestions', {'input': input}),
+  );
+
+  static List<String> parseSuggestions(Map<String, dynamic> data) => {
+    for (final r in _all(data['contents'], 'searchSuggestionRenderer'))
+      _runs(r['suggestion']).map((x) => x.text).join().trim(),
+  }.where((s) => s.isNotEmpty).toList();
+
+  /// Momentos y géneros de YouTube Music (plan 2 · 07.22).
+  Future<List<MoodCategory>> moods() async =>
+      parseMoods(await _browseCached('FEmusic_moods_and_genres'));
+
+  static List<MoodCategory> parseMoods(Map<String, dynamic> data) {
+    final out = <MoodCategory>[];
+    for (final g in _all(data['contents'], 'gridRenderer')) {
+      final section = _runs(_dig(g, ['header', 'gridHeaderRenderer', 'title']))
+          .map((x) => x.text)
+          .join();
+      for (final b in _all(g['items'], 'musicNavigationButtonRenderer')) {
+        final title = _runs(b['buttonText']).map((x) => x.text).join().trim();
+        final params = _dig(b, ['clickCommand', 'browseEndpoint', 'params']);
+        if (title.isEmpty || params is! String) continue;
+        if (out.any((m) => m.params == params)) continue;
+        final color = _dig(b, ['solid', 'leftStripeColor']);
+        out.add(
+          MoodCategory(
+            title: title,
+            params: params,
+            section: section,
+            color: color is num ? color.toInt() : null,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
+  /// Listas curadas de un momento o género.
+  Future<List<MoodPlaylist>> moodPlaylists(String params) async =>
+      parseMoodPlaylists(
+        await _browseCached('FEmusic_moods_and_genres_category', params),
+      );
+
+  static List<MoodPlaylist> parseMoodPlaylists(Map<String, dynamic> data) {
+    final out = <MoodPlaylist>[];
+    for (final r in _all(data['contents'], 'musicTwoRowItemRenderer')) {
+      final id = _dig(r, ['navigationEndpoint', 'browseEndpoint', 'browseId']);
+      if (id is! String || !id.startsWith('VL')) continue;
+      if (out.any((x) => x.id == id)) continue;
+      final title = _runs(r['title']).map((x) => x.text).join().trim();
+      if (title.isEmpty) continue;
+      out.add(
+        MoodPlaylist(
+          id: id,
+          title: title,
+          subtitle: _runs(r['subtitle']).map((x) => x.text).join().trim(),
+          thumb: _thumb(r['thumbnailRenderer']),
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// Letra (sin tiempos) de YouTube Music, o null si no tiene (07.23).
+  Future<String?> lyrics(String videoId) async {
+    final id = lyricsId(await _post('next', {'videoId': videoId}));
+    if (id == null) return null;
+    return parseLyrics(await _post('browse', {'browseId': id}));
+  }
+
+  /// Pestaña «Letra» de la respuesta `next`.
+  static String? lyricsId(Map<String, dynamic> next) {
+    for (final b in _all(next['contents'], 'browseEndpoint')) {
+      final id = b['browseId'];
+      if (id is String && id.startsWith('MPLY')) return id;
+    }
+    return null;
+  }
+
+  static String? parseLyrics(Map<String, dynamic> data) {
+    for (final r in _all(data['contents'], 'musicDescriptionShelfRenderer')) {
+      final t = _runs(r['description']).map((x) => x.text).join().trim();
+      if (t.isNotEmpty) return t.replaceAll('\r\n', '\n');
     }
     return null;
   }

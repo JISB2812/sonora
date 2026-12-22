@@ -346,7 +346,8 @@ class _Burst extends CustomPainter {
 }
 
 class VolumeControl extends StatelessWidget {
-  const VolumeControl({super.key});
+  const VolumeControl({super.key, this.sliderWidth = 120});
+  final double sliderWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -356,7 +357,7 @@ class VolumeControl extends StatelessWidget {
       children: [
         Icon(p.volume == 0 ? Icons.volume_off : Icons.volume_up, size: 20),
         SizedBox(
-          width: 120,
+          width: sliderWidth,
           child: Slider(value: p.volume, max: 100, onChanged: p.setVolume),
         ),
       ],

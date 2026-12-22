@@ -55,6 +55,36 @@ void main() {
     }
   }, skip: live ? false : 'solo con YTM_LIVE=1');
 
+  test('momentos, listas curadas y letra', () async {
+    final y = YtMusic();
+    final m = await y.moods();
+    // ignore: avoid_print
+    print(
+      'LIVE moods=${m.length} secciones=${m.map((x) => x.section).toSet()} '
+      'first=${m.firstOrNull?.title}',
+    );
+    expect(m, isNotEmpty);
+    final l = await y.moodPlaylists(m.first.params);
+    // ignore: avoid_print
+    print(
+      'LIVE listas=${l.length} first=${l.firstOrNull?.title} '
+      '(${l.firstOrNull?.subtitle}) thumb=${l.firstOrNull?.thumb != null}',
+    );
+    expect(l, isNotEmpty);
+    final songs = await y.playlistSongs(l.first.id, '');
+    // ignore: avoid_print
+    print('LIVE canciones=${songs.length} s1=${songs.firstOrNull?.title}');
+    expect(songs, isNotEmpty);
+    final sug = await y.suggestions('soda ste');
+    // ignore: avoid_print
+    print('LIVE sugerencias=$sug');
+    final found = await y.search('Coldplay Yellow');
+    final text = await y.lyrics(found.first.id);
+    // Solo el largo: la letra tiene derechos.
+    // ignore: avoid_print
+    print('LIVE letra de "${found.first.title}" largo=${text?.length}');
+  }, skip: live ? false : 'solo con YTM_LIVE=1');
+
   test('Spotify: lista de más de 100 canciones completa', () async {
     for (final id in ['37i9dQZF1DX4UtSsGT1Sbe', '37i9dQZF1DXbTxeAdrVG2l']) {
       try {

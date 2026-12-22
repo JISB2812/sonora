@@ -47,7 +47,14 @@ class AudioProxy {
       u.host == '127.0.0.1' && u.pathSegments.firstOrNull == 'a';
 
   /// Registra una URL de googlevideo y devuelve la URL local equivalente.
-  Future<Uri> wrap(Uri url, Map<String, String> headers) async {
+  ///
+  /// Con [background] (descargas) la pista no desaloja de memoria a las del
+  /// reproductor; quien la pide la suelta con [release].
+  Future<Uri> wrap(
+    Uri url,
+    Map<String, String> headers, {
+    bool background = false,
+  }) async {
     await _ensure();
     // Misma URL que una pista reciente (p. ej. al retomar tras un corte):
     // se reutiliza, con el audio que ya está en memoria.
@@ -58,24 +65,35 @@ class AudioProxy {
         // borraba de memoria justo la que está sonando.
         _entries.remove(en.key);
         _entries[en.key] = en.value;
+        if (!background) en.value.background = false;
         return Uri.parse('http://127.0.0.1:${_server!.port}/a/${en.key}');
       }
     }
     // Clave aleatoria por pista: otra app del equipo no puede adivinarla.
     final key = '${++_seq}x${_token()}';
-    _entries[key] = _Entry(url, headers['User-Agent']);
+    _entries[key] = _Entry(url, headers['User-Agent'])..background = background;
     if (_entries.length > 200) _entries.remove(_entries.keys.first);
     // Solo las 3 pistas más nuevas con audio lo conservan en memoria. Las
     // precargadas (solo la dirección) no cuentan ni desalojan a nadie.
     final old = [
       for (final o in _entries.values)
-        if (o.blocks.isNotEmpty || o.prefetching) o,
+        if (!o.background && (o.blocks.isNotEmpty || o.prefetching)) o,
     ];
     for (final o in old.take(max(0, old.length - 3))) {
       o.dropped = true;
       o.blocks.clear();
     }
     return Uri.parse('http://127.0.0.1:${_server!.port}/a/$key');
+  }
+
+  /// Libera la memoria de una descarga terminada (salvo que la pista ya la
+  /// esté usando el reproductor).
+  void release(Uri local) {
+    final e =
+        _entries[local.pathSegments.length == 2 ? local.pathSegments[1] : ''];
+    if (e == null || !e.background) return;
+    e.dropped = true;
+    e.blocks.clear();
   }
 
   /// Plan B: descarga el audio completo a un archivo temporal (mismos modos y
@@ -705,6 +723,9 @@ class _Entry {
   final Map<int, Uint8List> blocks = {};
   final Map<int, Future<Uint8List>> pending = {};
   bool modeOk = false, prefetching = false, dropped = false;
+
+  /// La pidió una descarga, no el reproductor.
+  bool background = false;
 
   /// Sin internet en el último intento / dirección rechazada por YouTube.
   bool offline = false, rejected = false;

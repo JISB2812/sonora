@@ -151,6 +151,9 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
+const autoDownloadSizes = [512, 1024, 2048, 5120, 10240];
+String fmtMb(int mb) => mb < 1024 ? '$mb MB' : '${mb ~/ 1024} GB';
+
 Future<T?> _pick<T>(
   BuildContext context,
   String title,
@@ -400,6 +403,41 @@ class _QualitySection extends StatelessWidget {
               if (q != null) s.setDownloadQuality(q);
             },
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.offline_pin_outlined),
+            title: const Text('Guardar solas las más escuchadas'),
+            subtitle: const Text(
+              'En calidad máxima (m4a), para que suenen sin internet',
+            ),
+            value: s.autoDownload,
+            onChanged: s.setAutoDownload,
+          ),
+          if (s.autoDownload) ...[
+            if (isAndroid)
+              SwitchListTile(
+                secondary: const Icon(Icons.wifi),
+                title: const Text('Guardar solo con Wi-Fi'),
+                value: s.autoDownloadWifi,
+                onChanged: s.setAutoDownloadWifi,
+              ),
+            ListTile(
+              leading: const Icon(Icons.data_usage),
+              title: const Text('Espacio para las automáticas'),
+              subtitle: Text(
+                '${fmtMb(s.autoDownloadMb)} (unas ${s.autoDownloadMb ~/ 4} canciones). '
+                'Al llenarse, se borran las que menos escuchás.',
+              ),
+              onTap: () async {
+                final mb = await _pick(
+                  context,
+                  'Espacio para las automáticas',
+                  [for (final m in autoDownloadSizes) (m, fmtMb(m))],
+                  s.autoDownloadMb,
+                );
+                if (mb != null) s.setAutoDownloadMb(mb);
+              },
+            ),
+          ],
           const _Header('Almacenamiento'),
           ListTile(
             leading: const Icon(Icons.sd_storage_outlined),
@@ -1411,7 +1449,9 @@ class _FaqPage extends StatelessWidget {
     (
       '¿Cómo descargo música para escuchar sin internet?',
       'Tocá ⋮ en una canción y elegí "Descargar". Verás la etiqueta '
-          '"Offline" y la encontrarás en Biblioteca › Descargas.',
+          '"Offline" y la encontrarás en Biblioteca › Descargas. '
+          'Las que más escuchás se guardan solas con Wi-Fi (se cambia en '
+          'Ajustes).',
     ),
     (
       'Una canción no carga, ¿qué hago?',

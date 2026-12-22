@@ -147,6 +147,9 @@ class PlayerController extends ChangeNotifier {
   final Library library;
   final Settings settings;
   final Downloads downloads;
+
+  /// Lo abierto es un archivo descargado.
+  bool _localFile = false;
   String? _appliedFilters;
   Timer? _sleepTimer;
   DateTime? sleepAt;
@@ -468,6 +471,7 @@ class PlayerController extends ChangeNotifier {
     try {
       final t = queue[i];
       final local = downloads.localPath(t.id);
+      _localFile = local != null;
       final Media media;
       if (local != null) {
         media = Media(Uri.file(local).toString());
@@ -1185,6 +1189,13 @@ class PlayerController extends ChangeNotifier {
     // Plan B del proxy: bajar el audio completo y abrirlo como archivo.
     final pu = _proxyUrl;
     final t = queue[index];
+    if (_localFile) {
+      // El archivo guardado no abre: seguir por internet, no insistir con él.
+      Diag.log('descarga dañada "${t.title}": $e');
+      _localFile = false;
+      await downloads.reportBroken(t);
+      if (token != _loadToken) return;
+    }
     final offline = isOffline(e) || AudioProxy.instance.isOffline(pu);
     if (pu != null &&
         !offline &&

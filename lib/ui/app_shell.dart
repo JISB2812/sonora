@@ -24,6 +24,7 @@ import '../core/player_controller.dart';
 import 'home_page.dart';
 import 'library_tabs.dart';
 import 'player_bar.dart';
+import 'queue_page.dart' show QueuePanel;
 import 'playlists_page.dart' show ImportPage;
 import 'radio_podcasts_page.dart';
 import 'search_page.dart';
@@ -313,7 +314,14 @@ class _AppShellState extends State<AppShell> {
     final body = Column(
       children: [
         const OfflineBanner(),
-        Expanded(child: FocusTraversalGroup(child: _page())),
+        Expanded(
+          child: Row(
+            children: [
+              Expanded(child: FocusTraversalGroup(child: _page())),
+              const QueuePanel(),
+            ],
+          ),
+        ),
         const PlayerBar(),
       ],
     );

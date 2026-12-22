@@ -20,8 +20,15 @@ class Lyrics {
       synced.isEmpty && (plain == null || plain!.trim().isEmpty);
 }
 
-/// Letras desde LRCLIB (gratis, sin clave ni cuenta).
+/// Letras desde LRCLIB (gratis, sin clave ni cuenta) y, si no tiene,
+/// desde YouTube Music.
 class LyricsService {
+  LyricsService({this.fallback, this.client});
+
+  /// Segunda fuente (plan 2 · 07.23): texto sin tiempos o null.
+  final Future<String?> Function(Track t)? fallback;
+  final http.Client? client;
+
   final Map<String, Lyrics> _cache = {};
   static const _maxDisk = 300;
 
@@ -137,14 +144,20 @@ class LyricsService {
     if (disk != null && !disk.isEmpty) return _cache[t.id] = disk;
     final (artist, title) = _clean(t);
     Lyrics result = const Lyrics();
+    // Sin red no se sabe si hay letra: no recordar ese "vacío".
+    var sure = true;
     try {
-      final res = await NetRetry.get(
-        Uri.https('lrclib.net', '/api/search', {
-          'track_name': title,
-          'artist_name': artist,
-        }),
-        headers: {'User-Agent': 'Sonora (https://github.com/JISB2812/sonora)'},
-      );
+      final uri = Uri.https('lrclib.net', '/api/search', {
+        'track_name': title,
+        'artist_name': artist,
+      });
+      const headers = {
+        'User-Agent': 'Sonora (https://github.com/JISB2812/sonora)',
+      };
+      final res = client == null
+          ? await NetRetry.get(uri, headers: headers)
+          : await client!.get(uri, headers: headers);
+      if (res.statusCode != 200) sure = false;
       if (res.statusCode == 200) {
         final list = (jsonDecode(res.body) as List)
             .cast<Map<String, dynamic>>();
@@ -174,8 +187,22 @@ class LyricsService {
           }
         }
       }
-    } catch (_) {}
-    _cache[t.id] = result;
+    } catch (_) {
+      sure = false;
+    }
+    if (result.isEmpty && fallback != null) {
+      try {
+        final plain = await fallback!(t);
+        if (plain != null && plain.trim().isNotEmpty) {
+          result = Lyrics(plain: plain);
+          // Guardar solo si LRCLIB contestó: podría tenerla sincronizada.
+          if (sure) _toDisk(t.id, null, plain);
+        }
+      } catch (_) {
+        sure = false;
+      }
+    }
+    if (sure) _cache[t.id] = result;
     return result;
   }
 
