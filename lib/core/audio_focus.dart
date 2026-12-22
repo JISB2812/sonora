@@ -34,7 +34,7 @@ class AudioFocus {
       _subs.add(
         s.interruptionEventStream.listen((e) {
           if (e.begin) {
-            final (pause, resume) = decide(e.type, player.playing);
+            final (pause, resume) = decide(e.type, _here);
             if (pause) {
               _resumeAfter = resume;
               Diag.log('audio: interrupción (${e.type.name}), pausa');
@@ -49,7 +49,7 @@ class AudioFocus {
       _subs.add(
         s.becomingNoisyEventStream.listen((_) {
           _resumeAfter = false;
-          if (player.playing) player.pause();
+          if (_here) player.pause();
         }),
       );
       player.addListener(_sync);
@@ -60,9 +60,13 @@ class AudioFocus {
 
   bool _active = false;
 
+  /// Suena en este equipo. Si se controla la TV desde el celular, una llamada
+  /// al celular no tiene que pausar la TV.
+  bool get _here => !player.isRemote && player.active;
+
   /// Pide el audio al empezar a sonar (las otras apps de música se pausan).
   void _sync() {
-    final want = player.playing;
+    final want = _here;
     if (want == _active) return;
     _active = want;
     if (want) _session?.setActive(true);

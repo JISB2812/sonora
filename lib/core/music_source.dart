@@ -279,8 +279,14 @@ class MusicSource {
   /// Canciones relacionadas, para la "radio" automática al final de la cola.
   final Map<String, List<Track>> _relatedCache = {};
 
-  Future<List<Track>> relatedCached(Track t) async =>
-      _relatedCache[t.id] ??= await related(t);
+  Future<List<Track>> relatedCached(Track t) async {
+    final hit = _relatedCache[t.id];
+    if (hit != null) return hit;
+    final r = await related(t);
+    // Un fallo pasajero (sin red) no se guarda como «no hay parecidas».
+    if (r.isNotEmpty) _relatedCache[t.id] = r;
+    return r;
+  }
 
   Future<List<Track>> related(Track t) async {
     if (kIsWeb) {
@@ -289,20 +295,24 @@ class MusicSource {
       }).catchError((_) => <Track>[]);
     }
     try {
-      final r = _clean(await _ytm.radio(t.id));
+      final r = _clean(await _ytm.radio(t.id).timeout(_t));
       if (r.isNotEmpty) return r.take(25).toList();
     } catch (_) {}
     if (isAndroid) {
       try {
         final r = _clean(
-          _fromMaps(await _ch.invokeListMethod('related', {'id': t.id})),
+          _fromMaps(
+            await _ch
+                .invokeListMethod('related', {'id': t.id})
+                .timeout(Timeouts.resolve),
+          ),
         );
         if (r.isNotEmpty) return r.take(20).toList();
       } catch (_) {}
     }
     try {
-      final video = await _yt.videos.get(t.id);
-      final rel = await _yt.videos.getRelatedVideos(video);
+      final video = await _yt.videos.get(t.id).timeout(_t);
+      final rel = await _yt.videos.getRelatedVideos(video).timeout(_t);
       if (rel != null && rel.isNotEmpty) {
         return _clean(rel.where(_isMusicLike).map(_toTrack).toList())
             .take(15)
@@ -414,7 +424,7 @@ class MusicSource {
       final h = helper;
       if (h != null) {
         try {
-          final a = await h(id, quality).timeout(Timeouts.resolve);
+          final a = await h(id, quality).timeout(Timeouts.helper);
           if (a != null) {
             _record('celular', true, sw.elapsedMilliseconds);
             return a;
@@ -443,21 +453,22 @@ class MusicSource {
         // Si ya se probó primero el celular, no repetir.
         final h = useHelper && !_helperFirst ? helper : null;
         if (h != null) {
-          final a = await h(id, quality);
-          if (a != null) {
-            _record('celular', true, sw.elapsedMilliseconds);
-            return a;
+          try {
+            final a = await h(id, quality).timeout(Timeouts.resolve);
+            if (a != null) {
+              _record('celular', true, sw.elapsedMilliseconds);
+              return a;
+            }
+          } catch (e) {
+            errors.add('Celular: $e');
           }
         }
       }
     } else if (isWindows) {
       try {
-        final u = Uri.parse(
-          await YtDlp.audioUrl(
-            id,
-            quality,
-          ).timeout(const Duration(seconds: 25)),
-        );
+        // La primera vez baja yt-dlp y deno (~60 MB): esa espera va aparte.
+        await YtDlp.ready().timeout(const Duration(minutes: 5));
+        final u = Uri.parse(await YtDlp.audioUrl(id, quality));
         _record('ytdlp', true, sw.elapsedMilliseconds);
         return AudioSource(u);
       } catch (e) {

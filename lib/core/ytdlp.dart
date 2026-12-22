@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -28,7 +29,9 @@ class YtDlp {
   static Future<File> _download(String repo, String asset, String name) async {
     final want = await _expectedSha(repo, asset);
     final url = 'https://github.com/$repo/releases/latest/download/$asset';
-    final res = await http.get(Uri.parse(url));
+    final res = await http
+        .get(Uri.parse(url))
+        .timeout(const Duration(minutes: 4));
     if (res.statusCode != 200) {
       throw Exception('Descarga $name: HTTP ${res.statusCode}');
     }
@@ -37,9 +40,11 @@ class YtDlp {
     } else if (!shaMatches(res.bodyBytes, want)) {
       throw Exception('Descarga $name: la huella SHA-256 no coincide');
     }
-    final f = File('${_dir.path}\\$name');
-    await f.writeAsBytes(res.bodyBytes);
-    return f;
+    // Se escribe aparte y se renombra: si la app se cierra a mitad, no queda
+    // un programa cortado que después falle para siempre.
+    final part = File('${_dir.path}\\$name.part');
+    await part.writeAsBytes(res.bodyBytes, flush: true);
+    return part.rename('${_dir.path}\\$name');
   }
 
   static Future<String?> _expectedSha(String repo, String asset) async {
@@ -123,9 +128,50 @@ class YtDlp {
     if (!stamp.existsSync() ||
         DateTime.now().difference(stamp.lastModifiedSync()).inDays >= 3) {
       await stamp.writeAsString('${DateTime.now()}');
-      Process.run(ytdlp.path, ['-U']);
+      // Se espera: actualizar reemplaza el .exe y mientras tanto no abre.
+      try {
+        await Process.run(ytdlp.path, [
+          '-U',
+        ]).timeout(const Duration(seconds: 60));
+      } catch (e) {
+        Diag.log('yt-dlp: no se pudo actualizar ($e)');
+      }
     }
   }
+
+  /// Ejecuta yt-dlp con límite de tiempo y lo cierra si se pasa (antes
+  /// quedaba corriendo de fondo). Si el programa está dañado, se vuelve a
+  /// bajar la próxima vez.
+  static Future<ProcessResult> _run(List<String> args, Duration limit) async {
+    final exe = '${_dir.path}\\yt-dlp.exe';
+    final Process p;
+    try {
+      p = await Process.start(exe, args);
+    } on ProcessException catch (e) {
+      Diag.log('yt-dlp no arranca: $e');
+      try {
+        await File(exe).delete();
+      } catch (_) {}
+      _setup = null;
+      throw Exception('yt-dlp no arranca: ${e.message}');
+    }
+    final out = p.stdout.transform(const Utf8Decoder(allowMalformed: true));
+    final err = p.stderr.transform(const Utf8Decoder(allowMalformed: true));
+    final both = Future.wait([out.join(), err.join()]);
+    final code = await p.exitCode.timeout(
+      limit,
+      onTimeout: () {
+        p.kill();
+        throw TimeoutException('yt-dlp tardó demasiado', limit);
+      },
+    );
+    final r = await both;
+    return ProcessResult(p.pid, code, r[0], r[1]);
+  }
+
+  /// Prepara yt-dlp y deno (al abrir la app, para que la primera canción no
+  /// tenga que esperar la descarga).
+  static Future<void> ready() => _ready();
 
   static Future<void> _ready() async {
     _setup ??= _ensure();
@@ -146,14 +192,14 @@ class YtDlp {
   }) async {
     await _ready();
     final url = 'ytsearch${start + count - 1}:$query';
-    final r = await Process.run('${_dir.path}\\yt-dlp.exe', [
+    final r = await _run([
       '--flat-playlist',
       '-J',
       '--playlist-items',
       '$start:${start + count - 1}',
       '--no-warnings',
       url,
-    ], stdoutEncoding: utf8);
+    ], const Duration(seconds: 20));
     if (r.exitCode != 0) {
       throw Exception('yt-dlp: ${(r.stderr as String).trim()}');
     }
@@ -179,7 +225,7 @@ class YtDlp {
 
   static Future<String> audioUrl(String id, AudioQuality quality) async {
     await _ready();
-    final r = await Process.run('${_dir.path}\\yt-dlp.exe', [
+    final r = await _run([
       '--js-runtimes',
       'deno:${_dir.path}\\deno.exe',
       '-f',
@@ -193,7 +239,7 @@ class YtDlp {
       '--no-playlist',
       '--no-warnings',
       'https://www.youtube.com/watch?v=$id',
-    ]);
+    ], const Duration(seconds: 25));
     final url = (r.stdout as String).trim().split('\n').first.trim();
     if (r.exitCode != 0 || !url.startsWith('http')) {
       throw Exception('yt-dlp: ${(r.stderr as String).trim()}');

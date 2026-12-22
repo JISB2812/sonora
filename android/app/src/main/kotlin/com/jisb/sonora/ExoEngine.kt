@@ -116,7 +116,8 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
             boost = LoudnessEnhancer(session)
             pendingGains?.let { applyGains(it) }
         } catch (e: Throwable) {
-            send("error", "efecto no disponible: ${e.message}")
+            // Hay TV sin ecualizador del sistema: suena igual, sin efectos.
+            send("log", "efecto no disponible: ${e.message}")
             eq = null
             boost = null
         }

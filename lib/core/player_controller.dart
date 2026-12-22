@@ -49,7 +49,9 @@ class PlayerController extends ChangeNotifier {
     _maybeRestore();
     _subs.addAll([
       _player.stream.playing.listen((v) {
-        if (isRemote) return;
+        // Mientras se busca la URL de la nueva, el motor aún tiene la
+        // canción anterior: sus eventos no cuentan.
+        if (isRemote || !_opened) return;
         if (v && _startWatch.isRunning) {
           _startWatch.stop();
           // Más de 1 min = hubo pausa o espera del usuario: no cuenta.
@@ -61,7 +63,12 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
-        if (isRemote) return;
+        if (isRemote || !_opened) return;
+        // Sonó de verdad: la racha de fallos se corta.
+        if (v > _resumeAt + const Duration(seconds: 3)) {
+          _failStreak = 0;
+          _offlineTries = 0;
+        }
         // Tiempo escuchado (solo avances normales mientras suena).
         final d = v.inSeconds - position.inSeconds;
         if (playing && d == 1 && current != null) {
@@ -87,7 +94,7 @@ class PlayerController extends ChangeNotifier {
         notifyListeners();
       }),
       _player.stream.duration.listen((v) {
-        if (isRemote) return;
+        if (isRemote || !_opened) return;
         if (v > Duration.zero) {
           duration = v;
           _realDur = v;
@@ -102,7 +109,7 @@ class PlayerController extends ChangeNotifier {
       _player.stream.completed.listen((done) {
         // Durante una recuperación el reproductor "termina" el audio viejo:
         // no es el final de la canción.
-        if (!done || isRemote || _recovering || loading) return;
+        if (!done || isRemote || !_opened || _recovering || loading) return;
         if (_premature()) {
           _resumeAfterDrop('fin prematuro');
           return;
@@ -124,13 +131,13 @@ class PlayerController extends ChangeNotifier {
           return;
         }
         // Fallo al abrir el stream (URL rechazada, caducada, etc.).
-        Diag.log('mpv: $e');
-        if (index < 0) return;
+        Diag.log('${_player.name}: $e');
+        if (index < 0 || !_opened) return;
         // Ya estaba sonando: es un corte, se retoma donde iba (no se salta).
         if (!loading && _premature()) {
           _resumeAfterDrop('error: $e');
         } else if (!_recovering) {
-          _onLoadFailure(index, e);
+          _onLoadFailure(e, _loadToken);
         }
       }),
     ]);
@@ -169,6 +176,30 @@ class PlayerController extends ChangeNotifier {
   double volume = 100;
   String? error;
   int _loadToken = 0;
+
+  /// El motor ya tiene la canción actual (falso mientras se resuelve la URL).
+  bool _opened = false;
+
+  /// Lo último que pidió la persona: que suene (true) o pausa (false). Una
+  /// pausa mientras carga se respeta al terminar de cargar.
+  bool _intent = false;
+  bool get wantsPlay => _intent;
+
+  /// Entre canción y canción (radio, espera tras un fallo).
+  bool _between = false;
+
+  /// Suena o está por sonar (cargando, retomando, pasando de canción).
+  /// Android lo usa para no soltar la reproducción en segundo plano.
+  bool get active =>
+      playing ||
+      (!isRemote &&
+          _intent &&
+          current != null &&
+          (loading || buffering || _recovering || _between));
+
+  /// Canciones seguidas que no se pudieron cargar.
+  int _failStreak = 0;
+  static const maxFailStreak = 3;
   RemoteLink? remote;
 
   bool get isRemote => remote != null;
@@ -243,7 +274,15 @@ class PlayerController extends ChangeNotifier {
     await remote?.close();
     final pos = position;
     final wasPlaying = playing || current == null;
-    if (!isRemote) await _player.pause();
+    if (!isRemote) {
+      // Descarta lo que estuviera cargando aquí: suena en el otro equipo.
+      _loadToken++;
+      _watchdog?.cancel();
+      _stopTail();
+      _between = false;
+      loading = false;
+      await _player.pause();
+    }
     remote = link;
     if (queue.isNotEmpty) _sendLoad(pos, wasPlaying);
     notifyListeners();
@@ -264,6 +303,12 @@ class PlayerController extends ChangeNotifier {
     final wasPlaying = playing;
     link.send({'t': 'cmd', 'c': 'pause'});
     await link.close();
+    if (!resumeHere) {
+      // El motor de aquí tiene (si acaso) otra canción: al tocar
+      // «Reproducir» se carga la que se ve, no la de antes.
+      _intent = _opened = playing = loading = false;
+      _needsLoad = current != null;
+    }
     notifyListeners();
     if (resumeHere && current != null) {
       await _playAt(index, startAt: pos, autoplay: wasPlaying);
@@ -376,6 +421,17 @@ class PlayerController extends ChangeNotifier {
     if (i < 0 || i >= queue.length) return;
     if (!fromHandoff) _stopTail();
     _needsLoad = false;
+    _between = false;
+    if (!fromHandoff && !retry) {
+      _intent = autoplay;
+      _offlineTries = 0;
+    }
+    if (!_intent) playing = _tailPlaying;
+    // La anterior deja de sonar ya: si no, seguía de fondo mientras cargaba
+    // la nueva y su posición se mezclaba con la de esta.
+    final hadAudio = _opened;
+    _opened = false;
+    if (hadAudio) unawaited(_player.pause().catchError((_) {}));
     if (!retry) {
       _attempts.remove(i);
       _fileTried.remove(queue[i].id);
@@ -440,12 +496,17 @@ class PlayerController extends ChangeNotifier {
       if (token != _loadToken) return; // otra pista se pidió mientras tanto
       await _autoEq(queue[i]);
       await _applyFilters();
-      await _player.open(media, play: autoplay);
+      if (token != _loadToken) return;
+      _opened = true;
       _media = media;
+      await _player.open(media, play: autoplay && _intent);
+      // Mientras abría se pidió otra canción, o pausa.
+      if (token != _loadToken) return;
+      if (!_intent) await _player.pause();
       if (fromHandoff && token == _loadToken) {
         _handoffOpened = true;
         // Sin silencio: si la cola ya terminó, arrancar ya.
-        if (!autoplay && !_gaplessWait) await _player.play();
+        if (!autoplay && !_gaplessWait && _intent) await _player.play();
       }
       loud?.then((db) {
         if (token != _loadToken) return;
@@ -455,14 +516,15 @@ class PlayerController extends ChangeNotifier {
       });
       // Vigilante: si en 15 s no empezó a sonar, se considera fallo.
       if (autoplay && !t.isRadio) {
-        _watchdog = Timer(Timeouts.startPlayback, () {
-          if (index == i &&
-              token == _loadToken &&
-              position == Duration.zero &&
-              !playing) {
-            _onLoadFailure(i, 'tiempo de espera agotado');
-          }
-        });
+        // (mpv dice «reproduciendo» apenas abre: lo que vale es que avance.)
+        _watchdog = Timer(
+          t.isSong ? Timeouts.startPlayback : Timeouts.startPlayback * 2,
+          () {
+            if (token == _loadToken && position == Duration.zero && _intent) {
+              _onLoadFailure('tiempo de espera agotado', token);
+            }
+          },
+        );
       }
       if (startAt > Duration.zero) {
         await _player.stream.duration
@@ -471,6 +533,7 @@ class PlayerController extends ChangeNotifier {
               const Duration(seconds: 10),
               onTimeout: () => Duration.zero,
             );
+        if (token != _loadToken) return;
         await _player.seek(startAt);
       }
       if (!t.isRadio) {
@@ -499,7 +562,7 @@ class PlayerController extends ChangeNotifier {
     } catch (e) {
       if (token == _loadToken) {
         // Sin URL válida: probar siguiente estrategia sin esperar.
-        Future.microtask(() => _onLoadFailure(i, e));
+        Future.microtask(() => _onLoadFailure(e, token));
       }
     } finally {
       if (token == _loadToken) {
@@ -563,6 +626,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> _onCompleted() async {
     if (sleepAfterTrack) {
       sleepAfterTrack = false;
+      _intent = false;
       notifyListeners();
       return;
     }
@@ -574,14 +638,29 @@ class PlayerController extends ChangeNotifier {
     } else if (repeat == LoopMode.all && queue.isNotEmpty) {
       await _playAt(0);
     } else if (autoRadio && current != null && current!.isSong) {
-      final more = await source.related(current!);
+      final token = _loadToken;
+      _between = true;
+      List<Track> more;
+      try {
+        more = await source.related(current!);
+      } catch (_) {
+        more = const [];
+      }
+      // Mientras tanto se eligió otra cosa: no pisarla.
+      if (token != _loadToken || isRemote) return;
+      _between = false;
       final fresh = more
           .where((t) => !queue.contains(t) && !library.isBlocked(t))
           .toList();
       if (fresh.isNotEmpty) {
         queue.addAll(fresh);
-        await _playAt(index + 1);
+        if (_intent) return _playAt(index + 1);
       }
+      _intent = false;
+      notifyListeners();
+    } else {
+      _intent = false;
+      notifyListeners();
     }
   }
 
@@ -638,17 +717,27 @@ class PlayerController extends ChangeNotifier {
     if (current == null) return;
     if (_cmd('toggle')) return;
     if (await _loadIfNeeded()) return;
-    await _player.playOrPause();
+    return active ? pause() : play();
   }
 
   Future<void> play() async {
     if (_cmd('play')) return;
     if (await _loadIfNeeded()) return;
+    _intent = true;
+    // Todavía cargando: arrancará sola al abrir.
+    if (!_opened) {
+      notifyListeners();
+      return;
+    }
     await _player.play();
   }
 
   Future<void> pause() async {
     if (_cmd('pause')) return;
+    _intent = false;
+    _between = false;
+    if (!_opened) playing = false;
+    notifyListeners();
     if (_tailPlaying) {
       _stopTail();
       playing = false;
@@ -702,6 +791,13 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> seek(Duration d) async {
     if (_cmd('seek', d.inMilliseconds)) return;
+    if (_needsLoad) {
+      // Sesión recuperada y sin abrir: empezará desde aquí.
+      position = d;
+      library.saveSession(queue, index, d.inSeconds);
+      notifyListeners();
+      return;
+    }
     await _player.seek(d);
   }
 
@@ -835,14 +931,21 @@ class PlayerController extends ChangeNotifier {
   Future<void> _resumeAfterDrop(String why) async {
     if (_recovering) return;
     _recovering = true;
-    final i = index;
+    final token = _loadToken;
+    // Sin internet: no gastar reintentos, esperar a que vuelva.
+    if (AudioProxy.instance.isOffline(_proxyUrl)) {
+      _recovering = false;
+      Diag.log('corte sin internet en ${fmtDuration(_goodPos)}: espero');
+      _failing = token;
+      return _waitForNetwork(token);
+    }
     try {
       final at = _goodPos;
       // Si sonó bien un buen rato desde el último corte, se empieza de cero.
       if ((at - _lastDropPos).abs() > const Duration(seconds: 45)) _drops = 0;
       _lastDropPos = at;
       _drops++;
-      _attempts.remove(i);
+      _attempts.remove(index);
       _fileTried.remove(current?.id);
       final total = _realDur > Duration.zero ? _realDur : duration;
       Diag.log(
@@ -855,10 +958,13 @@ class PlayerController extends ChangeNotifier {
       // 1er corte: misma URL (el proxy ya tiene el audio en memoria);
       // después, URL nueva.
       final c = current;
-      if (c != null && _drops > 1) source.forgetUrl(c.id);
+      if (c != null &&
+          (_drops > 1 || AudioProxy.instance.isRejected(_proxyUrl))) {
+        source.forgetUrl(c.id);
+      }
       if (_drops > 1) await Future.delayed(Duration(seconds: _drops - 1));
-      if (i != index) return;
-      await _playAt(i, startAt: at, retry: true, altSource: _drops.isEven);
+      if (token != _loadToken) return;
+      await _playAt(index, startAt: at, retry: true, altSource: _drops.isEven);
     } finally {
       _recovering = false;
     }
@@ -1009,7 +1115,7 @@ class PlayerController extends ChangeNotifier {
     if (!_tailPlaying) return;
     final wait = _gaplessWait;
     _stopTail();
-    if (wait && _handoffOpened && !isRemote) _player.play();
+    if (wait && _handoffOpened && _intent && !isRemote) _player.play();
     notifyListeners();
   }
 
@@ -1063,81 +1169,171 @@ class PlayerController extends ChangeNotifier {
   Uri? _proxyUrl;
   final Set<String> _fileTried = {};
 
-  Future<void> _onLoadFailure(int i, Object e) async {
-    if (i != index || i >= queue.length) return;
+  /// Carga cuyo fallo ya se está atendiendo: mpv avisa varias veces del
+  /// mismo error y cada aviso lanzaba otro intento encima.
+  int _failing = -1;
+
+  /// Sin internet: reintentos propios (10, 20, 40, 60 s…) sin gastar la cola.
+  int _offlineTries = 0;
+  static const _maxOfflineTries = 8;
+
+  Future<void> _onLoadFailure(Object e, int token) async {
+    if (token != _loadToken || isRemote || _failing == token) return;
+    if (index < 0 || index >= queue.length) return;
+    _failing = token;
     _watchdog?.cancel();
     // Plan B del proxy: bajar el audio completo y abrirlo como archivo.
     final pu = _proxyUrl;
-    final tr = queue[i];
-    if (pu != null && _fileTried.add(tr.id)) {
-      Diag.log('fallo con proxy "${tr.title}": $e → descargo a archivo');
+    final t = queue[index];
+    final offline = isOffline(e) || AudioProxy.instance.isOffline(pu);
+    if (pu != null &&
+        !offline &&
+        !AudioProxy.instance.isRejected(pu) &&
+        _fileTried.add(t.id)) {
+      Diag.log('fallo con proxy "${t.title}": $e → descargo a archivo');
       error = 'Preparando la canción…';
       loading = true;
       notifyListeners();
       try {
         final path = await AudioProxy.instance.toFile(pu);
-        if (i != index) return;
-        error = null;
+        if (token != _loadToken) return;
         final at = _goodPos;
-        await _player.open(Media(Uri.file(path).toString()), play: true);
+        final media = Media(Uri.file(path).toString());
+        // Desde aquí un nuevo aviso de error es de este archivo.
+        _failing = -1;
+        await _player.open(media, play: _intent);
+        if (token != _loadToken) return;
+        _media = media;
+        error = null;
+        // Ya abrió: sin esto quedaba «cargando» y al terminar no seguía.
+        loading = false;
+        notifyListeners();
         if (at > Duration.zero) {
           await _player.stream.duration
               .firstWhere((d) => d > Duration.zero)
               .timeout(const Duration(seconds: 10), onTimeout: () => at);
+          if (token != _loadToken) return;
           await _player.seek(at);
         }
         return;
       } catch (e2) {
         Diag.log('archivo temporal falló: $e2');
-        if (i != index) return;
+        if (token != _loadToken) return;
+        _failing = token;
       }
     }
+    final i = index;
     final n = (_attempts[i] ?? 0) + 1;
     _attempts[i] = n;
-    final t = queue[i];
     source.forgetUrl(t.id);
     Diag.log('fallo carga "${t.title}" (${t.id}) intento $n: $e');
+    if (offline || AudioProxy.instance.isOffline(pu)) {
+      return _waitForNetwork(token);
+    }
     if (n == 1 && t.url == null) {
-      error = 'Probando otra fuente…';
-      notifyListeners();
-      return _playAt(i, startAt: _goodPos, altSource: true, retry: true);
+      await _playAt(i, startAt: _goodPos, altSource: true, retry: true);
+      return;
     }
     if (n == 2 && t.isSong) {
       error = 'Buscando otra versión…';
+      loading = true;
       notifyListeners();
       try {
         final alts = await source
             .shelf('${t.title} ${t.artist}')
             .timeout(const Duration(seconds: 10));
+        if (token != _loadToken) return;
         final alt = alts
             .where((x) => x.id != t.id && !queue.contains(x))
             .firstOrNull;
-        if (alt != null && i == index) {
+        if (alt != null) {
           // Misma duración = misma grabación: sigue donde iba.
           final same = (alt.durationSec - t.durationSec).abs() <= 4;
           final at = same ? _goodPos : Duration.zero;
-          queue[i] = alt;
+          queue[index] = alt;
           _notice('«${t.title}» falló: suena otra versión', toast: false);
-          await _playAt(i, startAt: at, retry: true);
+          await _playAt(index, startAt: at, retry: true);
           return;
         }
-      } catch (_) {}
+      } catch (_) {
+        if (token != _loadToken) return;
+      }
     }
-    error = _shortError(e);
+    _failStreak++;
     library.addLoadError();
-    loading = false;
-    _notice('«${t.title}»: $error');
-    notifyListeners();
-    if (i < queue.length - 1) {
-      Future.delayed(const Duration(seconds: 4), () {
-        if (index == i && !playing) next();
-      });
+    // Varias seguidas: el problema no es la canción. Mejor parar y
+    // conservar la cola que recorrerla entera fallando.
+    final giveUp = _failStreak >= maxFailStreak;
+    final skip = !giveUp && _intent && index < queue.length - 1;
+    error = _shortError(e, skipping: skip);
+    if (giveUp) {
+      error =
+          'Fallaron $_failStreak canciones seguidas. '
+          'Tocá reproducir para intentar de nuevo.';
+      _failStreak = 0;
     }
+    _notice('«${t.title}»: $error');
+    _between = skip;
+    _parkFailed();
+    if (skip) {
+      Future.delayed(const Duration(seconds: 4), () {
+        if (token == _loadToken && _between && _intent && !playing) next();
+      });
+    } else {
+      _intent = false;
+    }
+  }
+
+  /// Deja la canción fallida lista para reintentar con «Reproducir».
+  void _parkFailed() {
+    final at = _goodPos;
+    loading = false;
+    playing = false;
+    _opened = false;
+    _needsLoad = true;
+    position = at;
+    unawaited(_player.pause().catchError((_) {}));
+    notifyListeners();
+  }
+
+  /// Sin internet no se salta: se espera en la misma canción y se prueba
+  /// cada vez más espaciado (o apenas la app nota que volvió la red).
+  void _waitForNetwork(int token) {
+    _attempts.remove(index);
+    final wait = Duration(seconds: min(60, 10 << min(_offlineTries, 3)));
+    _offlineTries++;
+    final again = _intent && _offlineTries <= _maxOfflineTries;
+    error = again
+        ? 'Sin internet. Sigo probando…'
+        : 'Sin internet. Tocá reproducir cuando vuelva.';
+    if (_offlineTries == 1) _notice(error!);
+    _between = again;
+    _parkFailed();
+    if (!again) {
+      _intent = false;
+      return;
+    }
+    Future.delayed(wait, () {
+      if (token == _loadToken && _between && _intent) {
+        _playAt(index, startAt: position, retry: true);
+      }
+    });
+  }
+
+  /// ¿El error es del equipo sin red (y no de YouTube o de la canción)?
+  static bool isOffline(Object e) {
+    final l = '$e'.toLowerCase();
+    return l.contains('failed host lookup') ||
+        l.contains('unable to resolve host') ||
+        l.contains('unknownhost') ||
+        l.contains('network is unreachable') ||
+        l.contains('no address associated');
   }
 
   /// Mensaje breve y entendible (sin volcar URLs).
   /// El detalle técnico queda en Ajustes › Registro técnico.
-  static String _shortError(Object e) {
+  static String _shortError(Object e, {required bool skipping}) {
+    final then = skipping ? ' Pasando a la siguiente…' : '';
     final m = '$e';
     final l = m.toLowerCase();
     Diag.log('error al cargar: $m');
@@ -1152,18 +1348,18 @@ class PlayerController extends ChangeNotifier {
         l.contains('timeout') ||
         l.contains('failed host lookup') ||
         l.contains('network')) {
-      return 'Sin conexión a internet estable. Reintentando cuando vuelva…';
+      return 'La conexión está muy lenta.$then';
     }
     if (l.contains('not a bot') ||
         l.contains('sign in') ||
         l.contains('recaptcha') ||
         l.contains('403')) {
-      return 'YouTube frenó esta canción por un momento. Pasando a la siguiente…';
+      return 'YouTube frenó esta canción por un momento.$then';
     }
     if (l.contains('unavailable') || l.contains('no disponible')) {
-      return 'Esta canción no está disponible en tu país. Pasando a la siguiente…';
+      return 'Esta canción no está disponible en tu país.$then';
     }
-    return 'No se pudo cargar esta canción. Pasando a la siguiente…';
+    return 'No se pudo cargar esta canción.$then';
   }
 
   bool _fxFailed = false;
@@ -1187,7 +1383,8 @@ class PlayerController extends ChangeNotifier {
   Future<void> retryCurrent() async {
     if (isRemote || current == null || error == null) return;
     Diag.log('reintento al volver la conexión');
-    await _playAt(index, startAt: position);
+    if (!_intent && !_needsLoad) return;
+    await _playAt(index, startAt: _goodPos);
   }
 
   void toggleShuffle() {
@@ -1221,6 +1418,13 @@ class PlayerController extends ChangeNotifier {
   Future<void> stop() async {
     _stopTail();
     if (isRemote) await detachRemote(resumeHere: false);
+    // Lo que estuviera cargando o esperando ya no debe arrancar.
+    _loadToken++;
+    _watchdog?.cancel();
+    _intent = _between = _needsLoad = _opened = false;
+    loading = playing = false;
+    error = null;
+    position = duration = Duration.zero;
     await _player.stop();
     index = -1;
     queue.clear();

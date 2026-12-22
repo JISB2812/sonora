@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 
 import 'android_extras.dart';
@@ -21,6 +23,35 @@ class SonoraAudioHandler extends BaseAudioHandler with SeekHandler {
   bool _lastLoading = false;
   int _lastSec = -1;
 
+  Timer? _linger;
+
+  /// Lo que se le dice a Android. Entre canción y canción el motor avisa
+  /// «no suena» un instante: si se lo contáramos, Android saca a Sonora del
+  /// primer plano y con la pantalla apagada la siguiente no arranca. Se
+  /// espera [_grace] antes de creerlo, salvo que la persona haya pausado.
+  static const _grace = Duration(seconds: 3);
+  bool _shownPlaying() {
+    if (c.active) {
+      _linger?.cancel();
+      _linger = null;
+      return true;
+    }
+    if (!_lastPlaying || !c.wantsPlay || c.current == null) {
+      _linger?.cancel();
+      _linger = null;
+      return false;
+    }
+    _linger ??= Timer(_grace, () {
+      _linger = null;
+      if (!c.active) {
+        _lastPlaying = false;
+        _lastSec = -1;
+        _sync();
+      }
+    });
+    return true;
+  }
+
   void _sync() {
     final t = c.current;
     if (t != null &&
@@ -38,17 +69,18 @@ class SonoraAudioHandler extends BaseAudioHandler with SeekHandler {
     }
     final sec = c.position.inSeconds;
     final busy = c.loading || c.buffering;
-    if (c.playing == _lastPlaying && busy == _lastLoading && sec == _lastSec) {
+    final playing = _shownPlaying();
+    if (playing == _lastPlaying && busy == _lastLoading && sec == _lastSec) {
       return;
     }
-    _lastPlaying = c.playing;
+    _lastPlaying = playing;
     _lastLoading = busy;
     _lastSec = sec;
     playbackState.add(
       PlaybackState(
         controls: [
           MediaControl.skipToPrevious,
-          c.playing ? MediaControl.pause : MediaControl.play,
+          playing ? MediaControl.pause : MediaControl.play,
           MediaControl.skipToNext,
         ],
         systemActions: const {
@@ -62,7 +94,7 @@ class SonoraAudioHandler extends BaseAudioHandler with SeekHandler {
             : busy
             ? AudioProcessingState.loading
             : AudioProcessingState.ready,
-        playing: c.playing,
+        playing: playing,
         updatePosition: c.position,
       ),
     );

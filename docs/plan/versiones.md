@@ -8,7 +8,7 @@
 | v1.25.0 | 2026-12-19 | Calificar, no recomendar, voz, TV, PIN, respaldo semanal | Publicada (b79) |
 | v1.25.1 | 2026-12-19 | Pausa inteligente, bordes por estilo, errores por sección | Publicada (b81) |
 | v1.26.0 | 2026-12-19 | Arranque diferido, ayuda del ecualizador, acentos validados, textos | Publicada |
-| v1.27.0 | en curso | Recomendaciones por co-escucha, letra con barrido, corazón animado | — |
-| v1.28 | próxima | Personalización y plataforma (fase 3) | — |
+| v1.27–v1.39 | 2026-12-19 | Tandas de las fases 1 y 2 (detalle en las notas de cada Release) | Publicadas (b85–b113) |
+| v1.40.0 | 2026-12-22 | Fallas de reproducción: red caída, saltos, carga sin fin, segundo plano; Windows | En CI |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.
