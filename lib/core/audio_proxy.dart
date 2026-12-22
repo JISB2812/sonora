@@ -54,6 +54,10 @@ class AudioProxy {
     final orig = url.toString();
     for (final en in _entries.entries) {
       if (en.value.origin == orig && !en.value.dropped) {
+        // Pasa a ser la más nueva: si no, al precargar las siguientes se
+        // borraba de memoria justo la que está sonando.
+        _entries.remove(en.key);
+        _entries[en.key] = en.value;
         return Uri.parse('http://127.0.0.1:${_server!.port}/a/${en.key}');
       }
     }
@@ -61,10 +65,13 @@ class AudioProxy {
     final key = '${++_seq}x${_token()}';
     _entries[key] = _Entry(url, headers['User-Agent']);
     if (_entries.length > 200) _entries.remove(_entries.keys.first);
-    // Solo las 3 pistas más nuevas guardan audio en memoria.
-    final old = _entries.values.toList();
+    // Solo las 3 pistas más nuevas con audio lo conservan en memoria. Las
+    // precargadas (solo la dirección) no cuentan ni desalojan a nadie.
+    final old = [
+      for (final o in _entries.values)
+        if (o.blocks.isNotEmpty || o.prefetching) o,
+    ];
     for (final o in old.take(max(0, old.length - 3))) {
-      if (o.blocks.isEmpty && !o.prefetching) continue;
       o.dropped = true;
       o.blocks.clear();
     }
@@ -229,6 +236,12 @@ class AudioProxy {
       if (e != null && e.requests <= 3) {
         Diag.log('proxy: conexión cerrada: $err');
       }
+      // Si aún no se mandó nada, que el reproductor vea el error (antes
+      // recibía un «200» vacío y lo tomaba por una canción terminada).
+      try {
+        res.statusCode = HttpStatus.badGateway;
+        res.contentLength = 0;
+      } catch (_) {}
       try {
         await res.close();
       } catch (_) {}
@@ -275,6 +288,7 @@ class AudioProxy {
       if (pos ~/ _chunk != bi) {
         bi = pos ~/ _chunk;
         b = await _getBlock(e, bi);
+        _prefetch(e, bi);
       }
       final off = pos - bi * _chunk;
       final take = min(b.length - off, end - pos + 1);
@@ -292,6 +306,7 @@ class AudioProxy {
     e.prefetching = true;
     final n = e.blockCount;
     var next = from;
+    var fails = 0;
     final sw = Stopwatch()..start();
     Future<void> worker() async {
       while (!e.dropped) {
@@ -308,7 +323,12 @@ class AudioProxy {
         next = i + 1;
         try {
           await _getBlock(e, i);
+          fails = 0;
         } catch (_) {
+          // Adelantar es un extra: con la red caída repetía los mismos
+          // bloques sin fin. Se deja, y vuelve a arrancar cuando el
+          // reproductor consiga el próximo bloque.
+          if (e.offline || e.rejected || ++fails >= 3) return;
           await Future.delayed(const Duration(seconds: 2));
         }
       }
@@ -344,25 +364,110 @@ class AudioProxy {
   Future<Uint8List> _downloadBlock(_Entry e, int i) async {
     final from = i * _chunk;
     final to = min(from + _chunk - 1, e.clen! - 1);
-    if (!e.modeOk) {
-      final b = await _firstBlock(e, from, to);
-      e.modeOk = true;
-      return _complete(e, b, from, to);
-    }
     Object? last;
     for (var attempt = 0; attempt < 5; attempt++) {
       if (attempt > 0) {
         await Future.delayed(Duration(milliseconds: 500 << (attempt - 1)));
+        if (e.dropped) break;
       }
       try {
-        return await _complete(e, await _block(e, from, to), from, to);
+        final Uint8List b;
+        if (e.modeOk) {
+          b = await _block(e, from, to);
+        } else {
+          b = await _firstBlock(e, from, to);
+          e.modeOk = true;
+        }
+        final full = await _complete(e, b, from, to);
+        e.offline = false;
+        return full;
       } catch (err) {
         last = err;
-        Diag.log('proxy: bloque $i falló (intento ${attempt + 1}): $err');
+        if (attempt == 0) Diag.log('proxy: bloque $i falló: $err');
+        if (isLookupError(err)) {
+          if (!await _hasNetwork()) {
+            if (!e.offline) Diag.log('proxy: sin internet (DNS), se espera');
+            e.offline = true;
+            break;
+          }
+          // Hay internet pero no se encuentra ESE servidor de YouTube:
+          // se pide a otro que tiene la misma canción.
+          final alt = _nextHost(e);
+          if (alt == null) break;
+          Diag.log('proxy: servidor no encontrado, pruebo con $alt');
+          e.url = e.url.replace(host: alt);
+          continue;
+        }
+        // Dirección vencida o de otra red (cambio de Wi-Fi a datos):
+        // insistir no sirve, hace falta una nueva.
+        if (RegExp(r'HTTP (403|410)\b').hasMatch('$err')) {
+          e.rejected = true;
+          break;
+        }
+        // La primera vez ya se probaron todos los modos.
+        if (!e.modeOk) break;
       }
     }
+    if (last is _ProxyFail) throw last;
     throw Exception('bloque $i: $last');
   }
+
+  static bool isLookupError(Object e) {
+    final l = '$e'.toLowerCase();
+    return l.contains('failed host lookup') ||
+        l.contains('no address associated') ||
+        l.contains('network is unreachable');
+  }
+
+  /// Consulta DNS (se reemplaza en las pruebas).
+  static Future<List<InternetAddress>> Function(String host) lookup =
+      InternetAddress.lookup;
+
+  /// ¿Hay internet, más allá del servidor de audio que falló?
+  static Future<bool> _hasNetwork() async {
+    for (final h in const ['music.youtube.com', 'one.one.one.one']) {
+      try {
+        final r = await lookup(h).timeout(const Duration(seconds: 4));
+        if (r.isNotEmpty) return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  String? _nextHost(_Entry e) {
+    e.triedHosts.add(e.url.host);
+    for (final h in altHosts(e.url)) {
+      if (e.triedHosts.add(h)) return h;
+    }
+    return null;
+  }
+
+  /// Otros servidores de googlevideo con el mismo audio: los que lista la
+  /// propia dirección (`mn`, con número `fvip`) y el repartidor general.
+  static List<String> altHosts(Uri u) {
+    final m = RegExp(r'^(rr?\d+)---(sn-[\w-]+)\.googlevideo\.com$')
+        .firstMatch(u.host);
+    final fvip = u.queryParameters['fvip'];
+    final prefix = fvip != null ? 'rr$fvip' : m?[1];
+    return [
+      if (m != null && prefix != null)
+        for (final n in (u.queryParameters['mn'] ?? '').split(','))
+          if (n.startsWith('sn-') && n != m[2]) '$prefix---$n.googlevideo.com',
+      if (u.host.endsWith('.googlevideo.com') &&
+          u.host != 'redirector.googlevideo.com')
+        'redirector.googlevideo.com',
+    ];
+  }
+
+  _Entry? _of(Uri? local) => local == null || local.pathSegments.length != 2
+      ? null
+      : _entries[local.pathSegments[1]];
+
+  /// La canción se cortó porque este equipo no tiene internet.
+  bool isOffline(Uri? local) => _of(local)?.offline ?? false;
+
+  /// YouTube ya no acepta esta dirección: hay que pedir otra.
+  bool isRejected(Uri? local) => _of(local)?.rejected ?? false;
 
   /// Si el servidor mandó menos de lo pedido, se pide el resto.
   Future<Uint8List> _complete(_Entry e, Uint8List b, int from, int to) async {
@@ -394,6 +499,8 @@ class AudioProxy {
         }
         return b;
       } catch (err) {
+        // Sin red no hay modo que sirva: no gastar los que quedan.
+        if (isLookupError(err)) rethrow;
         errors.add('${e.mode.name}: $err');
         if (e.mode == _Mode.values.last) break;
         e.mode = _Mode.values[e.mode.index + 1];
@@ -598,6 +705,10 @@ class _Entry {
   final Map<int, Uint8List> blocks = {};
   final Map<int, Future<Uint8List>> pending = {};
   bool modeOk = false, prefetching = false, dropped = false;
+
+  /// Sin internet en el último intento / dirección rechazada por YouTube.
+  bool offline = false, rejected = false;
+  final Set<String> triedHosts = {};
 
   int get blockCount =>
       clen == null ? 0 : (clen! + AudioProxy._chunk - 1) ~/ AudioProxy._chunk;

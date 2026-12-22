@@ -34,6 +34,7 @@ import 'core/platform.dart';
 import 'core/player_controller.dart';
 import 'core/updater.dart';
 import 'core/web_share.dart';
+import 'core/ytdlp.dart';
 import 'ui/app_shell.dart';
 import 'ui/kit/components.dart';
 import 'ui/notices.dart';
@@ -88,6 +89,13 @@ Future<void> main() async {
     // Arranque diferido (plan 2 · 04.27): la red local (Connect y
     // sincronización) empieza después del primer cuadro, no lo demora.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (isWindows) {
+        unawaited(
+          YtDlp.ready().catchError((Object e) {
+            Diag.log('yt-dlp: preparación pendiente ($e)');
+          }),
+        );
+      }
       await sync.start();
       await connect.start();
     });

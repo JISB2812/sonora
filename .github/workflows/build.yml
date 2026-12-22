@@ -123,7 +123,12 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /tmp/ndk.log 2>&1 && break
             tail -3 /tmp/ndk.log; echo "reintento $i"; sleep 15
           done
-      - run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/symbols --build-number=$BUILD --dart-define=BUILD=$BUILD --dart-define=ENV=prod --dart-define=FORM=${{ matrix.form }}
+      # Una descarga de Gradle cortada tumbaba la versión entera (b105):
+      # se reintenta una vez antes de darla por fallida.
+      - name: Compilar APK
+        run: |
+          build() { flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --obfuscate --split-debug-info=build/symbols --build-number=$BUILD --dart-define=BUILD=$BUILD --dart-define=ENV=prod --dart-define=FORM=${{ matrix.form }}; }
+          build || { echo "::warning::Falló la compilación, reintento en 30 s"; sleep 30; build; }
       # Android TV: el APK debe aparecer en el lanzador de la tele (leanback)
       # y traer su banner; si no, el build falla antes de publicarse.
       - name: Verificar build de TV
@@ -172,10 +177,13 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item -Recurse build/web build/windows/x64/runner/Release/web
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','sonora.exe') {
+            if (-not (Test-Path "build/windows/x64/runner/Release/$d")) { Write-Output "::error::Falta $d en la versión de Windows"; exit 1 }
+          }
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath sonora-windows-x64.zip
-      # Instalador (.exe) con accesos directos; si falla, se publica igual el zip.
+      # Instalador (.exe) con accesos directos. Obligatorio: la app de Windows
+      # se actualiza con él, así que sin instalador no hay versión.
       - name: Instalador de Windows
-        continue-on-error: true
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

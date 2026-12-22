@@ -204,6 +204,8 @@ class ExoEngine implements AudioEngine {
         _buffering.add(e['v'] == true);
       case 'completed':
         _completed.add(e['v'] == true);
+      case 'log':
+        Diag.log('exo: ${e['v']}');
       case 'error':
         _error.add('${e['v']}');
     }

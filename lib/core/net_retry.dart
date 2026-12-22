@@ -12,6 +12,9 @@ class Timeouts {
   /// Resolver la URL de audio de una canción.
   static const resolve = Duration(seconds: 15);
 
+  /// Lo que la TV espera al celular antes de probar por su cuenta.
+  static const helper = Duration(seconds: 8);
+
   /// Peticiones cortas (letras, metadatos, ListenBrainz).
   static const short = Duration(seconds: 8);
 
