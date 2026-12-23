@@ -28,6 +28,7 @@ class _LyricsViewState extends State<LyricsView> {
   int _lastIndex = -1;
   List<String>? _tr;
   bool _translating = false;
+  bool _canTranslate = false;
 
   Future<void> _translate(Lyrics l) async {
     if (_tr != null) return setState(() => _tr = null);
@@ -53,8 +54,7 @@ class _LyricsViewState extends State<LyricsView> {
   }
 
   Widget _withTranslate(Lyrics l, Widget child) {
-    final key = context.select<Settings, String>((s) => s.geminiKey);
-    if (key.isEmpty) return child;
+    if (!_canTranslate) return child;
     return Stack(
       children: [
         Positioned.fill(child: child),
@@ -103,7 +103,9 @@ class _LyricsViewState extends State<LyricsView> {
         Scrollable.ensureVisible(
           ctx,
           alignment: 0.4,
-          duration: const Duration(milliseconds: 350),
+          duration: ctx.reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 350),
           curve: Curves.easeOut,
         );
       }
@@ -112,6 +114,9 @@ class _LyricsViewState extends State<LyricsView> {
 
   @override
   Widget build(BuildContext context) {
+    _canTranslate = context.select<Settings, bool>(
+      (s) => s.geminiKey.isNotEmpty,
+    );
     return FutureBuilder<Lyrics>(
       future: _future,
       builder: (context, snap) {
@@ -127,12 +132,14 @@ class _LyricsViewState extends State<LyricsView> {
             alignment: Alignment.bottomCenter,
             children: [
               Center(child: fb),
-              const Padding(
-                padding: EdgeInsets.all(8),
+              const Positioned(
+                bottom: 0,
                 child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  width: 72,
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    semanticsLabel: 'Buscando la letra',
+                  ),
                 ),
               ),
             ],
@@ -145,15 +152,24 @@ class _LyricsViewState extends State<LyricsView> {
             child: Text('No se encontró la letra de esta canción'),
           );
         }
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
+        final wide = MediaQuery.sizeOf(context).shortestSide >= 500;
         if (l.synced.isEmpty) {
           final tr = _tr;
           return _withTranslate(
             l,
-            SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Text(
-                tr == null ? l.plain! : tr.join('\n'),
-                style: const TextStyle(fontSize: 20, height: 1.6),
+            _fade(
+              SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 48, 24, 64),
+                child: Text(
+                  tr == null ? l.plain! : tr.join('\n'),
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontSize: wide ? 21 : 19,
+                    height: 1.7,
+                    color: scheme.onSurface,
+                  ),
+                ),
               ),
             ),
           );
@@ -169,85 +185,162 @@ class _LyricsViewState extends State<LyricsView> {
           _keys.add(GlobalKey());
         }
         _follow(current);
-        final accent = Theme.of(context).colorScheme.primary;
         final tr = _tr;
         return _withTranslate(
           l,
-          ListView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.symmetric(vertical: 120),
-            itemCount: l.synced.length,
-            itemBuilder: (_, i) {
-              final line = l.synced[i];
-              final active = i == current;
-              return InkWell(
-                key: _keys[i],
-                onTap: () => context.read<PlayerController>().seek(line.time),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 250),
-                    style: TextStyle(
-                      fontSize: active ? 28 : 22,
-                      fontWeight: active ? FontWeight.bold : FontWeight.w500,
-                      color: active
-                          ? accent
-                          : Colors.white.withValues(
-                              alpha: i < current ? 0.45 : 0.7,
-                            ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (active && !context.reduceMotion)
-                          // Letra con barrido (plan 2 · 03.29): la línea
-                          // se pinta de izquierda a derecha mientras suena.
-                          ShaderMask(
-                            blendMode: BlendMode.srcIn,
-                            shaderCallback: (r) {
-                              final next = i + 1 < l.synced.length
-                                  ? l.synced[i + 1].time
-                                  : line.time + const Duration(seconds: 4);
-                              final span = (next - line.time).inMilliseconds;
-                              final f = span <= 0
-                                  ? 1.0
-                                  : ((pos - line.time).inMilliseconds / span)
-                                        .clamp(0.0, 1.0);
-                              return LinearGradient(
-                                colors: [
-                                  accent,
-                                  accent,
-                                  Colors.white.withValues(alpha: 0.85),
-                                  Colors.white.withValues(alpha: 0.85),
-                                ],
-                                stops: [0, f, f, 1],
-                              ).createShader(r);
-                            },
-                            child: Text(line.text.isEmpty ? '♪' : line.text),
-                          )
-                        else
-                          Text(line.text.isEmpty ? '♪' : line.text),
-                        if (tr != null &&
-                            i < tr.length &&
-                            tr[i].isNotEmpty &&
-                            tr[i] != line.text)
-                          Text(
-                            tr[i],
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w400,
-                              color: Colors.white.withValues(alpha: 0.55),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+          LayoutBuilder(
+            builder: (context, box) => _fade(
+              // Todas las líneas armadas: al abrir a mitad de canción se puede
+              // ir directo a la que suena.
+              SingleChildScrollView(
+                controller: _scroll,
+                padding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: box.maxHeight * 0.4,
                 ),
-              );
-            },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, line) in l.synced.indexed)
+                      InkWell(
+                        key: _keys[i],
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () =>
+                            context.read<PlayerController>().seek(line.time),
+                        child: _Line(
+                          line.text.isEmpty ? '♪' : line.text,
+                          translated:
+                              tr != null &&
+                                  i < tr.length &&
+                                  tr[i].isNotEmpty &&
+                                  tr[i] != line.text
+                              ? tr[i]
+                              : null,
+                          size: wide ? 32 : 26,
+                          state: (i - current).sign,
+                          progress: i == current && !context.reduceMotion
+                              ? _sung(l.synced, i, pos)
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
           ),
         );
       },
+    );
+  }
+
+  /// Cuánto de la línea ya se cantó (0 a 1).
+  static double _sung(List<LyricLine> all, int i, Duration pos) {
+    final from = all[i].time;
+    final to = i + 1 < all.length
+        ? all[i + 1].time
+        : from + const Duration(seconds: 4);
+    final span = (to - from).inMilliseconds;
+    return span <= 0 ? 1 : ((pos - from).inMilliseconds / span).clamp(0.0, 1.0);
+  }
+
+  /// La letra se desvanece arriba y abajo en vez de cortarse.
+  static Widget _fade(Widget child) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (r) => const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Color(0x00000000),
+        Color(0xFF000000),
+        Color(0xFF000000),
+        Color(0x00000000),
+      ],
+      stops: [0, 0.14, 0.82, 1],
+    ).createShader(r),
+    child: child,
+  );
+}
+
+/// Una línea de la letra. Todas miden lo mismo (el texto no salta de renglón
+/// al activarse): cambian el peso visual y el color.
+class _Line extends StatelessWidget {
+  const _Line(
+    this.text, {
+    required this.size,
+    required this.state,
+    this.translated,
+    this.progress,
+  });
+  final String text;
+  final String? translated;
+  final double size;
+
+  /// -1 ya pasó, 0 suena, 1 falta.
+  final int state;
+
+  /// Barrido de la línea que suena (plan 2 · 03.29); null = pintada entera.
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final active = state == 0;
+    // El color del estilo solo si se lee sobre su fondo.
+    final sung =
+        contrastRatio(scheme.primary, theme.scaffoldBackgroundColor) >= 4.5
+        ? scheme.primary
+        : scheme.onSurface;
+    final rest = scheme.onSurface;
+    final style = theme.textTheme.titleLarge!.copyWith(
+      fontFamily: theme.textTheme.bodyLarge?.fontFamily,
+      fontSize: size,
+      height: 1.25,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.3,
+      color: active ? sung : rest.withValues(alpha: state < 0 ? 0.5 : 0.68),
+    );
+    final f = progress;
+    Widget body = Text(text);
+    if (f != null) {
+      body = ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (r) => LinearGradient(
+          colors: [sung, sung, rest, rest],
+          stops: [0, f, (f + 0.06).clamp(0, 1), 1],
+        ).createShader(r),
+        child: body,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      child: AnimatedScale(
+        scale: active ? 1 : 0.86,
+        alignment: Alignment.centerLeft,
+        duration: SonoraTokens.medium,
+        curve: SonoraTokens.enter,
+        child: AnimatedDefaultTextStyle(
+          duration: SonoraTokens.medium,
+          style: style,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              body,
+              if (translated != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    translated!,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: size * 0.68,
+                      color: rest.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
