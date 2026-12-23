@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sonora/core/connect_service.dart';
+import 'package:sonora/core/device_form.dart';
 import 'package:sonora/core/downloads.dart';
 import 'package:sonora/core/library.dart';
 import 'package:sonora/core/models.dart';
@@ -20,6 +21,7 @@ import 'package:sonora/core/music_source.dart';
 import 'package:sonora/core/player_controller.dart';
 import 'package:sonora/core/settings.dart';
 import 'package:sonora/ui/now_playing.dart';
+import 'package:sonora/ui/personalization_page.dart';
 import 'package:sonora/ui/player_skins.dart';
 import 'package:sonora/ui/theme.dart';
 import 'package:sonora/ui/track_list_editor.dart';
@@ -236,25 +238,133 @@ void main() {
   testWidgets('la galería guarda variante, regulador y objeto', (t) async {
     await t.runAsync(() => setUpApp('oceano'));
     size(t, const Size(400, 5200));
-    await t.pumpWidget(
-      app(const Scaffold(body: SingleChildScrollView(child: SkinPicker()))),
-    );
+    await t.pumpWidget(app(const Scaffold(body: SkinPicker(full: true))));
     await t.pump(const Duration(milliseconds: 400));
     expect(t.takeException(), isNull);
     await shot(t, 'galeria');
+    // Todos los estilos, sin nombres cortados.
+    for (final s in PlayerSkin.all) {
+      final name = find.descendant(
+        of: find.byType(SkinTile),
+        matching: find.text(s.name),
+      );
+      expect(name, findsOneWidget, reason: s.id);
+      expect(
+        t.renderObject<RenderParagraph>(name).didExceedMaxLines,
+        isFalse,
+        reason: s.id,
+      );
+    }
+    // Los filtros dejan una sola familia.
+    final nature = find.widgetWithText(ChoiceChip, 'Naturaleza');
+    await t.ensureVisible(nature);
+    await t.pump();
+    await t.tap(nature);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byType(SkinTile),
+      findsNWidgets(PlayerSkin.families['Naturaleza']!.length),
+    );
     await t.tap(find.text('Bosque acuarela'));
     await t.pump(const Duration(milliseconds: 400));
     expect(settings.playerSkin, 'bosque');
-    await t.tap(find.text('Personalizar Bosque acuarela'));
-    await t.pump();
+    expect(
+      t.widget<SkinPreview>(find.byType(SkinPreview)).opts.skin.id,
+      'bosque',
+    );
+    await t.tap(find.text('Ajustar'));
     await t.pump(const Duration(milliseconds: 400));
+    expect(t.takeException(), isNull);
     await t.tap(find.text('Lluvia'));
-    await t.tap(find.widgetWithText(ChoiceChip, 'Runas'));
-    await t.tap(find.widgetWithText(TextButton, 'Usar'));
+    await t.tap(find.widgetWithText(SkinPick, 'Runas'));
+    await t.tap(find.widgetWithText(FilledButton, 'Usar'));
+    // Regulador hasta el máximo.
+    final slider = find.byType(Slider);
+    await t.tapAt(t.getTopRight(slider) + const Offset(-24, 24));
     await t.pump(const Duration(milliseconds: 400));
     final o = SkinOpts.of(settings);
-    expect((o.variant, o.core), (1, SkinCore.runas));
+    expect((o.variant, o.core, o.amount), (1, SkinCore.runas, 2.0));
     expect(settings.eqPreset, 'Acústico');
+    // La vista previa muestra lo elegido.
+    expect(t.widget<SkinPreview>(find.byType(SkinPreview)).opts, o);
+    // Restablecer vuelve a los valores del estilo.
+    await t.tap(find.text('Restablecer'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(SkinOpts.of(settings), SkinOpts(PlayerSkin.byId('bosque'), null));
+    await finish(t);
+  });
+
+  testWidgets('en el celular la vista previa queda fija al bajar', (t) async {
+    await t.runAsync(() => setUpApp('gatsby'));
+    size(t, const Size(360, 740));
+    await t.pumpWidget(app(const Scaffold(body: SkinPicker(full: true))));
+    await t.pump(const Duration(milliseconds: 400));
+    final tall = t.getSize(find.byType(SkinPreview)).height;
+    for (final tab in ['Estilos', 'Ajustar', 'General']) {
+      await t.tap(find.text(tab));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.drag(find.byType(CustomScrollView), const Offset(0, -700));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(t.takeException(), isNull, reason: tab);
+      final box = t.getRect(find.byType(SkinPreview));
+      expect(box.top, greaterThanOrEqualTo(0));
+      expect(box.height, inInclusiveRange(SkinPreview.minHeight, tall - 1));
+    }
+    await finish(t);
+  });
+
+  testWidgets('la hoja del reproductor elige el estilo', (t) async {
+    await t.runAsync(() => setUpApp('gatsby'));
+    size(t, const Size(360, 740));
+    await t.pumpWidget(
+      app(
+        Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              onPressed: () => showSkinSheet(ctx),
+              child: const Text('abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('abrir'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(t.takeException(), isNull);
+    await shot(t, 'hoja');
+    await t.tap(find.text('Galaxia'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(settings.playerSkin, 'galaxia');
+    await t.tap(find.text('Ajustar'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Personalizar Galaxia'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await finish(t);
+  });
+
+  testWidgets('en la TV se elige con las flechas y OK', (t) async {
+    await t.runAsync(() => setUpApp('original'));
+    DeviceInfo.choice = 'tv';
+    addTearDown(() => DeviceInfo.choice = 'auto');
+    size(t, const Size(960, 540));
+    await t.pumpWidget(app(const PersonalizationPage()));
+    await t.pump(const Duration(milliseconds: 400));
+    // Empieza en el estilo elegido; a la derecha está el siguiente.
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(settings.playerSkin, 'futurista');
+    // Bajando se llega a las filas que todavía no se veían.
+    for (var i = 0; i < 4; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pump(const Duration(milliseconds: 400));
+    }
+    await t.sendKeyEvent(LogicalKeyboardKey.select);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(settings.playerSkin, isNot('futurista'));
+    expect(t.takeException(), isNull);
     await finish(t);
   });
 

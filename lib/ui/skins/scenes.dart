@@ -233,6 +233,7 @@ void _fan(Canvas c, Offset at, double r, Paint p, {int rays = 7}) {
       p,
     );
   }
+  if (rays == 0) return; // solo los arcos
   for (var i = 0; i <= rays; i++) {
     final a = math.pi + i * math.pi / rays;
     c.drawLine(_polar(at, r * 0.5, a), _polar(at, r, a), p);
