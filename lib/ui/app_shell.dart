@@ -459,7 +459,11 @@ class _AppShellState extends State<AppShell> {
             children: [
               // Fondo del estilo, tranquilo y velado con su propio color.
               RepaintBoundary(
-                child: SkinBackground(skin.calm, key: ValueKey(skin.skin.id)),
+                child: SkinBackground(
+                  skin.calm,
+                  calm: true,
+                  key: ValueKey(skin.skin.id),
+                ),
               ),
               _Veil(dim),
               scaffold,

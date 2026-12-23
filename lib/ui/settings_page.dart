@@ -26,7 +26,8 @@ import '../core/updater.dart';
 import '../core/web_share.dart';
 import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
-import 'player_skins.dart' show PlayerSkin, SkinOpts, SkinPicker;
+import 'personalization_page.dart';
+import 'player_skins.dart' show PlayerSkin;
 import 'kit/surface.dart';
 import 'sound_controls.dart';
 import 'widgets.dart' show Pressable, ProfileAvatar;
@@ -44,7 +45,7 @@ class SettingsPage extends StatelessWidget {
         Icons.palette_outlined,
         'Personalización',
         '${PlayerSkin.all.length} estilos para toda la app, colores, fondo, tamaño de letra',
-        const _AppearanceSection(),
+        const PersonalizationPage(),
       ),
       (
         Icons.tune,
@@ -114,13 +115,16 @@ class SettingsPage extends StatelessWidget {
                   autofocus: i == 0,
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => Scaffold(
-                        appBar: AppBar(title: Text(title)),
-                        body: ListView(
-                          padding: const EdgeInsets.all(12),
-                          children: [page],
-                        ),
-                      ),
+                      // Personalización trae su propia pantalla.
+                      builder: (_) => page is PersonalizationPage
+                          ? page
+                          : Scaffold(
+                              appBar: AppBar(title: Text(title)),
+                              body: ListView(
+                                padding: const EdgeInsets.all(12),
+                                children: [page],
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -265,180 +269,6 @@ Future<T?> _pick<T>(
       ],
     ),
   );
-}
-
-class _AppearanceSection extends StatelessWidget {
-  const _AppearanceSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watch<Settings>();
-    final skin = SkinOpts.of(s);
-    final skinned = s.appSkin && skin.skin.id != 'original';
-    const themes = [
-      (ThemeMode.dark, 'Oscuro'),
-      (ThemeMode.light, 'Claro'),
-      (ThemeMode.system, 'Según el sistema'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _Header('Estilo de la app y del reproductor'),
-        // Un solo lugar: elegir el estilo y sus opciones, para toda la app.
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: SkinPicker(),
-        ),
-        ListTile(
-          leading: const Icon(Icons.text_fields),
-          title: const Text('Tamaño de la letra'),
-          subtitle: Slider(
-            value: s.textScale,
-            min: 0.85,
-            max: 1.4,
-            divisions: 11,
-            label: '${(s.textScale * 100).round()} %',
-            onChanged: s.setTextScale,
-          ),
-        ),
-        if (skinned)
-          ListTile(
-            leading: const Icon(Icons.gradient),
-            title: const Text('Fondo animado detrás de la app'),
-            subtitle: Slider(
-              value: s.skinDim,
-              min: 0.2,
-              max: 0.85,
-              divisions: 13,
-              label: s.skinDim < 0.4
-                  ? 'Más visible'
-                  : s.skinDim > 0.65
-                  ? 'Más suave'
-                  : 'Normal',
-              onChanged: s.setSkinDim,
-            ),
-          ),
-        if (!s.appSkin || s.playerSkin == 'original') ...[
-          const _Header('Estilo base (con el estilo Original)'),
-          SizedBox(
-            height: 128,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final st in AppStyle.values)
-                  _StyleCard(
-                    style: st,
-                    selected: s.style == st,
-                    onTap: () => s.setStyle(st),
-                  ),
-              ],
-            ),
-          ),
-        ],
-        const _Header('Tema'),
-        if (!skinned)
-          ListTile(
-            leading: const Icon(Icons.dark_mode_outlined),
-            title: const Text('Modo'),
-            subtitle: Text(
-              skinned
-                  ? '${skin.light ? 'Claro' : 'Oscuro'} · lo decide el estilo ${skin.skin.name}'
-                  : themes.firstWhere((t) => t.$1 == s.themeMode).$2,
-            ),
-            enabled: !skinned,
-            onTap: () async {
-              final m = await _pick(context, 'Tema', themes, s.themeMode);
-              if (m != null) s.setTheme(m);
-            },
-          ),
-        SwitchListTile(
-          secondary: const Icon(Icons.contrast),
-          title: const Text('Negro puro (AMOLED)'),
-          subtitle: const Text(
-            'Ahorra batería en pantallas OLED y se ve mejor en la TV',
-          ),
-          value: s.pureBlack,
-          onChanged: s.setPureBlack,
-        ),
-        if (!skinned) const _Header('Color de acento'),
-        if (!skinned)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final c in accentChoices)
-                  InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => s.setAccent(c),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Color(c),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          width: s.accent == c ? 3 : 0,
-                        ),
-                      ),
-                      child: s.accent == c
-                          ? const Icon(
-                              Icons.check,
-                              color: Colors.black,
-                              size: 20,
-                            )
-                          : null,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        SwitchListTile(
-          secondary: const Icon(Icons.auto_awesome),
-          title: const Text('Color dinámico en el reproductor'),
-          subtitle: const Text('El fondo toma el color de la carátula'),
-          value: s.dynamicColor,
-          onChanged: s.setDynamicColor,
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.vibration),
-          title: const Text('Vibración al tocar'),
-          subtitle: const Text('Al dar favorito o añadir a la cola (Android)'),
-          value: s.haptics,
-          onChanged: s.setHaptics,
-        ),
-        const _Header('Letras'),
-        SwitchListTile(
-          secondary: const Icon(Icons.lyrics_outlined),
-          title: const Text('Mostrar letra al abrir el reproductor'),
-          subtitle: const Text('Letras sincronizadas de LRCLIB'),
-          value: s.showLyrics,
-          onChanged: s.setShowLyrics,
-        ),
-        const _Header('Tus géneros (para Inicio)'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final g in genreChoices)
-                FilterChip(
-                  label: Text(g),
-                  selected: s.genres.contains(g),
-                  onSelected: (v) => s.setGenres(
-                    v ? [...s.genres, g] : (s.genres.toList()..remove(g)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _SoundSection extends StatelessWidget {
@@ -1245,81 +1075,6 @@ class _WebShareTile extends StatelessWidget {
         if (w.publicUrl != null) link('Link público', w.publicUrl!),
         if (w.lanUrl != null) link('En tu red Wi-Fi', w.lanUrl!),
       ],
-    );
-  }
-}
-
-class _StyleCard extends StatelessWidget {
-  const _StyleCard({
-    required this.style,
-    required this.selected,
-    required this.onTap,
-  });
-  final AppStyle style;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg, colors) = switch (style) {
-      AppStyle.clasico => (
-        const Color(0xFF121214),
-        Colors.white,
-        [const Color(0xFF2A2A2E), const Color(0xFF121214)],
-      ),
-      AppStyle.neon => (
-        const Color(0xFF140B2E),
-        Colors.white,
-        [const Color(0xFF7B2FF7), const Color(0xFFF107A3)],
-      ),
-      AppStyle.minimal => (
-        const Color(0xFFF7F7F9),
-        Colors.black87,
-        [Colors.white, const Color(0xFFE9E9EE)],
-      ),
-    };
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          width: 150,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: bg,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: colors,
-            ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              width: selected ? 3 : 1,
-              color: selected
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.white24,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.music_note, color: fg),
-              const Spacer(),
-              Text(
-                style.label,
-                style: TextStyle(color: fg, fontWeight: FontWeight.bold),
-              ),
-              if (selected)
-                Text(
-                  'Activo',
-                  style: TextStyle(color: fg.withValues(alpha: 0.7)),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

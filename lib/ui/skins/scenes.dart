@@ -162,23 +162,6 @@ void _gear(Canvas c, Offset at, double r, int teeth, double a, Paint p) {
   c.drawPath(path, p);
 }
 
-/// Abanico art déco con el vértice en [at].
-void _fan(Canvas c, Offset at, double r, Paint p, {int rays = 7}) {
-  for (final k in [1.0, 0.78, 0.5]) {
-    c.drawArc(
-      Rect.fromCircle(center: at, radius: r * k),
-      math.pi,
-      math.pi,
-      false,
-      p,
-    );
-  }
-  for (var i = 0; i <= rays; i++) {
-    final a = math.pi + i * math.pi / rays;
-    c.drawLine(_polar(at, r * 0.5, a), _polar(at, r, a), p);
-  }
-}
-
 Path _diamond(Offset at, double r) => Path()
   ..moveTo(at.dx, at.dy - r)
   ..lineTo(at.dx + r * 0.7, at.dy)

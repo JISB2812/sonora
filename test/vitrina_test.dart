@@ -204,7 +204,10 @@ void main() {
   Future<void> openStyles(WidgetTester t) async {
     shellTab.value = 4;
     await settle(t);
-    await t.tap(find.text('Personalización').last);
+    final entry = find.text('Personalización').last;
+    await t.ensureVisible(entry);
+    await t.pump();
+    await t.tap(entry);
   }
 
   // Pantalla → cómo llegar a ella.
@@ -224,6 +227,23 @@ void main() {
       await openStyles(t);
       await settle(t);
       await scroll(t, 700);
+    },
+    'ajustar': (t) async {
+      await openStyles(t);
+      await settle(t);
+      await t.tap(find.text('Ajustar'));
+    },
+    'ajustar2': (t) async {
+      await openStyles(t);
+      await settle(t);
+      await t.tap(find.text('Ajustar'));
+      await settle(t);
+      await scroll(t, 700);
+    },
+    'general': (t) async {
+      await openStyles(t);
+      await settle(t);
+      await t.tap(find.text('General'));
     },
   };
   const forms = {
