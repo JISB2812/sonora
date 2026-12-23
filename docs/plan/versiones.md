@@ -12,6 +12,7 @@
 | v1.40.0 | 2026-12-22 | Fallas de reproducción: red caída, saltos, carga sin fin, segundo plano; Windows | Publicada |
 | v1.41.0 | 2026-12-22 | Guardado automático de las más escuchadas, teclado de TV, momentos y géneros, letras de YTM, panel de cola, modo auto | Publicada (b117) |
 | v1.42.0 | 2026-12-22 | Los 25 temas del PDF: 19 estilos nuevos, objeto central, barra, botón, visualizador, listas y Buscar por estilo | Publicada (b119) |
-| v1.43.0 | 2026-12-22 | Windows: arranque e instalación que no se cuelgan, probados en Windows antes de publicar; último perfil en celular, la TV toma el del celular; aviso de conexión sin falsas alarmas | En PR |
+| v1.43.0 | 2026-12-22 | Windows: arranque e instalación que no se cuelgan, probados en Windows antes de publicar; último perfil en celular, la TV toma el del celular; aviso de conexión sin falsas alarmas | Publicada (b121) |
+| v1.44.0 | 2026-12-23 | Los 34 estilos rehechos: superficies y paletas propias, fondos, objetos centrales, reproductor y selector con vista previa; portadas sin franjas | En PR |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.

@@ -2,6 +2,9 @@ part of '../home_page.dart';
 
 // Recomendación principal del Inicio a ancho completo (plan 2 · 01.21, 02.24).
 
+/// La portada va nítida y cuadrada a un costado; el resto de la tarjeta
+/// toma su color desenfocado, siempre bajo un velo del estilo para que el
+/// texto se lea.
 class _HomeHero extends StatelessWidget {
   const _HomeHero(this.now);
   final ParaAhora now;
@@ -9,103 +12,96 @@ class _HomeHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final tk = context.tokens;
+    final sf = context.surface;
     final tv = DeviceInfo.form == DeviceForm.tv;
     final player = context.read<PlayerController>();
     final seed = now.seed;
-    final height = tv ? 230.0 : 210.0;
     void play() => player.playTrack(seed, from: now.title);
+    final base = sf.cardColor;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         SonoraTokens.s4,
         SonoraTokens.s2,
         SonoraTokens.s4,
-        SonoraTokens.s1,
+        0,
       ),
       child: Pressable(
-        child: Material(
-          color: t.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(tk.radiusSheet),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            autofocus: tv,
-            onTap: play,
-            onLongPress: () => showTrackActions(context, seed),
-            child: SizedBox(
-              height: height,
-              child: Stack(
-                fit: StackFit.expand,
+        shape: sf.shape(),
+        child: SurfaceCard(
+          autofocus: tv,
+          onTap: play,
+          onLongPress: () => showTrackActions(context, seed),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide = box.maxWidth > 560;
+              final art = wide ? 188.0 : (box.maxWidth * 0.36).clamp(96, 148);
+              return Stack(
                 children: [
-                  // Portada grande, recortada al ancho de la tarjeta.
-                  Image(
-                    image: CachedNetImage.of(seed.thumbHigh),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => ColoredBox(
-                      color: placeholderColor(seed.artist, t.brightness),
-                    ),
-                  ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0.15, 1],
-                        colors: [Color(0x00000000), Color(0xDD05080F)],
+                  Positioned.fill(child: AmbientCover(seed.thumb)),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          stops: const [0.35, 1],
+                          colors: [
+                            base.withValues(alpha: 0.93),
+                            base.withValues(alpha: sf.light ? 0.7 : 0.45),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  Positioned(
-                    left: SonoraTokens.s4 + 2,
-                    right: 88,
-                    bottom: SonoraTokens.s4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  Padding(
+                    padding: const EdgeInsets.all(SonoraTokens.s4),
+                    child: Row(
                       children: [
-                        Text(
-                          'PARA AHORA · ${now.label}',
-                          style: t.textTheme.labelSmall?.copyWith(
-                            color: const Color(0xFFFFD6F0),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'PARA AHORA · ${now.label}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.textTheme.labelSmall?.copyWith(
+                                  color: sf.accent,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              FitTitle(
+                                now.title,
+                                style: wide
+                                    ? t.textTheme.headlineMedium
+                                    : t.textTheme.headlineSmall,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${now.subtitle} · empieza con «${seed.title}»',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.textTheme.bodySmall?.copyWith(
+                                  color: Color.lerp(sf.muted, sf.text, 0.35),
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.35,
+                                ),
+                              ),
+                              const SizedBox(height: SonoraTokens.s3),
+                              PlayBadge(
+                                tooltip: 'Reproducir ${now.title}',
+                                onPressed: play,
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: SonoraTokens.s1),
-                        Text(
-                          now.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.textTheme.headlineSmall?.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
-                        Text(
-                          '${now.subtitle} · empieza con «${seed.title}»',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.textTheme.bodyMedium?.copyWith(
-                            color: Colors.white70,
-                          ),
-                        ),
+                        const SizedBox(width: SonoraTokens.s4),
+                        Artwork(seed, size: art.toDouble(), high: true),
                       ],
                     ),
                   ),
-                  Positioned(
-                    right: SonoraTokens.s4,
-                    bottom: SonoraTokens.s4 + 2,
-                    child: Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(),
-                      elevation: SonoraTokens.elev2,
-                      child: IconButton(
-                        tooltip: 'Reproducir ${now.title}',
-                        iconSize: 30,
-                        color: const Color(0xFF0B1020),
-                        onPressed: play,
-                        icon: const Icon(Icons.play_arrow_rounded),
-                      ),
-                    ),
-                  ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
@@ -160,53 +156,37 @@ class _ContinueElsewhere extends StatelessWidget {
         0,
       ),
       child: Pressable(
-        child: Material(
-          color: th.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(context.tokens.radiusCard),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: go,
-            child: Padding(
-              padding: const EdgeInsets.all(SonoraTokens.s3),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: th.colorScheme.primary.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(SonoraTokens.s3),
-                    ),
-                    child: Icon(icon, color: th.colorScheme.primary),
-                  ),
-                  const SizedBox(width: SonoraTokens.s3),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          d.npPlaying
-                              ? 'Sonando en ${d.name}'
-                              : 'Seguías en ${d.name}',
-                          style: th.textTheme.titleMedium,
+        child: SurfaceCard(
+          onTap: go,
+          child: Padding(
+            padding: const EdgeInsets.all(SonoraTokens.s3),
+            child: Row(
+              children: [
+                IconPlate(icon),
+                const SizedBox(width: SonoraTokens.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        d.npPlaying
+                            ? 'Sonando en ${d.name}'
+                            : 'Seguías en ${d.name}',
+                        style: th.textTheme.titleMedium,
+                      ),
+                      Text(
+                        '${t.title} · ${t.artist} · ${fmtDuration(Duration(seconds: pos))}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: th.textTheme.bodySmall?.copyWith(
+                          color: th.colorScheme.onSurfaceVariant,
                         ),
-                        Text(
-                          '${t.title} · ${t.artist} · ${fmtDuration(Duration(seconds: pos))}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: th.textTheme.bodySmall?.copyWith(
-                            color: th.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  TextButton(
-                    onPressed: go,
-                    child: const Text('Continuar aquí'),
-                  ),
-                ],
-              ),
+                ),
+                TextButton(onPressed: go, child: const Text('Continuar aquí')),
+              ],
             ),
           ),
         ),

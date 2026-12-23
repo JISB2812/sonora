@@ -13,6 +13,7 @@ import 'library_pages.dart' show TrackListPage;
 import 'profiles_page.dart' show askName;
 import 'artist_page.dart' show openArtist;
 import 'track_list_editor.dart';
+import 'kit/surface.dart';
 import 'widgets.dart';
 import 'kit/undo.dart';
 
@@ -70,7 +71,7 @@ class PlaylistsPage extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person_add_alt_1)),
+          leading: const IconPlate(Icons.person_add_alt_1),
           title: const Text('Artistas que seguís'),
           subtitle: Text(
             lib.followed.isEmpty
@@ -89,7 +90,7 @@ class PlaylistsPage extends StatelessWidget {
         ),
         for (final (icon, name, sub, tracks) in smart)
           ListTile(
-            leading: CircleAvatar(child: Icon(icon)),
+            leading: IconPlate(icon),
             title: Text(name),
             subtitle: Text(sub),
             enabled: tracks.isNotEmpty,
@@ -110,7 +111,7 @@ class PlaylistsPage extends StatelessWidget {
         for (final l in lib.sortedPlaylists)
           ListTile(
             leading: l.tracks.isEmpty
-                ? const CircleAvatar(child: Icon(Icons.queue_music))
+                ? const IconPlate(Icons.queue_music)
                 : Artwork(l.tracks.first),
             title: Row(
               children: [

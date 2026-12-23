@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../player_skins.dart';
+import 'surface.dart';
 import 'tokens.dart';
 
 /// Cabecera de sección única (02.36): título, subtítulo opcional y acción
@@ -14,9 +15,9 @@ class SectionHeader extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.padding = const EdgeInsets.fromLTRB(
-      SonoraTokens.s5 - 4,
+      SonoraTokens.s4,
       SonoraTokens.s5,
-      SonoraTokens.s3,
+      SonoraTokens.s2,
       SonoraTokens.s3 - 2,
     ),
   });
@@ -31,38 +32,60 @@ class SectionHeader extends StatelessWidget {
     final t = Theme.of(context);
     return Padding(
       padding: padding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
+          // El botón va en la misma línea que el título, no centrado
+          // contra título y subtítulo juntos.
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
                   header: true,
-                  child: Text(
+                  child: FitTitle(
                     SkinLook.of(context)?.heading(text) ?? text,
                     semanticsLabel: text,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    minScale: 0.85,
                     style: t.textTheme.titleLarge,
                   ),
                 ),
-                if (subtitle != null)
-                  Text(
-                    subtitle!,
-                    style: t.textTheme.bodySmall?.copyWith(
-                      color: t.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-              ],
-            ),
+              ),
+              ?trailing,
+            ],
           ),
-          ?trailing,
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(right: SonoraTokens.s2),
+              child: Text(
+                subtitle!,
+                style: t.textTheme.bodySmall?.copyWith(
+                  color: t.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
+}
+
+/// «Ver todo»: el texto termina justo en el margen de la pantalla.
+class SeeAllButton extends StatelessWidget {
+  const SeeAllButton({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+    style: const ButtonStyle(
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: SonoraTokens.s2),
+      ),
+      minimumSize: WidgetStatePropertyAll(Size(48, 40)),
+    ),
+    onPressed: onPressed,
+    child: const Text('Ver todo'),
+  );
 }
 
 /// Insignia de estado uniforme (02.41): Descargada, Explícito, En vivo…

@@ -13,6 +13,7 @@ import 'devices_sheet.dart';
 import 'now_playing.dart';
 import 'queue_page.dart' show QueuePanel;
 import 'widgets.dart';
+import 'kit/surface.dart';
 import 'kit/tokens.dart';
 import 'kit/components.dart';
 import '../core/metrics.dart';
@@ -49,7 +50,7 @@ class PlayerBar extends StatelessWidget {
       },
       child: InkWell(
         onTap: openFull,
-        borderRadius: BorderRadius.circular(8),
+        customBorder: context.surface.shape(context.surface.tileRadius),
         child: Padding(
           padding: const EdgeInsets.all(4),
           child: Row(
@@ -102,7 +103,7 @@ class PlayerBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: p.error != null
-                                ? Colors.redAccent
+                                ? Theme.of(context).colorScheme.error
                                 : Theme.of(context)
                                       .colorScheme
                                       .onSurfaceVariant,
@@ -119,10 +120,12 @@ class PlayerBar extends StatelessWidget {
       ),
     );
 
+    final sf = context.surface;
     final bar = Material(
-      color: wide
-          ? Theme.of(context).colorScheme.surfaceContainer
-          : Theme.of(context).colorScheme.surfaceContainerHigh,
+      color: wide ? sf.low : Colors.transparent,
+      shape: wide
+          ? Border(top: BorderSide(color: context.surface.hairline))
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         verticalDirection: wide ? VerticalDirection.down : VerticalDirection.up,
@@ -138,7 +141,7 @@ class PlayerBar extends StatelessWidget {
               ),
               duration: const Duration(milliseconds: 300),
               builder: (_, v, _) =>
-                  LinearProgressIndicator(minHeight: 2, value: v),
+                  LinearProgressIndicator(minHeight: 2.5, value: v),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -215,14 +218,7 @@ class PlayerBar extends StatelessWidget {
         SonoraTokens.s2,
         SonoraTokens.s2,
       ),
-      child: PhysicalModel(
-        color: Colors.transparent,
-        elevation: SonoraTokens.elev2,
-        shadowColor: Colors.black54,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: bar,
-      ),
+      child: SurfaceCard(raised: true, child: bar),
     );
   }
 }

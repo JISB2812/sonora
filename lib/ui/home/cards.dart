@@ -5,16 +5,14 @@ part of '../home_page.dart';
 class _QuickItem {
   _QuickItem.track(this.label, Track t, this.onTap, {this.track})
     : art = t,
-      icon = null,
-      color = null;
-  _QuickItem.icon(this.label, IconData this.icon, Color this.color, this.onTap)
+      icon = null;
+  _QuickItem.icon(this.label, IconData this.icon, this.onTap)
     : art = null,
       track = null;
   final String label;
   final Track? art;
   final Track? track;
   final IconData? icon;
-  final Color? color;
   final VoidCallback onTap;
 }
 
@@ -30,59 +28,50 @@ class _QuickTile extends StatelessWidget {
       (p) => t != null && p.current == t,
     );
     final scheme = Theme.of(context).colorScheme;
+    final sf = context.surface;
     return Pressable(
-      child: Material(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          autofocus: autofocus,
-          onTap: item.onTap,
-          onLongPress: t == null ? null : () => showTrackActions(context, t),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 58,
-                height: 58,
-                child: item.art != null
-                    ? Image(
-                        image: CachedNetImage.of(item.art!.thumb),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => const Icon(Icons.music_note),
-                      )
-                    : DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              item.color!,
-                              item.color!.withValues(alpha: 0.5),
-                            ],
-                          ),
-                        ),
-                        child: Icon(item.icon, color: Colors.white),
-                      ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  item.label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: current ? scheme.primary : null,
-                  ),
+      shape: sf.shape(sf.tileRadius),
+      child: SurfaceCard(
+        radius: sf.tileRadius,
+        autofocus: autofocus,
+        onTap: item.onTap,
+        onLongPress: t == null ? null : () => showTrackActions(context, t),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 58,
+              child: item.art != null
+                  ? Image(
+                      image: CachedNetImage.of(item.art!.thumb),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          Icon(Icons.music_note, color: scheme.primary),
+                    )
+                  : ColoredBox(
+                      color: scheme.primaryContainer,
+                      child: Icon(item.icon, color: scheme.primary),
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                item.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: 13,
+                  height: 1.25,
+                  color: current ? scheme.primary : null,
                 ),
               ),
-              if (current)
-                const Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: PlayingBars(),
-                ),
-              const SizedBox(width: 6),
-            ],
-          ),
+            ),
+            if (current)
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: PlayingBars(),
+              ),
+            const SizedBox(width: 8),
+          ],
         ),
       ),
     );
@@ -93,158 +82,170 @@ class _MoodCard extends StatelessWidget {
   const _MoodCard({
     required this.label,
     required this.icon,
-    required this.color,
+    required this.tone,
     required this.onTap,
   });
   final String label;
   final IconData icon;
-  final Color color;
+  final Color tone;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-    child: Material(
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+  Widget build(BuildContext context) {
+    final sf = context.surface;
+    return Pressable(
+      shape: sf.shape(sf.tileRadius),
+      child: SurfaceCard(
+        radius: sf.tileRadius,
+        color: Color.alphaBlend(
+          tone.withValues(alpha: sf.light ? 0.1 : 0.13),
+          sf.cardColor,
+        ),
         onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [color, color.withValues(alpha: 0.6)],
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: [
+            Icon(icon, color: tone, size: 24),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(height: 1.25),
+              ),
             ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                Icon(icon, color: Colors.white),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Tarjeta de mix: portada en mosaico con color y botón de reproducir.
+/// Alto de un renglón de [size] px con el tamaño de letra elegido.
+double _line(BuildContext context, double size) =>
+    MediaQuery.textScalerOf(context).scale(size) * 1.5;
+
+/// Alto del título y el artista debajo de una portada.
+double _cardText(BuildContext context) =>
+    12 + _line(context, 13) + _line(context, 12);
+
+/// Título y bajada de una portada del Inicio.
+class _CardText extends StatelessWidget {
+  const _CardText(this.title, this.subtitle, {this.active = false});
+  final String title, subtitle;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: t.textTheme.labelLarge?.copyWith(
+            fontSize: 13,
+            height: 1.4,
+            color: active ? t.colorScheme.primary : null,
+          ),
+        ),
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: t.textTheme.bodySmall?.copyWith(
+            fontSize: 12,
+            height: 1.4,
+            fontWeight: FontWeight.w400,
+            color: t.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tarjeta de mix: portadas en mosaico y botón de reproducir.
 class _MixCard extends StatelessWidget {
   const _MixCard({
     required this.title,
     required this.subtitle,
     required this.tracks,
-    required this.color,
     required this.size,
   });
   final String title;
   final String subtitle;
   final List<Track> tracks;
-  final Color color;
   final double size;
 
   @override
   Widget build(BuildContext context) {
+    final sf = context.surface;
     final covers = tracks.take(4).toList();
+    Widget img(Track c) => Expanded(
+      child: Image(
+        image: CachedNetImage.of(c.thumb),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => const SizedBox(),
+      ),
+    );
     return Pressable(
+      shape: sf.cover,
       child: SizedBox(
         width: size,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          customBorder: sf.cover,
           onTap: () => _openList(context, title, tracks),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Stack(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                  SurfaceClip(
                     child: Container(
                       width: size,
                       height: size,
-                      color: color,
+                      color: sf.tonal,
+                      // Mosaico con una hendija del color del fondo.
                       child: covers.length < 4
-                          ? Image(
-                              image: CachedNetImage.of(covers.first.thumb),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const SizedBox(),
-                            )
-                          : GridView.count(
-                              crossAxisCount: 2,
-                              physics: const NeverScrollableScrollPhysics(),
-                              padding: EdgeInsets.zero,
+                          ? Row(children: [img(covers.first)])
+                          : Column(
+                              spacing: 2,
                               children: [
-                                for (final c in covers)
-                                  Image(
-                                    image: CachedNetImage.of(c.thumb),
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const SizedBox(),
+                                for (final i in const [0, 2])
+                                  Expanded(
+                                    child: Row(
+                                      spacing: 2,
+                                      children: [
+                                        img(covers[i]),
+                                        img(covers[i + 1]),
+                                      ],
+                                    ),
                                   ),
                               ],
                             ),
                     ),
                   ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            color.withValues(alpha: 0.85),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
                   Positioned(
-                    left: 10,
+                    right: 8,
                     bottom: 8,
-                    right: 10,
-                    child: Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 6,
-                    top: 6,
-                    child: IconButton.filled(
+                    child: PlayBadge(
+                      size: 40,
                       tooltip: 'Reproducir $title',
                       onPressed: () =>
                           context.read<PlayerController>().playList(tracks),
-                      icon: const Icon(Icons.play_arrow),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              const SizedBox(height: 8),
+              _CardText(title, subtitle),
             ],
           ),
         ),
@@ -342,17 +343,17 @@ class _ShelfState extends State<_Shelf> {
                           tooltip: 'Reproducir todo',
                           onPressed: () =>
                               context.read<PlayerController>().playList(items),
-                          icon: const Icon(Icons.play_circle_fill),
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          color: Theme.of(context).colorScheme.primary,
                         ),
-                        TextButton(
+                        SeeAllButton(
                           onPressed: () =>
                               _openList(context, widget.title, items),
-                          child: const Text('Ver todo'),
                         ),
                       ],
                     ),
             ),
-            SizedBox(height: size + 48, child: body),
+            SizedBox(height: size + _cardText(context), child: body),
           ],
         );
       },
@@ -376,8 +377,9 @@ class _TrackCard extends StatelessWidget {
       (d) => d.isDownloaded(track),
     );
     return Pressable(
+      shape: context.surface.cover,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        customBorder: context.surface.cover,
         onTap: onTap,
         onLongPress: () => showTrackActions(context, track),
         child: SizedBox(
@@ -398,8 +400,10 @@ class _TrackCard extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(6),
+                          color: Colors.black.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(
+                            math.min(context.surface.radius, 6),
+                          ),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
@@ -433,23 +437,8 @@ class _TrackCard extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                track.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: current ? scheme.primary : null,
-                ),
-              ),
-              Text(
-                track.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              ),
+              const SizedBox(height: 8),
+              _CardText(track.title, track.artist, active: current),
             ],
           ),
         ),
@@ -497,7 +486,7 @@ class _SkeletonState extends State<_Skeleton>
             height: widget.size,
             decoration: BoxDecoration(
               color: base,
-              borderRadius: BorderRadius.circular(widget.size > 100 ? 16 : 6),
+              borderRadius: context.tokens.coverRadius,
             ),
           ),
           const SizedBox(height: 8),

@@ -27,7 +27,7 @@ class TrackListPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
+          padding: const EdgeInsets.fromLTRB(16, 20, 12, 8),
           child: Row(
             children: [
               Expanded(
@@ -125,7 +125,7 @@ class _HistoryPageState extends State<HistoryPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
+          padding: const EdgeInsets.fromLTRB(16, 20, 12, 8),
           child: Row(
             children: [
               Expanded(

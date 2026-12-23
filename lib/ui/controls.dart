@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/chapters.dart';
+import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import 'kit/undo.dart';
 import 'kit/components.dart';
+import 'kit/tokens.dart';
 import 'player_skins.dart';
 
 class TransportControls extends StatelessWidget {
@@ -20,36 +22,102 @@ class TransportControls extends StatelessWidget {
   final bool big;
   final bool autofocusPlay;
 
-  Widget _play(PlayerController p, double s, SkinLook? look) =>
-      IconButton.filled(
-        autofocus: autofocusPlay,
-        tooltip: p.playing ? 'Pausa' : 'Reproducir',
-        iconSize: s,
-        style: look == null
+  Widget _play(BuildContext context, PlayerController p, double s) {
+    final look = SkinLook.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final busy = (p.loading || p.buffering) && p.current != null;
+    // En el reproductor grande el cuerpo del botón lo dibuja el estilo.
+    final drawn = big && look != null;
+    return IconButton.filled(
+      autofocus: autofocusPlay,
+      tooltip: p.playing ? 'Pausa' : 'Reproducir',
+      iconSize: s,
+      style: ButtonStyle(
+        shape: look == null
             ? null
-            : ButtonStyle(
-                shape: WidgetStatePropertyAll(skinPlayShape(look.fx.play)),
+            : WidgetStatePropertyAll(skinPlayShape(look.fx.play)),
+        backgroundColor: drawn
+            ? const WidgetStatePropertyAll(Colors.transparent)
+            : null,
+        foregroundColor: drawn
+            ? WidgetStatePropertyAll(scheme.onPrimary)
+            : null,
+        side: WidgetStateProperty.resolveWith(
+          // Solo con control remoto o teclado: en el celular molesta.
+          (st) =>
+              st.contains(WidgetState.focused) &&
+                  FocusManager.instance.highlightMode ==
+                      FocusHighlightMode.traditional
+              ? BorderSide(color: scheme.onSurface, width: 3)
+              : null,
+        ),
+      ),
+      onPressed: p.current == null ? null : p.togglePlay,
+      // Cargando: el botón sigue en su lugar (y con el foco de la TV).
+      icon: busy
+          ? SizedBox.square(
+              dimension: s,
+              child: Padding(
+                padding: EdgeInsets.all(s * 0.12),
+                child: CircularProgressIndicator(
+                  strokeWidth: big ? 3.5 : 2.5,
+                  color: scheme.onPrimary,
+                  semanticsLabel: 'Cargando',
+                ),
               ),
-        onPressed: p.current == null ? null : p.togglePlay,
-        icon: PlayPauseIcon(playing: p.playing),
-      );
+            )
+          : PlayPauseIcon(playing: p.playing),
+    );
+  }
+
+  /// Aleatorio y repetir: encendidos llevan color y un punto debajo.
+  Widget _toggle(
+    BuildContext context, {
+    required String tooltip,
+    required bool on,
+    required IconData icon,
+    required VoidCallback onPressed,
+  }) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Stack(
+      alignment: Alignment.bottomCenter,
+      children: [
+        IconButton(
+          tooltip: tooltip,
+          isSelected: on,
+          onPressed: onPressed,
+          icon: Icon(icon, color: on ? color : null),
+        ),
+        if (on)
+          Positioned(
+            bottom: 5,
+            child: Container(
+              width: 4,
+              height: 4,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.watch<PlayerController>();
     final s = big ? 40.0 : 26.0;
-    final busy = p.loading || p.buffering;
     final look = SkinLook.of(context);
-    final play = _play(p, s, look);
+    final play = _play(context, p, s);
     return Row(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: big ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         if (big)
-          IconButton(
+          _toggle(
+            context,
             tooltip: 'Aleatorio',
-            isSelected: p.shuffle,
+            on: p.shuffle,
             onPressed: p.toggleShuffle,
-            icon: const Icon(Icons.shuffle),
+            icon: Icons.shuffle_rounded,
           ),
         IconButton(
           tooltip: 'Anterior',
@@ -57,21 +125,15 @@ class TransportControls extends StatelessWidget {
           onPressed: p.current == null ? null : p.previous,
           icon: const Icon(Icons.skip_previous_rounded),
         ),
-        // Lugar para el adorno del botón (rayos, laureles…).
-        if (big && look != null) const SizedBox(width: 8),
-        SizedBox(
-          width: s * 1.8,
-          height: s * 1.8,
-          child: busy && p.current != null
-              ? Padding(
-                  padding: EdgeInsets.all(s * 0.4),
-                  child: const CircularProgressIndicator(strokeWidth: 3),
-                )
-              : big && look != null
-              ? SkinPlayFrame(look: look, child: play)
-              : play,
+        _PressScale(
+          enabled: big,
+          child: SizedBox.square(
+            dimension: big ? 76 : s * 1.8,
+            child: big && look != null
+                ? SkinPlayFrame(look: look, child: play)
+                : play,
+          ),
         ),
-        if (big && look != null) const SizedBox(width: 8),
         IconButton(
           tooltip: 'Siguiente',
           iconSize: s,
@@ -79,15 +141,50 @@ class TransportControls extends StatelessWidget {
           icon: const Icon(Icons.skip_next_rounded),
         ),
         if (big)
-          IconButton(
+          _toggle(
+            context,
             tooltip: 'Repetir',
-            isSelected: p.repeat != LoopMode.off,
+            on: p.repeat != LoopMode.off,
             onPressed: p.cycleRepeat,
-            icon: Icon(
-              p.repeat == LoopMode.one ? Icons.repeat_one : Icons.repeat,
-            ),
+            icon: p.repeat == LoopMode.one
+                ? Icons.repeat_one_rounded
+                : Icons.repeat_rounded,
           ),
       ],
+    );
+  }
+}
+
+/// Se hunde apenas al presionar.
+class _PressScale extends StatefulWidget {
+  const _PressScale({required this.child, this.enabled = true});
+  final Widget child;
+  final bool enabled;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down && !context.reduceMotion ? 0.93 : 1,
+        duration: SonoraTokens.fast,
+        curve: Curves.easeOut,
+        child: widget.child,
+      ),
     );
   }
 }
@@ -113,73 +210,118 @@ class _SeekBarState extends State<SeekBar> {
       0.0,
       total > 0 ? total : 1.0,
     );
-    final style = Theme.of(context).textTheme.bodySmall;
+    final theme = Theme.of(context);
+    final full = widget.chapters;
+    // Cifras del mismo ancho: el tiempo no baila al avanzar.
+    final style = theme.textTheme.bodySmall?.copyWith(
+      fontSize: !full
+          ? null
+          : DeviceInfo.form == DeviceForm.tv
+          ? 16
+          : 13,
+      color: full ? theme.colorScheme.onSurfaceVariant : null,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final look = SkinLook.of(context);
+    final drawn = look != null && look.fx.seek != SeekStyle.linea;
     final chaps = widget.chapters ? p.chapters : const <Chapter>[];
-    final bar = Row(
+    final now = Text(
+      fmtDuration(Duration(milliseconds: pos.toInt())),
+      style: style,
+      maxLines: 1,
+    );
+    final end = Text(fmtDuration(p.duration), style: style, maxLines: 1);
+    final track = Stack(
+      alignment: Alignment.center,
       children: [
-        SizedBox(
-          width: 48,
-          child: Text(
-            fmtDuration(Duration(milliseconds: pos.toInt())),
-            style: style,
-            textAlign: TextAlign.right,
+        if (chaps.length > 1 && total > 0)
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _ChapterTicks([
+                for (final c in chaps.skip(1)) c.start.inMilliseconds / total,
+              ], theme.colorScheme.onSurface),
+            ),
+          ),
+        if (drawn)
+          Positioned.fill(
+            child: SkinSeekTrack(
+              look: look,
+              value: total > 0 ? pos / total : 0,
+              seconds: pos / 1000,
+              seed: p.current?.id.hashCode ?? 0,
+            ),
+          ),
+        SliderTheme(
+          data: !drawn
+              ? SliderTheme.of(context).copyWith(
+                  trackHeight: full ? 5 : null,
+                  activeTrackColor: theme.colorScheme.primary,
+                  inactiveTrackColor: theme.colorScheme.onSurface.withValues(
+                    alpha: 0.22,
+                  ),
+                  thumbColor: theme.colorScheme.primary,
+                  // El Slider dibuja con el mismo margen que los estilos.
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 24,
+                  ),
+                )
+              : SliderThemeData(
+                  // El estilo dibuja el riel; el Slider queda para tocar,
+                  // el control remoto y el lector de pantalla.
+                  activeTrackColor: Colors.transparent,
+                  inactiveTrackColor: Colors.transparent,
+                  disabledActiveTrackColor: Colors.transparent,
+                  disabledInactiveTrackColor: Colors.transparent,
+                  thumbColor: Colors.transparent,
+                  disabledThumbColor: Colors.transparent,
+                  // Presionado o con el foco de la TV: halo del estilo.
+                  overlayColor: theme.colorScheme.primary.withValues(
+                    alpha: 0.28,
+                  ),
+                  thumbShape: SliderComponentShape.noThumb,
+                ),
+          child: Slider(
+            value: pos,
+            max: total > 0 ? total : 1,
+            semanticFormatterCallback: (v) =>
+                fmtDuration(Duration(milliseconds: v.toInt())),
+            onChanged: total > 0 ? (v) => setState(() => _drag = v) : null,
+            onChangeEnd: (v) {
+              p.seek(Duration(milliseconds: v.toInt()));
+              setState(() => _drag = null);
+            },
           ),
         ),
-        Expanded(
-          child: Stack(
-            alignment: Alignment.center,
+      ],
+    );
+    final Widget bar = full
+        // Grande: la barra ocupa todo el ancho y los tiempos van debajo.
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (chaps.length > 1 && total > 0)
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _ChapterTicks([
-                      for (final c in chaps.skip(1))
-                        c.start.inMilliseconds / total,
-                    ], Theme.of(context).colorScheme.onSurface),
+              track,
+              Transform.translate(
+                offset: const Offset(0, -4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [now, end],
                   ),
-                ),
-              if (look != null && look.fx.seek != SeekStyle.linea)
-                Positioned.fill(
-                  child: SkinSeekTrack(
-                    look: look,
-                    value: total > 0 ? pos / total : 0,
-                    seconds: pos / 1000,
-                    seed: p.current?.id.hashCode ?? 0,
-                  ),
-                ),
-              SliderTheme(
-                data: look == null || look.fx.seek == SeekStyle.linea
-                    ? SliderTheme.of(context)
-                    : const SliderThemeData(
-                        // El estilo dibuja el riel; el Slider queda para
-                        // tocar, el control remoto y el lector de pantalla.
-                        activeTrackColor: Colors.transparent,
-                        inactiveTrackColor: Colors.transparent,
-                        disabledActiveTrackColor: Colors.transparent,
-                        disabledInactiveTrackColor: Colors.transparent,
-                        thumbColor: Colors.transparent,
-                        disabledThumbColor: Colors.transparent,
-                        thumbShape: RoundSliderThumbShape(elevation: 0),
-                      ),
-                child: Slider(
-                  value: pos,
-                  max: total > 0 ? total : 1,
-                  onChanged: total > 0
-                      ? (v) => setState(() => _drag = v)
-                      : null,
-                  onChangeEnd: (v) {
-                    p.seek(Duration(milliseconds: v.toInt()));
-                    setState(() => _drag = null);
-                  },
                 ),
               ),
             ],
-          ),
-        ),
-        SizedBox(width: 48, child: Text(fmtDuration(p.duration), style: style)),
-      ],
-    );
+          )
+        : Row(
+            children: [
+              SizedBox(
+                width: 48,
+                child: Align(alignment: Alignment.centerRight, child: now),
+              ),
+              Expanded(child: track),
+              SizedBox(width: 48, child: end),
+            ],
+          );
     if (chaps.isEmpty) return bar;
     final i = chapterAt(chaps, Duration(milliseconds: pos.toInt()));
     return Column(
@@ -303,8 +445,9 @@ Future<void> showChaptersSheet(BuildContext context) => showModalBottomSheet(
 );
 
 class FavoriteButton extends StatefulWidget {
-  const FavoriteButton(this.track, {super.key});
+  const FavoriteButton(this.track, {super.key, this.size = 24});
   final Track track;
+  final double size;
 
   @override
   State<FavoriteButton> createState() => _FavoriteButtonState();
@@ -353,9 +496,10 @@ class _FavoriteButtonState extends State<FavoriteButton>
         child: ScaleTransition(
           scale: _scale,
           child: look != null
-              ? SkinHeart(look: look, filled: fav)
+              ? SkinHeart(look: look, filled: fav, size: widget.size)
               : Icon(
                   fav ? Icons.favorite : Icons.favorite_border,
+                  size: widget.size,
                   color: fav ? Theme.of(context).colorScheme.primary : null,
                 ),
         ),
@@ -401,10 +545,19 @@ class VolumeControl extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(p.volume == 0 ? Icons.volume_off : Icons.volume_up, size: 20),
+        Icon(
+          p.volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+          size: 20,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
         SizedBox(
           width: sliderWidth,
-          child: Slider(value: p.volume, max: 100, onChanged: p.setVolume),
+          child: Slider(
+            value: p.volume,
+            max: 100,
+            semanticFormatterCallback: (v) => 'Volumen ${v.round()} %',
+            onChanged: p.setVolume,
+          ),
         ),
       ],
     );

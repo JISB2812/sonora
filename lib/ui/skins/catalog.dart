@@ -78,7 +78,7 @@ class PlayerSkin {
       ],
       variants: ['Rejilla', 'Circuito', 'Radar'],
       variantLabel: 'Fondo',
-      font: 'monospace',
+      font: 'ShareTechMono',
       upper: true,
     ),
     PlayerSkin(
@@ -90,6 +90,10 @@ class PlayerSkin {
         play: PlayStyle.perilla,
         viz: VizStyle.vu,
         tag: RowTag.lado,
+        radius: 10,
+        border: 1,
+        titleFont: 'Rajdhani',
+        titleScale: 1.1,
         eq: 'Jazz',
         genres: ['Jazz', 'Blues', 'Boleros'],
       ),
@@ -105,7 +109,6 @@ class PlayerSkin {
       ],
       variants: ['Nogal', 'Roble claro', 'Negro piano'],
       variantLabel: 'Madera',
-      font: 'serif',
     ),
     PlayerSkin(
       id: 'anime',
@@ -304,7 +307,7 @@ class PlayerSkin {
       ],
       variants: ['Pixelada', 'Nítida'],
       variantLabel: 'Portada',
-      font: 'monospace',
+      font: 'ShareTechMono',
       upper: true,
     ),
     PlayerSkin(
@@ -424,7 +427,7 @@ class PlayerSkin {
       ],
       variants: ['Lenta', 'Rápida'],
       variantLabel: 'Lluvia',
-      font: 'monospace',
+      font: 'ShareTechMono',
     ),
     PlayerSkin(
       id: 'vaporwave',
@@ -766,7 +769,7 @@ class PlayerSkin {
         amountLabel: 'Aura',
         eq: 'Graves+',
         genres: ['Música épica', 'Bandas sonoras', 'Metal sinfónico'],
-        head: ('◆ ', ''),
+        head: ('» ', ''),
       ),
     ),
     PlayerSkin(

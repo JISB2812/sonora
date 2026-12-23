@@ -29,6 +29,7 @@ import 'playlists_page.dart' show ImportPage;
 import 'radio_podcasts_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'kit/surface.dart';
 import 'kit/tv_focus.dart';
 import 'widgets.dart';
 import 'kit/undo.dart';
@@ -427,13 +428,21 @@ class _AppShellState extends State<AppShell> {
       ),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (i) => shellTab.value = i,
-              destinations: [
-                for (final d in _dests)
-                  NavigationDestination(icon: Icon(d.$1), label: d.$2),
-              ],
+          : DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: context.surface.hairline),
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: _tab,
+                onDestinationSelected: (i) => shellTab.value = i,
+                destinations: [
+                  for (final d in _dests)
+                    NavigationDestination(icon: Icon(d.$1), label: d.$2),
+                ],
+              ),
             ),
     );
     return CallbackShortcuts(
@@ -448,19 +457,46 @@ class _AppShellState extends State<AppShell> {
         : Stack(
             fit: StackFit.expand,
             children: [
-              // Fondo animado del estilo, más tranquilo y oscurecido
-              // para que se lea bien todo encima.
+              // Fondo del estilo, tranquilo y velado con su propio color.
               RepaintBoundary(
-                child: SkinBackground(skin.calm, key: ValueKey(skin.skin.id)),
-              ),
-              ColoredBox(
-                color: (skin.light ? Colors.white : Colors.black).withValues(
-                  alpha: skin.light ? dim * 0.7 : dim,
+                child: SkinBackground(
+                  skin.calm,
+                  calm: true,
+                  key: ValueKey(skin.skin.id),
                 ),
               ),
+              _Veil(dim),
               scaffold,
             ],
           );
+  }
+}
+
+/// Velo entre el fondo y el contenido: pleno donde se lee, más abierto en
+/// los bordes para que el fondo respire.
+class _Veil extends StatelessWidget {
+  const _Veil(this.dim);
+  final double dim;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = context.surface.bg;
+    final edge = bg.withValues(alpha: dim * 0.55);
+    final mid = bg.withValues(alpha: (dim * 1.3).clamp(0, 0.95));
+    return LayoutBuilder(
+      builder: (_, box) {
+        // 16 px de margen a cada lado: el texto empieza con el velo pleno.
+        final m = (16 / box.maxWidth).clamp(0.0, 0.5);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [edge, mid, mid, edge],
+              stops: [0, m, 1 - m, 1],
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -477,17 +513,17 @@ class OfflineBanner extends StatelessWidget {
       child: net.online
           ? const SizedBox(width: double.infinity)
           : Material(
-              color: cs.tertiaryContainer,
+              color: context.surface.high,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
                 child: Row(
                   children: [
-                    Icon(Icons.cloud_off, color: cs.onTertiaryContainer),
+                    Icon(Icons.cloud_off, color: cs.primary),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Sin conexión. Podés escuchar tus descargas.',
-                        style: TextStyle(color: cs.onTertiaryContainer),
+                        style: TextStyle(color: cs.onSurface),
                       ),
                     ),
                     TextButton(
@@ -666,7 +702,7 @@ class _RailNowPlaying extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        customBorder: context.surface.shape(context.surface.tileRadius),
         onTap: () => openNowPlaying(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -678,13 +714,13 @@ class _RailNowPlaying extends StatelessWidget {
                   horizontal: 16,
                   vertical: 4,
                 ),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
+                  shape: context.surface.button,
                 ),
                 child: Icon(
                   p.playing ? Icons.graphic_eq : Icons.play_circle_outline,
-                  color: scheme.onPrimaryContainer,
+                  color: scheme.primary,
                 ),
               ),
               const SizedBox(height: 4),

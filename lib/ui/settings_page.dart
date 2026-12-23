@@ -26,8 +26,11 @@ import '../core/updater.dart';
 import '../core/web_share.dart';
 import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
-import 'player_skins.dart' show PlayerSkin, SkinOpts, SkinPicker;
+import 'personalization_page.dart';
+import 'player_skins.dart' show PlayerSkin;
+import 'kit/surface.dart';
 import 'sound_controls.dart';
+import 'widgets.dart' show Pressable, ProfileAvatar;
 import 'sync_section.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
@@ -37,13 +40,12 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final p = lib.current;
     final cats = <(IconData, String, String, Widget)>[
       (
         Icons.palette_outlined,
         'Personalización',
         '${PlayerSkin.all.length} estilos para toda la app, colores, fondo, tamaño de letra',
-        const _AppearanceSection(),
+        const PersonalizationPage(),
       ),
       (
         Icons.tune,
@@ -88,65 +90,153 @@ class SettingsPage extends StatelessWidget {
         const _AboutSection(),
       ),
     ];
+    final t = Theme.of(context);
+    final sf = context.surface;
+    final tv = DeviceInfo.form == DeviceForm.tv;
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-          child: Text(
-            'Ajustes',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Color(p?.color ?? 0xFF888888),
-              child: Text(
-                p?.name.characters.first.toUpperCase() ?? '?',
-                style: const TextStyle(color: Colors.white),
-              ),
-            ),
-            title: Text(p?.name ?? ''),
-            subtitle: Text(
-              '${lib.totalPlays} reproducciones · ${lib.favorites.length} favoritas',
-            ),
-            trailing: FilledButton.tonal(
-              onPressed: lib.signOut,
-              child: const Text('Cambiar perfil'),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (final (i, (icon, title, sub, page)) in cats.indexed)
-          ListTile(
-            autofocus: i == 0,
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: Icon(
-                icon,
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-              ),
-            ),
-            title: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(sub),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => Scaffold(
-                  appBar: AppBar(title: Text(title)),
-                  body: ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: [page],
+        Text('Ajustes', style: t.textTheme.headlineMedium),
+        const SizedBox(height: 16),
+        _ProfileCard(lib),
+        const SizedBox(height: 16),
+        SurfaceCard(
+          // Deja lugar al aro de foco de la TV.
+          padding: EdgeInsets.all(tv ? 6 : 0),
+          child: Column(
+            children: [
+              for (final (i, (icon, title, sub, page)) in cats.indexed) ...[
+                if (i > 0) const Divider(indent: 70, endIndent: 16),
+                _CategoryTile(
+                  icon: icon,
+                  title: title,
+                  subtitle: sub,
+                  tone: sf.tones[i % sf.tones.length],
+                  autofocus: i == 0,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      // Personalización trae su propia pantalla.
+                      builder: (_) => page is PersonalizationPage
+                          ? page
+                          : Scaffold(
+                              appBar: AppBar(title: Text(title)),
+                              body: ListView(
+                                padding: const EdgeInsets.all(12),
+                                children: [page],
+                              ),
+                            ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              ],
+            ],
           ),
+        ),
       ],
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.tone,
+    required this.autofocus,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title, subtitle;
+  final Color tone;
+  final bool autofocus;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final tile = ListTile(
+      autofocus: autofocus,
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      horizontalTitleGap: 14,
+      leading: IconPlate(icon, tone: tone),
+      title: Text(title, style: t.textTheme.titleMedium),
+      subtitle: Text(
+        subtitle,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: t.textTheme.bodyMedium?.copyWith(
+          color: t.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+    return DeviceInfo.form == DeviceForm.tv
+        ? Pressable(
+            flat: true,
+            shape: context.surface.shape(context.surface.tileRadius),
+            child: tile,
+          )
+        : tile;
+  }
+}
+
+/// Quién está usando la app, con sus números y el cambio de perfil.
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard(this.lib);
+  final Library lib;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final p = lib.current;
+    final change = FilledButton.tonal(
+      onPressed: lib.signOut,
+      child: const Text('Cambiar perfil'),
+    );
+    final who = Row(
+      children: [
+        ProfileAvatar(
+          name: p?.name ?? '',
+          color: Color(p?.color ?? 0xFF888888),
+          size: 56,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FitTitle(p?.name ?? '', style: t.textTheme.titleLarge),
+              const SizedBox(height: 2),
+              Text(
+                '${lib.totalPlays} reproducciones · ${lib.favorites.length} favoritas',
+                style: t.textTheme.bodyMedium?.copyWith(
+                  color: t.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: LayoutBuilder(
+        builder: (_, box) => box.maxWidth > 460
+            ? Row(
+                children: [
+                  Expanded(child: who),
+                  const SizedBox(width: 16),
+                  change,
+                ],
+              )
+            // En el celular el botón va abajo: los números entran enteros.
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [who, const SizedBox(height: 14), change],
+              ),
+      ),
     );
   }
 }
@@ -179,180 +269,6 @@ Future<T?> _pick<T>(
       ],
     ),
   );
-}
-
-class _AppearanceSection extends StatelessWidget {
-  const _AppearanceSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.watch<Settings>();
-    final skin = SkinOpts.of(s);
-    final skinned = s.appSkin && skin.skin.id != 'original';
-    const themes = [
-      (ThemeMode.dark, 'Oscuro'),
-      (ThemeMode.light, 'Claro'),
-      (ThemeMode.system, 'Según el sistema'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _Header('Estilo de la app y del reproductor'),
-        // Un solo lugar: elegir el estilo y sus opciones, para toda la app.
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: SkinPicker(),
-        ),
-        ListTile(
-          leading: const Icon(Icons.text_fields),
-          title: const Text('Tamaño de la letra'),
-          subtitle: Slider(
-            value: s.textScale,
-            min: 0.85,
-            max: 1.4,
-            divisions: 11,
-            label: '${(s.textScale * 100).round()} %',
-            onChanged: s.setTextScale,
-          ),
-        ),
-        if (skinned)
-          ListTile(
-            leading: const Icon(Icons.gradient),
-            title: const Text('Fondo animado detrás de la app'),
-            subtitle: Slider(
-              value: s.skinDim,
-              min: 0.2,
-              max: 0.85,
-              divisions: 13,
-              label: s.skinDim < 0.4
-                  ? 'Más visible'
-                  : s.skinDim > 0.65
-                  ? 'Más suave'
-                  : 'Normal',
-              onChanged: s.setSkinDim,
-            ),
-          ),
-        if (!s.appSkin || s.playerSkin == 'original') ...[
-          const _Header('Estilo base (con el estilo Original)'),
-          SizedBox(
-            height: 128,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final st in AppStyle.values)
-                  _StyleCard(
-                    style: st,
-                    selected: s.style == st,
-                    onTap: () => s.setStyle(st),
-                  ),
-              ],
-            ),
-          ),
-        ],
-        const _Header('Tema'),
-        if (!skinned)
-          ListTile(
-            leading: const Icon(Icons.dark_mode_outlined),
-            title: const Text('Modo'),
-            subtitle: Text(
-              skinned
-                  ? '${skin.light ? 'Claro' : 'Oscuro'} · lo decide el estilo ${skin.skin.name}'
-                  : themes.firstWhere((t) => t.$1 == s.themeMode).$2,
-            ),
-            enabled: !skinned,
-            onTap: () async {
-              final m = await _pick(context, 'Tema', themes, s.themeMode);
-              if (m != null) s.setTheme(m);
-            },
-          ),
-        SwitchListTile(
-          secondary: const Icon(Icons.contrast),
-          title: const Text('Negro puro (AMOLED)'),
-          subtitle: const Text(
-            'Ahorra batería en pantallas OLED y se ve mejor en la TV',
-          ),
-          value: s.pureBlack,
-          onChanged: s.setPureBlack,
-        ),
-        if (!skinned) const _Header('Color de acento'),
-        if (!skinned)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final c in accentChoices)
-                  InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () => s.setAccent(c),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Color(c),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.onSurface,
-                          width: s.accent == c ? 3 : 0,
-                        ),
-                      ),
-                      child: s.accent == c
-                          ? const Icon(
-                              Icons.check,
-                              color: Colors.black,
-                              size: 20,
-                            )
-                          : null,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        SwitchListTile(
-          secondary: const Icon(Icons.auto_awesome),
-          title: const Text('Color dinámico en el reproductor'),
-          subtitle: const Text('El fondo toma el color de la carátula'),
-          value: s.dynamicColor,
-          onChanged: s.setDynamicColor,
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.vibration),
-          title: const Text('Vibración al tocar'),
-          subtitle: const Text('Al dar favorito o añadir a la cola (Android)'),
-          value: s.haptics,
-          onChanged: s.setHaptics,
-        ),
-        const _Header('Letras'),
-        SwitchListTile(
-          secondary: const Icon(Icons.lyrics_outlined),
-          title: const Text('Mostrar letra al abrir el reproductor'),
-          subtitle: const Text('Letras sincronizadas de LRCLIB'),
-          value: s.showLyrics,
-          onChanged: s.setShowLyrics,
-        ),
-        const _Header('Tus géneros (para Inicio)'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final g in genreChoices)
-                FilterChip(
-                  label: Text(g),
-                  selected: s.genres.contains(g),
-                  onSelected: (v) => s.setGenres(
-                    v ? [...s.genres, g] : (s.genres.toList()..remove(g)),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _SoundSection extends StatelessWidget {
@@ -1163,81 +1079,6 @@ class _WebShareTile extends StatelessWidget {
   }
 }
 
-class _StyleCard extends StatelessWidget {
-  const _StyleCard({
-    required this.style,
-    required this.selected,
-    required this.onTap,
-  });
-  final AppStyle style;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg, colors) = switch (style) {
-      AppStyle.clasico => (
-        const Color(0xFF121214),
-        Colors.white,
-        [const Color(0xFF2A2A2E), const Color(0xFF121214)],
-      ),
-      AppStyle.neon => (
-        const Color(0xFF140B2E),
-        Colors.white,
-        [const Color(0xFF7B2FF7), const Color(0xFFF107A3)],
-      ),
-      AppStyle.minimal => (
-        const Color(0xFFF7F7F9),
-        Colors.black87,
-        [Colors.white, const Color(0xFFE9E9EE)],
-      ),
-    };
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          width: 150,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: bg,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: colors,
-            ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              width: selected ? 3 : 1,
-              color: selected
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.white24,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.music_note, color: fg),
-              const Spacer(),
-              Text(
-                style.label,
-                style: TextStyle(color: fg, fontWeight: FontWeight.bold),
-              ),
-              if (selected)
-                Text(
-                  'Activo',
-                  style: TextStyle(color: fg.withValues(alpha: 0.7)),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Configuración de la clave de Gemini (Google AI Studio, gratis).
 class AssistantSettings extends StatefulWidget {
   const AssistantSettings({super.key});
@@ -1368,7 +1209,10 @@ class _DiagPage extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: SelectableText(
                   Diag.lines[Diag.lines.length - 1 - i],
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  style: const TextStyle(
+                    fontFamily: 'ShareTechMono',
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ),

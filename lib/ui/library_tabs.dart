@@ -60,10 +60,13 @@ class _LibraryTabsState extends State<LibraryTabs>
             Tab(
               icon: switch (SkinLook.of(context)) {
                 null => const Icon(Icons.favorite_outline),
-                final look => SkinHeart(
-                  look: look,
-                  filled: true,
-                  color: IconTheme.of(context).color,
+                // Builder: toma el color de la pestaña, activa o no.
+                final look => Builder(
+                  builder: (context) => SkinHeart(
+                    look: look,
+                    filled: true,
+                    color: IconTheme.of(context).color,
+                  ),
                 ),
               },
               text: 'Favoritos',

@@ -140,8 +140,13 @@ class _ImmersiveBackgroundState extends State<ImmersiveBackground>
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x33000000), Color(0x22000000), Color(0xCC000000)],
-              stops: [0, 0.45, 1],
+              colors: [
+                Color(0x80000000),
+                Color(0x40000000),
+                Color(0xB3000000),
+                Color(0xD9000000),
+              ],
+              stops: [0, 0.3, 0.6, 1],
             ),
           ),
         ),

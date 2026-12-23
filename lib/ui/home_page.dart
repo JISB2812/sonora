@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/story.dart';
 import '../core/image_cache.dart';
+import 'kit/ambient_cover.dart';
 import 'kit/components.dart';
+import 'kit/surface.dart';
 import 'kit/tokens.dart';
 import '../core/device_form.dart';
 
@@ -27,6 +31,7 @@ import 'profiles_page.dart' show unlockProfile;
 import 'search_page.dart';
 import 'artist_page.dart';
 import 'player_bar.dart' show openNowPlaying;
+import 'player_skins.dart' show SkinLook;
 import 'widgets.dart';
 
 // Secciones del Inicio divididas por responsabilidad (plan 2 · 04.21).
@@ -127,16 +132,17 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        FitTitle(
                           '${_greeting()}${lib.current == null ? '' : ', ${lib.current!.name}'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           _subtitle(),
-                          style: TextStyle(color: scheme.onSurfaceVariant),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: scheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -173,7 +179,6 @@ class _HomePageState extends State<HomePage> {
                         label: Text(label),
                         selected: _filter == id,
                         showCheckmark: false,
-                        shape: const StadiumBorder(),
                         onSelected: (_) {
                           setState(() => _filter = id);
                           context.read<Library>().setViewPref(
@@ -239,7 +244,6 @@ class _HomePageState extends State<HomePage> {
             _QuickItem.icon(
               'Tus favoritos',
               Icons.favorite,
-              const Color(0xFF5038A0),
               () => _openList(context, 'Tus favoritos', lib.favorites),
             ),
           for (final p
@@ -265,7 +269,7 @@ class _HomePageState extends State<HomePage> {
         if (items.isEmpty) return const [];
         return [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             sliver: SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 340,
@@ -299,10 +303,7 @@ class _HomePageState extends State<HomePage> {
               'Moods y momentos',
               trailing: kIsWeb
                   ? null
-                  : TextButton(
-                      onPressed: () => openMoods(context),
-                      child: const Text('Ver todo'),
-                    ),
+                  : SeeAllButton(onPressed: () => openMoods(context)),
             ),
           ),
           box(
@@ -311,20 +312,20 @@ class _HomePageState extends State<HomePage> {
               child: GridView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
-                  mainAxisExtent: 168,
+                  mainAxisExtent: MediaQuery.textScalerOf(context).scale(172),
                   mainAxisSpacing: 10,
                   crossAxisSpacing: 10,
                 ),
                 itemCount: moods.length,
                 itemBuilder: (context, i) {
                   final (label, icon, query) = moods[i];
-                  final hue = (i * 45.0) % 360;
+                  final tones = context.surface.tones;
                   return _MoodCard(
                     label: label,
                     icon: icon,
-                    color: HSLColor.fromAHSL(1, hue, 0.55, 0.38).toColor(),
+                    tone: tones[i % tones.length],
                     onTap: () => openSearch(context, query, title: label),
                   );
                 },
@@ -333,13 +334,12 @@ class _HomePageState extends State<HomePage> {
           ),
         ];
       case 'mixes':
-        final mixes = <(String, String, List<Track>, Color)>[
+        final mixes = <(String, String, List<Track>)>[
           if (lib.mostPlayed.isNotEmpty)
             (
               'Lo más escuchado',
               Story.mixSubtitle(lib.mostPlayed, empty: 'Tus repetidas'),
               lib.mostPlayed,
-              const Color(0xFFE8115B),
             ),
           if (lib.recentDiscoveries.isNotEmpty)
             (
@@ -349,15 +349,9 @@ class _HomePageState extends State<HomePage> {
                 empty: 'Artistas nuevos para vos',
               ),
               lib.recentDiscoveries,
-              const Color(0xFF1E3264),
             ),
           if (lib.favorites.isNotEmpty)
-            (
-              'Favoritos',
-              '${lib.favorites.length} canciones',
-              lib.favorites,
-              const Color(0xFF5038A0),
-            ),
+            ('Favoritos', '${lib.favorites.length} canciones', lib.favorites),
           if (lib.history.length > 3)
             (
               'Volver a escuchar',
@@ -366,7 +360,6 @@ class _HomePageState extends State<HomePage> {
                 empty: 'Tu historial',
               ),
               lib.history.take(50).toList(),
-              const Color(0xFF148A08),
             ),
         ];
         if (mixes.isEmpty) return const [];
@@ -379,19 +372,18 @@ class _HomePageState extends State<HomePage> {
           ),
           box(
             SizedBox(
-              height: size + 56,
+              height: size + _cardText(context),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: mixes.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, i) {
-                  final (title, sub, tracks, color) = mixes[i];
+                  final (title, sub, tracks) = mixes[i];
                   return _MixCard(
                     title: title,
                     subtitle: sub,
                     tracks: tracks,
-                    color: color,
                     size: size,
                   );
                 },
@@ -418,7 +410,7 @@ class _HomePageState extends State<HomePage> {
           box(const _SectionTitle('Tus artistas')),
           box(
             SizedBox(
-              height: d + 34,
+              height: d + 6 + _line(context, 14),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),

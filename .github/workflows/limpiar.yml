@@ -1,0 +1,37 @@
+# Borra las versiones publicadas más viejas. Solo a mano: Actions › Limpiar
+# versiones viejas › Run workflow. No se puede deshacer; el código y las
+# etiquetas de cada versión se conservan.
+name: Limpiar versiones viejas
+
+on:
+  workflow_dispatch:
+    inputs:
+      conservar:
+        description: Cuántas versiones dejar
+        default: '10'
+        required: true
+      confirmar:
+        description: Escribí BORRAR para confirmar
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  limpiar:
+    if: inputs.confirmar == 'BORRAR'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CONSERVAR: ${{ inputs.conservar }}
+        run: |
+          set -euo pipefail
+          [[ "$CONSERVAR" =~ ^[0-9]+$ ]] && [ "$CONSERVAR" -ge 3 ] || { echo "::error::Dejá al menos 3"; exit 1; }
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" -q '.[]|select(.tag_name|test("^b[0-9]+$"))|"\(.tag_name[1:]) \(.id)"' | sort -rn > todas.txt
+          tail -n +"$((CONSERVAR + 1))" todas.txt > viejas.txt
+          while read -r n id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            echo "borrada b$n"
+          done < viejas.txt
+          echo "::notice::Se borraron $(wc -l < viejas.txt) versiones; quedan $CONSERVAR"
