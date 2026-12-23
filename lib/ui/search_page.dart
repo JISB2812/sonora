@@ -15,25 +15,26 @@ import '../core/playlist_tools.dart' show artistMatches;
 import 'album_page.dart' show AlbumRow;
 import 'artist_page.dart';
 import 'moods_page.dart';
+import 'kit/surface.dart';
 import 'widgets.dart';
 import 'kit/components.dart';
 import 'kit/tv_keyboard.dart';
 import 'player_skins.dart';
 
 /// Géneros sugeridos cuando la búsqueda está vacía.
-const searchGenres = <(String, IconData, Color)>[
-  ('Rock nacional', Icons.electric_bolt, Color(0xFFE8115B)),
-  ('Cumbia', Icons.celebration, Color(0xFFC25A00)),
-  ('Pop latino', Icons.star_outline, Color(0xFFDC148C)),
-  ('Reggaetón', Icons.local_fire_department_outlined, Color(0xFFBA5D07)),
-  ('Folklore', Icons.landscape_outlined, Color(0xFF608108)),
-  ('Tango', Icons.nightlife, Color(0xFF8D67AB)),
-  ('Lo-fi para estudiar', Icons.menu_book_outlined, Color(0xFF477D95)),
-  ('Electrónica', Icons.graphic_eq, Color(0xFF0D73EC)),
-  ('Jazz', Icons.piano, Color(0xFF1E3264)),
-  ('Clásica', Icons.music_note_outlined, Color(0xFF7D4B32)),
-  ('Trap', Icons.mic_external_on_outlined, Color(0xFF503750)),
-  ('Indie', Icons.headphones_outlined, Color(0xFF148A08)),
+const searchGenres = <(String, IconData)>[
+  ('Rock nacional', Icons.electric_bolt),
+  ('Cumbia', Icons.celebration),
+  ('Pop latino', Icons.star_outline),
+  ('Reggaetón', Icons.local_fire_department_outlined),
+  ('Folklore', Icons.landscape_outlined),
+  ('Tango', Icons.nightlife),
+  ('Lo-fi para estudiar', Icons.menu_book_outlined),
+  ('Electrónica', Icons.graphic_eq),
+  ('Jazz', Icons.piano),
+  ('Clásica', Icons.music_note_outlined),
+  ('Trap', Icons.mic_external_on_outlined),
+  ('Indie', Icons.headphones_outlined),
 ];
 
 class SearchPage extends StatefulWidget {
@@ -325,21 +326,19 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   ),
                 // Fila de categorías con íconos y color propio (02.29).
-                for (final (g, icon, color) in searchGenres)
+                for (final (i, (g, icon)) in searchGenres.indexed)
                   if (!(SkinLook.of(context)?.fx.genres.contains(g) ?? false))
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: ActionChip(
-                        backgroundColor: color,
-                        side: BorderSide.none,
-                        avatar: Icon(icon, size: 18, color: Colors.white),
-                        label: Text(
-                          g,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        avatar: Icon(
+                          icon,
+                          size: 18,
+                          color: context
+                              .surface
+                              .tones[i % context.surface.tones.length],
                         ),
+                        label: Text(g),
                         onPressed: () {
                           _ctrl.text = g;
                           _search(g);

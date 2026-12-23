@@ -157,6 +157,7 @@ jobs:
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: sonora-android-${{ matrix.form }}
           path: out/*.apk
 
@@ -199,11 +200,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 3
           name: capturas-windows
           path: capturas-windows
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 3
           name: sonora-windows
           path: |
             sonora-windows-x64.zip

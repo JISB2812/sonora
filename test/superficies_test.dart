@@ -25,6 +25,10 @@ void main() {
           }
           for (final bg in [s.bg, s.cardColor]) {
             expect(contrastRatio(s.accent, bg), greaterThan(4.49), reason: why);
+            // Íconos de géneros y momentos (02.29): 3:1 alcanza para íconos.
+            for (final tone in s.tones) {
+              expect(contrastRatio(tone, bg), greaterThan(3), reason: why);
+            }
           }
           expect(
             contrastRatio(s.onAccent, s.accent),
