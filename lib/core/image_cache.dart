@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -119,11 +120,14 @@ class CachedNetImage extends ImageProvider<CachedNetImage> {
   ImageStreamCompleter loadImage(
     CachedNetImage key,
     ImageDecoderCallback decode,
-  ) => MultiFrameImageStreamCompleter(
-    codec: _decode(decode),
-    scale: 1,
-    debugLabel: url,
-  );
+  ) => YtCover.applies(key.url)
+      // Miniatura de video: se queda solo con la portada cuadrada.
+      ? OneFrameImageStreamCompleter(YtCover.load(key.url, decode))
+      : MultiFrameImageStreamCompleter(
+          codec: _decode(decode),
+          scale: 1,
+          debugLabel: key.url,
+        );
 
   Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
     final bytes = await ImageDiskCache.load(url);
@@ -135,4 +139,41 @@ class CachedNetImage extends ImageProvider<CachedNetImage> {
 
   @override
   int get hashCode => url.hashCode;
+}
+
+/// Las miniaturas de YouTube son 16:9 (o 4:3 con franjas negras) y en los
+/// temas de YouTube Music la portada cuadrada va en el centro, entre dos
+/// bandas de color. Acá se recorta ese cuadrado central, así ninguna
+/// pantalla muestra las franjas.
+class YtCover {
+  static bool applies(String url) => url.contains('i.ytimg.com/vi/');
+
+  /// Cuadrado central de la zona útil de una imagen de [w]×[h].
+  static Rect crop(int w, int h) {
+    // En 4:3 la imagen real es 16:9 y el resto son franjas negras.
+    final useful = w / h < 1.5 ? math.min(h.toDouble(), w * 9 / 16) : h * 1.0;
+    final side = math.min(w.toDouble(), useful);
+    return Rect.fromLTWH((w - side) / 2, (h - side) / 2, side, side);
+  }
+
+  static Future<ImageInfo> load(String url, ImageDecoderCallback decode) async {
+    final bytes = await ImageDiskCache.load(url);
+    final codec = await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    final full = (await codec.getNextFrame()).image;
+    codec.dispose();
+    final src = crop(full.width, full.height);
+    final side = src.width.floor();
+    final rec = ui.PictureRecorder();
+    Canvas(rec).drawImageRect(
+      full,
+      src,
+      Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final pic = rec.endRecording();
+    final out = await pic.toImage(side, side);
+    pic.dispose();
+    full.dispose();
+    return ImageInfo(image: out, debugLabel: url);
+  }
 }

@@ -35,9 +35,12 @@ class Track {
   String thumbFor(int px) {
     final a = art;
     if (a != null) return sizedArt(a, px);
-    return px <= 200
-        ? 'https://i.ytimg.com/vi/$id/mqdefault.jpg'
-        : 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+    // De la miniatura se usa el cuadrado central: 180, 270 o 720 px.
+    return 'https://i.ytimg.com/vi/$id/${px <= 200
+        ? 'mqdefault'
+        : px <= 300
+        ? 'hqdefault'
+        : 'hq720'}.jpg';
   }
 
   static final _gSize = RegExp(r'=w\d+-h\d+[^/]*$');

@@ -45,7 +45,8 @@ void main() {
     test('YouTube: chica = mqdefault', () {
       const t = Track(id: 'dQw4w9WgXcQ', title: 'a', artist: 'b');
       expect(t.thumbFor(144), contains('mqdefault'));
-      expect(t.thumbFor(600), contains('hqdefault'));
+      expect(t.thumbFor(280), contains('hqdefault'));
+      expect(t.thumbFor(600), contains('hq720'));
     });
 
     test('Google: reescribe el tamaño', () {
