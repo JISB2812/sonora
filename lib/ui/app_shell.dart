@@ -397,16 +397,24 @@ class _AppShellState extends State<AppShell> {
     final scaffold = Scaffold(
       backgroundColor: skin == null ? null : Colors.transparent,
       body: SafeArea(
+        // Muchas TV recortan los bordes de la imagen.
+        minimum: DeviceInfo.form == DeviceForm.tv
+            ? const EdgeInsets.symmetric(horizontal: 24, vertical: 12)
+            : EdgeInsets.zero,
         child: wide
             ? Row(
                 children: [
                   FocusTraversalGroup(
                     child: NavigationRail(
+                      // En la TV no llega al borde: sin color propio.
+                      backgroundColor: DeviceInfo.form == DeviceForm.tv
+                          ? Colors.transparent
+                          : null,
                       selectedIndex: _tab,
                       onDestinationSelected: (i) => shellTab.value = i,
                       labelType: NavigationRailLabelType.all,
                       leading: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
+                        padding: EdgeInsets.symmetric(vertical: 8),
                         child: SonoraLogo(size: 40),
                       ),
                       destinations: [

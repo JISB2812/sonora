@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/mini_window.dart';
 import '../core/platform.dart';
@@ -34,6 +35,7 @@ class PlayerBar extends StatelessWidget {
     final t = p.current;
     if (t == null) return const SizedBox.shrink();
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wideBar;
+    final tv = DeviceInfo.form == DeviceForm.tv;
     final roomy = MediaQuery.sizeOf(context).width >= 1100;
 
     void openFull() => openNowPlaying(context);
@@ -122,7 +124,7 @@ class PlayerBar extends StatelessWidget {
 
     final sf = context.surface;
     final bar = Material(
-      color: wide ? sf.low : Colors.transparent,
+      color: wide && !tv ? sf.low : Colors.transparent,
       shape: wide
           ? Border(top: BorderSide(color: context.surface.hairline))
           : null,
@@ -149,12 +151,21 @@ class PlayerBar extends StatelessWidget {
                 ? Row(
                     children: [
                       Expanded(flex: 3, child: info),
-                      const Expanded(
-                        flex: 4,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [TransportControls(), SeekBar()],
-                        ),
+                      Expanded(
+                        flex: tv ? 5 : 4,
+                        // TV: en un solo renglón, para dejarle más alto al
+                        // contenido.
+                        child: tv
+                            ? const Row(
+                                children: [
+                                  TransportControls(),
+                                  Expanded(child: SeekBar()),
+                                ],
+                              )
+                            : const Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [TransportControls(), SeekBar()],
+                              ),
                       ),
                       // Ancho propio (no flexible): con todos los botones no
                       // entraba en ventanas de menos de 1200 px.

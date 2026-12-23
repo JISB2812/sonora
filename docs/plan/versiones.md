@@ -14,6 +14,7 @@
 | v1.42.0 | 2026-12-22 | Los 25 temas del PDF: 19 estilos nuevos, objeto central, barra, botón, visualizador, listas y Buscar por estilo | Publicada (b119) |
 | v1.43.0 | 2026-12-22 | Windows: arranque e instalación que no se cuelgan, probados en Windows antes de publicar; último perfil en celular, la TV toma el del celular; aviso de conexión sin falsas alarmas | Publicada (b121) |
 | v1.44.0 | 2026-12-23 | Los 34 estilos rehechos: superficies y paletas propias, fondos, objetos centrales, reproductor y selector con vista previa; portadas sin franjas | Publicada (b123) |
-| v1.45.0 | 2026-12-23 | Arranque más rápido: pedidos adelantados compartidos, primer resultado y foco preparados | En PR |
+| v1.45.0 | 2026-12-23 | Arranque más rápido: pedidos adelantados compartidos, primer resultado y foco preparados | Publicada (b125) |
+| v1.46.0 | 2026-12-23 | TV: márgenes seguros y barra de reproducción en un renglón; CI con tres intentos de descarga | En PR |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.
