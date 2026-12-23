@@ -287,21 +287,25 @@ class _SeekPainter extends CustomPainter {
           );
         }
       case SeekStyle.glitch:
+        // Barra con el canal cian corrido y dos cortes, siempre iguales para
+        // la misma canción.
         rail(2, rest);
         final rnd = math.Random(seed);
-        for (var i = x0; i < x; i += 12) {
-          final e = math.min(i + 9.0, x);
-          final d = rnd.nextInt(5) == 0 ? 4.0 : 0.0;
-          c.drawLine(
-            Offset(i - 1.5, y - 4 + d),
-            Offset(e - 1.5, y - 4 + d),
-            _line(b, 2.6),
+        final cuts = [for (var i = 0; i < 3; i++) 0.08 + rnd.nextDouble() * 0.8]
+          ..sort();
+        c.drawRect(
+          Rect.fromLTRB(x0, y - 5, math.max(x0, x - 5), y - 3),
+          _fill(b),
+        );
+        c.drawRect(Rect.fromLTRB(x0, y - 2, x, y + 3), _fill(a));
+        for (final k in cuts) {
+          final at = x0 + w * k;
+          if (at > x - 14) break;
+          c.drawRect(
+            Rect.fromLTRB(at, y - 6, at + 3, y + 4),
+            _fill(cs.surface),
           );
-          c.drawLine(
-            Offset(i + 1.5, y + 3 - d),
-            Offset(e + 1.5, y + 3 - d),
-            _line(a, 3.6),
-          );
+          c.drawRect(Rect.fromLTRB(at + 3, y + 4, at + 14, y + 6), _fill(b));
         }
         c.drawPath(
           Path()..addPolygon([
@@ -584,31 +588,22 @@ class _SeekPainter extends CustomPainter {
 /// Forma del botón según el estilo (hexágono, púa, sol, engranaje…).
 OutlinedBorder skinPlayShape(PlayStyle p) => switch (p) {
   PlayStyle.cuadrado => const RoundedRectangleBorder(),
-  PlayStyle.hexagono => const StarBorder.polygon(sides: 6),
+  PlayStyle.hexagono => const StarBorder.polygon(sides: 6, pointRounding: 0.12),
   PlayStyle.pua => const StarBorder.polygon(
     sides: 3,
     pointRounding: 0.55,
     rotation: 180,
   ),
   PlayStyle.madera => const RoundedRectangleBorder(
-    borderRadius: BorderRadius.only(
-      topLeft: Radius.circular(30),
-      topRight: Radius.circular(22),
-      bottomLeft: Radius.circular(24),
-      bottomRight: Radius.circular(34),
-    ),
+    borderRadius: BorderRadius.all(Radius.circular(26)),
   ),
-  PlayStyle.estallido => const StarBorder(points: 11, innerRadiusRatio: 0.78),
-  PlayStyle.engranaje => const StarBorder(
-    points: 12,
-    innerRadiusRatio: 0.84,
-    pointRounding: 0.35,
-  ),
-  PlayStyle.rombo => const StarBorder.polygon(sides: 4, pointRounding: 0.05),
+  PlayStyle.estallido => const StarBorder(points: 12, innerRadiusRatio: 0.82),
+  PlayStyle.rombo => const StarBorder.polygon(sides: 4),
   _ => const CircleBorder(),
 };
 
-/// Adorno que rodea al botón grande: rayos, laureles, vidrio, perilla.
+/// Cuerpo del botón grande dibujado con el material del estilo. El IconButton
+/// que va encima solo pone el ícono, el toque y el foco.
 class SkinPlayFrame extends StatelessWidget {
   const SkinPlayFrame({super.key, required this.look, required this.child});
   final SkinLook look;
@@ -616,110 +611,232 @@ class SkinPlayFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    painter: _PlayPainter(look.opts, Theme.of(context).colorScheme, false),
-    foregroundPainter: _PlayPainter(
-      look.opts,
-      Theme.of(context).colorScheme,
-      true,
-    ),
+    isComplex: true,
+    painter: _PlayPainter(look.opts, Theme.of(context).colorScheme),
     child: child,
   );
 }
 
 class _PlayPainter extends CustomPainter {
-  _PlayPainter(this.o, this.cs, this.front);
+  _PlayPainter(this.o, this.cs);
   final SkinOpts o;
   final ColorScheme cs;
-  final bool front;
+
+  /// Estilos planos: sin degradado ni sombra.
+  static const _flat = {'minimal', 'zen', 'club', 'matrix', 'bauhaus'};
 
   @override
   void paint(Canvas c, Size s) {
     final m = s.center(Offset.zero), r = s.shortestSide / 2;
-    final a = cs.primary, b = o.skin.fx.second ?? a;
-    switch (o.skin.fx.play) {
-      case PlayStyle.sol when !front:
-        for (var i = 0; i < 12; i++) {
-          final ang = i * math.pi / 6;
-          c.drawLine(
-            _polar(m, r * 1.10, ang),
-            _polar(m, r * (i.isEven ? 1.36 : 1.24), ang),
-            _line(i.isEven ? a : b, 4),
+    final a = cs.primary, b = o.second;
+    final kind = o.skin.fx.play;
+    final whole = Rect.fromCircle(center: m, radius: r);
+    final hi = Color.lerp(a, Colors.white, 0.24)!;
+    final lo = Color.lerp(a, Colors.black, 0.2)!;
+    Path shape(double k) =>
+        skinPlayShape(kind)
+            .getOuterPath(Rect.fromCircle(center: m, radius: r * k));
+
+    /// Cuerpo con sombra, dos tonos vecinos y filo de luz.
+    void body(Path p, {double shadow = 0.36}) {
+      _objShadow(c, p, r * 1.2, a: shadow);
+      c.drawPath(p, _objTone(whole, hi, lo));
+      _objBevel(c, p, 1.6, light: 0.5);
+    }
+
+    if (_flat.contains(o.skin.id)) {
+      c.drawPath(shape(1), _fill(a));
+      if (o.skin.fx.border >= 2) {
+        c.drawPath(shape(0.97), _line(o.skin.fx.ink ?? cs.onSurface, 2.5));
+      }
+      return;
+    }
+    switch (kind) {
+      case PlayStyle.circulo:
+        body(shape(1));
+      case PlayStyle.cuadrado:
+        // Tecla de arcade: luz y sombra en escalones.
+        const u = 4.0;
+        final q = whole.deflate(2);
+        Path step(Rect r) => Path()
+          ..addRect(Rect.fromLTRB(r.left + u, r.top, r.right - u, r.bottom))
+          ..addRect(Rect.fromLTRB(r.left, r.top + u, r.right, r.bottom - u));
+        c.drawPath(step(q.translate(0, 5)), _fill(Colors.black, 0.55));
+        c.drawPath(step(q), _fill(Color.lerp(a, Colors.black, 0.45)!));
+        c.drawPath(
+          step(Rect.fromLTRB(q.left, q.top, q.right, q.bottom - u * 1.5)),
+          _fill(a),
+        );
+        c.drawRect(
+          Rect.fromLTRB(
+            q.left + u * 2,
+            q.top + u,
+            q.right - u * 2,
+            q.top + u * 2,
+          ),
+          _fill(Color.lerp(a, Colors.white, 0.55)!),
+        );
+      case PlayStyle.hexagono:
+        c.drawPath(shape(1.1), _line(b, 1.6, 0.9));
+        body(shape(0.98));
+      case PlayStyle.pua:
+        body(shape(1.06), shadow: 0.42);
+        // Grabado que sigue el contorno de la púa.
+        c.drawPath(shape(0.84), _line(cs.onPrimary, 1.2, 0.28));
+      case PlayStyle.sol:
+        for (var i = 0; i < 16; i++) {
+          final ang = i * math.pi / 8;
+          final tip = _polar(m, r * (i.isEven ? 1.2 : 1.1), ang);
+          final p = _polar(m, r * 0.9, ang - 0.15);
+          final q = _polar(m, r * 0.9, ang + 0.15);
+          c.drawPath(
+            Path()..addPolygon([p, tip, q], true),
+            _fill(i.isEven ? a : b),
           );
         }
-      case PlayStyle.laurel when !front:
+        body(shape(0.92), shadow: 0.2);
+      case PlayStyle.laurel:
         for (final dir in [-1.0, 1.0]) {
-          for (var i = 0; i < 8; i++) {
-            final ang = math.pi / 2 - dir * (0.35 + i * 0.29);
-            // Hojas hacia afuera, con aire entre una y otra.
-            _leaf(
-              c,
-              _polar(m, r * 1.05, ang),
-              r * 0.4,
-              ang - dir * 0.85,
-              _fill(i.isEven ? a : b),
-            );
+          for (var i = 0; i < 9; i++) {
+            final ang = math.pi / 2 - dir * (0.22 + i * 0.27);
+            final along = ang - dir * math.pi / 2;
+            for (final d in [-0.55, 0.5]) {
+              _objLeaf(
+                c,
+                _polar(m, r * 1.02, ang),
+                r * (0.32 - i * 0.012),
+                along + dir * d,
+                a,
+              );
+            }
           }
         }
-      case PlayStyle.perilla when !front:
-        c.drawCircle(m, r * 1.14, _fill(o.skin.fx.ink ?? b));
-        for (var i = 0; i < 40; i++) {
-          final ang = i * math.pi / 20;
-          c.drawLine(
-            _polar(m, r * 1.05, ang),
-            _polar(m, r * 1.14, ang),
-            _line(Colors.black, 1.2, 0.35),
-          );
-        }
-      case PlayStyle.vidrio when front:
-        // Reflejo de vidrio: medialuna clara arriba y aro blanco.
-        final gloss = Rect.fromCenter(
-          center: m - Offset(0, r * 0.42),
-          width: r * 1.4,
-          height: r * 0.85,
+        final p = shape(0.86);
+        _objShadow(c, p, r, a: 0.4);
+        c.drawPath(p, _objMetal(whole, a, contrast: 0.7));
+        c.drawPath(shape(0.76), _line(Colors.black, 1.2, 0.28));
+        _objBevel(c, p, 1.6);
+      case PlayStyle.vidrio:
+        final p = shape(1);
+        _objShadow(
+          c,
+          p,
+          r * 1.1,
+          a: 0.34,
+          tint: Color.lerp(a, Colors.black, 0.5),
         );
-        c.drawOval(
+        c.drawPath(
+          p,
+          Paint()
+            ..shader = RadialGradient(
+              center: const Alignment(0, 0.75),
+              radius: 1.05,
+              colors: [
+                Color.lerp(a, Colors.white, 0.42)!,
+                a,
+                Color.lerp(a, Colors.black, 0.28)!,
+              ],
+              stops: const [0, 0.55, 1],
+            ).createShader(whole),
+        );
+        final gloss = Path.combine(
+          PathOperation.intersect,
+          _objCircle(m, r * 0.9),
+          Path()..addOval(
+            Rect.fromCenter(
+              center: m - Offset(0, r * 0.72),
+              width: r * 2.1,
+              height: r * 1.36,
+            ),
+          ),
+        );
+        c.drawPath(
           gloss,
           Paint()
             ..shader = LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.white.withValues(alpha: 0.6),
-                Colors.white.withValues(alpha: 0),
+                Colors.white.withValues(alpha: 0.72),
+                Colors.white.withValues(alpha: 0.1),
               ],
-            ).createShader(gloss),
+            ).createShader(gloss.getBounds()),
         );
-        c.drawCircle(m, r * 0.97, _line(Colors.white, 2.4, 0.85));
-      case PlayStyle.madera when front:
-        final grain = _line(Colors.black, 1.2, 0.16);
-        for (final d in [-0.5, -0.2, 0.25, 0.55]) {
+        c.drawCircle(m, r * 0.97, _line(Colors.white, 2.2, 0.85));
+        c.drawCircle(m, r, _line(Color.lerp(a, Colors.black, 0.3)!, 1, 0.6));
+      case PlayStyle.madera:
+        final p = shape(0.98);
+        body(p);
+        // Vetas dentro del contorno.
+        c
+          ..save()
+          ..clipPath(p);
+        for (var i = 0; i < 7; i++) {
+          final y = whole.top + r * (0.18 + i * 0.29);
           c.drawPath(
             Path()
-              ..moveTo(m.dx - r * 0.75, m.dy + r * d)
-              ..quadraticBezierTo(
-                m.dx,
-                m.dy + r * (d + 0.16),
-                m.dx + r * 0.75,
-                m.dy + r * d,
+              ..moveTo(whole.left, y)
+              ..cubicTo(
+                m.dx - r * 0.3,
+                y + r * (i.isEven ? 0.16 : -0.1),
+                m.dx + r * 0.3,
+                y - r * (i.isEven ? 0.12 : -0.14),
+                whole.right,
+                y + r * 0.05,
               ),
-            grain,
+            _line(Colors.black, i.isEven ? 1.3 : 0.8, 0.13),
           );
         }
-      case PlayStyle.hexagono ||
-              PlayStyle.rombo ||
-              PlayStyle.estallido ||
-              PlayStyle.engranaje
-          when !front:
-        final p = skinPlayShape(o.skin.fx.play)
-            .getOuterPath(Rect.fromCircle(center: m, radius: r * 1.17));
-        c.drawPath(
-          p,
-          o.skin.fx.play == PlayStyle.estallido
-              ? _fill(o.light ? const Color(0xFF141414) : b)
-              : _line(b, 2),
-        );
-      default:
-        break;
+        c.restore();
+      case PlayStyle.estallido:
+        const ink = Color(0xFF141414);
+        final p = shape(1.08);
+        c.drawPath(p.shift(const Offset(3, 4)), _fill(o.light ? b : ink));
+        c.drawPath(p, _fill(a));
+        c.drawPath(p, _line(ink, 2.6)..strokeJoin = StrokeJoin.miter);
+      case PlayStyle.engranaje:
+        final gear = _CorePainter._teeth(m, r * 1.12, r * 0.96, 18);
+        _objShadow(c, gear, r, a: 0.5);
+        c.drawPath(gear, _objMetal(whole, Color.lerp(a, Colors.black, 0.18)!));
+        c.drawCircle(m, r * 0.84, _line(Colors.black, 2, 0.35));
+        final cap = _objCircle(m, r * 0.8);
+        c.drawPath(cap, _objTone(whole, hi, a));
+        _objBevel(c, cap, 1.6);
+      case PlayStyle.rombo:
+        c.drawPath(shape(1.16), _line(b, 1.4));
+        _objShadow(c, shape(1.04), r, a: 0.4);
+        // Gema tallada: cada faceta recibe distinta luz.
+        final k = r * 1.04;
+        final pts = [
+          m - Offset(0, k),
+          m + Offset(k, 0),
+          m + Offset(0, k),
+          m - Offset(k, 0),
+        ];
+        for (final (i, t) in const [0.02, -0.24, -0.12, 0.26].indexed) {
+          c.drawPath(
+            Path()..addPolygon([m, pts[i], pts[(i + 1) % 4]], true),
+            _fill(Color.lerp(a, t < 0 ? Colors.black : Colors.white, t.abs())!),
+          );
+        }
+        c.drawPath(shape(0.8), _objTone(whole, hi, a));
+      case PlayStyle.perilla:
+        final ring = _objCircle(m, r * 1.06);
+        final metal = o.skin.fx.ink ?? b;
+        _objShadow(c, ring, r, a: 0.45);
+        c.drawPath(ring, _objMetal(whole, metal));
+        // Moleteado del canto.
+        for (var i = 0; i < 60; i++) {
+          final ang = i * math.pi / 30;
+          c.drawLine(
+            _polar(m, r * 0.95, ang),
+            _polar(m, r * 1.05, ang),
+            _line(Colors.black, 1, 0.3),
+          );
+        }
+        final cap = _objCircle(m, r * 0.88);
+        c.drawPath(cap, _objTone(whole, hi, lo));
+        _objBevel(c, cap, 2, light: 0.6);
     }
   }
 
@@ -951,8 +1068,7 @@ class _HeartPainter extends CustomPainter {
         c.drawPath(h, edge);
         c.drawPath(h.shift(const Offset(0.9, -0.7)), _line(a, 0.9, 0.7));
       case HeartStyle.contorno:
-        if (on) c.drawPath(h, _line(a, 5, 0.28));
-        if (on) c.drawPath(_heart(m, r * 0.5), _fill(a));
+        if (on) c.drawPath(h, _fill(a));
         c.drawPath(h, edge);
       case HeartStyle.clasico:
         break;
@@ -1054,41 +1170,63 @@ class _VizPainter extends CustomPainter {
           c.drawPath(p, _line(k == 1 ? a : b, sw, al));
         }
       case VizStyle.vu:
-        // Dos agujas, izquierda y derecha.
-        final vw = math.min(s.width / 2 - 8, 150.0);
+        // Dos medidores de aguja, izquierda y derecha.
+        final vw = (s.width - 10) / 2;
         for (final d in [0, 1]) {
-          final r = Rect.fromLTWH(
-            s.width / 2 + (d == 0 ? -vw - 5 : 5),
-            0,
-            vw,
-            s.height,
+          final r = Rect.fromLTWH(d * (vw + 10), 0, vw, s.height);
+          final face = RRect.fromRectAndRadius(r, const Radius.circular(6));
+          c.drawRRect(
+            face,
+            _objTone(r, const Color(0xFFFBE9BC), const Color(0xFFE8C67C)),
           );
-          final face = RRect.fromRectAndRadius(r, const Radius.circular(5));
-          c.drawRRect(face, _fill(const Color(0xFFF3D38A)));
-          c.drawRRect(face, _line(o.skin.fx.ink ?? a, 2));
-          final pivot = Offset(r.center.dx, r.bottom + s.height * 0.35);
-          final len = s.height * 1.14;
+          const wide = 0.62;
+          final len = math.min(vw * 0.72, s.height * 3.2);
+          final pivot = Offset(r.center.dx, s.height * 0.24 + len);
+          double at(double k) => -math.pi / 2 - wide + 2 * wide * k;
           c
             ..save()
             ..clipRRect(face);
-          for (var i = 0; i <= 10; i++) {
-            final ang = -math.pi / 2 - 0.85 + i * 0.17;
+          final arc = Rect.fromCircle(center: pivot, radius: len);
+          c.drawArc(arc, at(0), 2 * wide * 0.72, false, _line(_vuInk, 1.4));
+          c.drawArc(
+            arc,
+            at(0.72),
+            2 * wide * 0.28,
+            false,
+            _line(const Color(0xFFB3261E), 2.6),
+          );
+          for (var i = 0; i <= 20; i++) {
+            final k = i / 20;
             c.drawLine(
-              _polar(pivot, len, ang),
-              _polar(pivot, len - (i.isEven ? 6 : 3), ang),
-              _line(
-                i > 7 ? const Color(0xFFB3261E) : const Color(0xFF3B2814),
-                1.4,
-              ),
+              _polar(pivot, len, at(k)),
+              _polar(pivot, len + (i % 5 == 0 ? 6 : 3.5), at(k)),
+              _line(k > 0.72 ? const Color(0xFFB3261E) : _vuInk, 1.1),
             );
           }
           final lv = playing ? _lvl(2 + d * 5) : 0.0;
-          c.drawLine(
-            pivot,
-            _polar(pivot, len * 0.98, -math.pi / 2 - 0.85 + 1.7 * lv),
-            _line(const Color(0xFF1B120A), 1.8),
+          c
+            ..drawLine(
+              pivot + const Offset(1.5, 2),
+              _polar(pivot, len + 3, at(lv)) + const Offset(1.5, 2),
+              _line(Colors.black, 1.6, 0.18),
+            )
+            ..drawLine(
+              pivot,
+              _polar(pivot, len + 3, at(lv)),
+              _line(const Color(0xFF1B120A), 1.6),
+            );
+          // Vidrio.
+          c.drawRect(
+            Rect.fromLTWH(r.left, 0, vw, s.height * 0.42),
+            _fill(Colors.white, 0.16),
           );
           c.restore();
+          c.drawRRect(
+            face.deflate(1),
+            _objMetal(r, o.skin.fx.ink ?? a)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2,
+          );
         }
       case VizStyle.rayo:
         final step = playing ? (t * 12).floor() : 0;
@@ -1124,22 +1262,42 @@ class _VizPainter extends CustomPainter {
           );
         }
       case VizStyle.notas:
-        for (var i = -2; i <= 2; i++) {
-          c.drawLine(
-            Offset(0, mid + i * 5),
-            Offset(s.width, mid + i * 5),
-            _line(o.skin.fx.ink ?? a, 0.8, 0.6),
+        // Teclado de piano: se encienden las teclas que suenan.
+        final keys = (s.width / 13).round();
+        final kw = s.width / keys;
+        final ink = o.skin.fx.ink ?? a;
+        for (var i = 0; i < keys; i++) {
+          final lv = playing ? _lvl(i * 3) : 0.0;
+          final r = Rect.fromLTWH(i * kw + 0.6, 0, kw - 1.2, s.height);
+          c.drawRRect(
+            RRect.fromRectAndCorners(
+              r,
+              bottomLeft: const Radius.circular(2.5),
+              bottomRight: const Radius.circular(2.5),
+            ),
+            _fill(
+              Color.lerp(
+                const Color(0xFF2A3A5C),
+                a,
+                ((lv - 0.62) * 4).clamp(0, 1),
+              )!,
+            ),
           );
         }
-        for (var i = 0; i < n; i++) {
-          final at = Offset((i + 0.5) * w, mid + 10 - 20 * _lvl(i));
-          c.drawOval(
-            Rect.fromCenter(center: at, width: 6.5, height: 5),
-            _fill(i.isEven ? a : b),
+        for (var i = 0; i < keys - 1; i++) {
+          // Grupos de dos y tres teclas negras, como en un piano.
+          if (const {2, 6}.contains(i % 7)) continue;
+          final lv = playing ? _lvl(i * 5 + 1) : 0.0;
+          c.drawRect(
+            Rect.fromLTWH((i + 1) * kw - kw * 0.3, 0, kw * 0.6, s.height * 0.6),
+            _fill(lv > 0.86 ? b : const Color(0xFF060D1B)),
           );
         }
+        c.drawRect(Rect.fromLTWH(0, 0, s.width, 1.6), _fill(ink));
     }
   }
+
+  static const _vuInk = Color(0xFF3B2814);
 
   @override
   bool shouldRepaint(_VizPainter old) =>
