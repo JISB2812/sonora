@@ -1,0 +1,20 @@
+name: Diagnóstico Windows
+on:
+  push:
+    branches: [diag-windows]
+permissions:
+  contents: write
+jobs:
+  abrir:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          curl.exe -sSfL -o setup.exe https://github.com/JISB2812/sonora/releases/download/b119/sonora-windows-setup.exe
+          ./tools/windows_smoke.ps1 -Setup ./setup.exe -Out capturas
+      - if: always()
+        shell: bash
+        run: |
+          git config user.name ci; git config user.email ci@users.noreply.github.com
+          git checkout --orphan diag-windows-capturas; git rm -rfq --cached . ; git add -f capturas; git commit -qm "capturas"; git push -f origin diag-windows-capturas
