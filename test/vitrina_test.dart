@@ -251,6 +251,7 @@ void main() {
         }
         testWidgets('${skin.id} · ${e.key} · ${f.key.name}', (t) async {
           late Widget w;
+          debugDisableShadows = _shots == null;
           await t.runAsync(() async => w = await build(skin.id, f.key));
           t.view.devicePixelRatio = _shots == null ? 1 : 1.5;
           t.view.physicalSize = f.value * t.view.devicePixelRatio;
@@ -274,6 +275,7 @@ void main() {
                 ..writeAsBytesSync(png!.buffer.asUint8List());
             });
           }
+          debugDisableShadows = true;
           await t.pumpWidget(const SizedBox());
           await t.pump(const Duration(minutes: 3));
         });
