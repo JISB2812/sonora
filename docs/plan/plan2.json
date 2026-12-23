@@ -2980,7 +2980,8 @@
   "q": "Enviar a Chromecast/Google TV desde el celular.",
   "w": "Muchos hogares tienen Cast; complementa Connect.",
   "h": "cast plugin + proxy con CORS; receptor por defecto.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.47"
  },
  {
   "c": 6,

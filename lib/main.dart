@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'core/audio_handler.dart';
 import 'core/audio_focus.dart';
 import 'core/auto_backup.dart';
+import 'core/cast/cast_service.dart';
 import 'core/connect_service.dart';
 import 'core/device_form.dart';
 import 'core/diag.dart';
@@ -119,6 +120,7 @@ Future<void> _start(Stopwatch launch) async {
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
+  final cast = CastService(player);
   source.helper = connect.resolveViaController;
   source.preferHelper = DeviceInfo.form == DeviceForm.tv;
   final sync = SyncService(connect, library);
@@ -173,6 +175,7 @@ Future<void> _start(Stopwatch launch) async {
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),
+        ChangeNotifierProvider.value(value: cast),
         ChangeNotifierProvider.value(value: sync),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: net),

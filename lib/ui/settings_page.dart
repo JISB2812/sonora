@@ -1319,6 +1319,13 @@ class _FaqPage extends StatelessWidget {
           'Ajustes › Dispositivo y conexión para controlar uno desde el otro.',
     ),
     (
+      '¿Puedo enviar la música a un Chromecast?',
+      'Sí, sin instalar nada en la TV: tocá el botón de dispositivos del '
+          'reproductor y elegí tu Chromecast o Google TV. El audio sale de este '
+          'equipo, así que tiene que seguir encendido y en la misma Wi-Fi. El '
+          'ecualizador y los efectos no se aplican allí.',
+    ),
+    (
       '¿Cómo se actualiza?',
       'En Android se actualiza sola cada 6 horas (o con "Buscar ahora"). '
           'En Windows, descarga la última versión desde GitHub.',
