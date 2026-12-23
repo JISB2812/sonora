@@ -50,6 +50,14 @@ class LibraryDb {
     }
   }
 
+  /// Perfil que escuchó música por última vez en este equipo.
+  String? lastListener() {
+    final r = db.select(
+      'SELECT profile_id FROM plays ORDER BY at DESC, id DESC LIMIT 1',
+    );
+    return r.isEmpty ? null : r.first['profile_id'] as String;
+  }
+
   static final List<List<String>> _steps = [
     // v1: esquema inicial.
     [

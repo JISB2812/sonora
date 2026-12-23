@@ -27,7 +27,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=yes
+CloseApplications=force
+RestartApplications=no
+MinVersion=10.0
+SetupLogging=yes
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -42,6 +45,19 @@ Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 Name: "{group}\Sonora"; Filename: "{app}\sonora.exe"
 Name: "{group}\Desinstalar Sonora"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Sonora"; Filename: "{app}\sonora.exe"; Tasks: desktopicon
+
+[Code]
+{ Una Sonora que quedó abierta (aun sin ventana) bloquea sus archivos y la
+  instalación fallaba con "Acceso denegado": se cierra antes de copiar. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  R: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM sonora.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  if R = 0 then
+    Sleep(1500);
+  Result := '';
+end;
 
 [Run]
 Filename: "{app}\sonora.exe"; Description: "Abrir Sonora"; Flags: nowait postinstall skipifsilent

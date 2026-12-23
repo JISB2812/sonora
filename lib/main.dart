@@ -27,6 +27,7 @@ import 'core/image_cache.dart';
 import 'core/net_status.dart';
 import 'core/lyrics.dart';
 import 'core/settings.dart';
+import 'core/startup_guard.dart';
 import 'core/sync_service.dart';
 import 'core/library.dart';
 import 'core/mini_window.dart';
@@ -41,15 +42,14 @@ import 'ui/kit/components.dart';
 import 'ui/notices.dart';
 import 'ui/profiles_page.dart';
 import 'ui/player_skins.dart' show SkinOpts;
+import 'ui/startup_error.dart';
 import 'ui/theme.dart';
 import 'ui/welcome_page.dart';
 
 Future<void> main() async {
   final launch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
   await Diag.attachFile();
-  await QualityMetrics.load();
   // Errores no capturados: quedan en el registro técnico en vez de perderse.
   FlutterError.onError = (d) {
     Diag.log('error de interfaz: ${d.exceptionAsString()}');
@@ -62,6 +62,39 @@ Future<void> main() async {
     Diag.log('error no capturado: $e');
     return true;
   };
+  await _boot(launch);
+}
+
+/// Arranca la app. Si algo falla muestra el motivo con opciones, en vez de
+/// quedar abierta sin ventana (pasaba en la PC con ajustes dañados).
+Future<void> _boot(Stopwatch launch) async {
+  try {
+    await _start(launch);
+  } catch (e, st) {
+    Diag.log(
+      'no se pudo arrancar: $e\n${'$st'.split('\n').take(6).join('\n')}',
+    );
+    runApp(
+      StartupErrorApp(
+        key: UniqueKey(),
+        error: e,
+        onRetry: () => _boot(launch),
+        onReset: kIsWeb
+            ? null
+            : () async {
+                final to = await StartupGuard.setAside();
+                Diag.log('datos apartados en $to');
+                await _boot(launch);
+              },
+      ),
+    );
+  }
+}
+
+Future<void> _start(Stopwatch launch) async {
+  MediaKit.ensureInitialized();
+  await StartupGuard.repairPrefs();
+  await QualityMetrics.load();
   await ImageDiskCache.init();
   unawaited(Cleanup.run(kBuild));
   await MiniWindow.init();
@@ -75,6 +108,9 @@ Future<void> main() async {
   await settings.load();
   bindProfileSettings(library, settings);
   await DeviceInfo.init();
+  // La TV es de todos: pregunta «¿Quién escucha?». En los equipos personales
+  // se entra directo con el último perfil.
+  if (DeviceInfo.form != DeviceForm.tv) library.resumeLast();
   final source = MusicSource()..stats = library.db;
   final downloads = Downloads(source, settings, library.db);
   await downloads.load();

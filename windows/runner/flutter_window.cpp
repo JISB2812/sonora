@@ -4,6 +4,11 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
+namespace {
+constexpr UINT_PTR kShowTimer = 0x50A;
+constexpr UINT kShowTimeoutMs = 6000;
+}  // namespace
+
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
@@ -28,8 +33,12 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    KillTimer(GetHandle(), kShowTimer);
     this->Show();
   });
+  // Si el primer cuadro no llega, la ventana se muestra igual: una app
+  // abierta sin ventana parece que "no abre" y traba al instalador.
+  SetTimer(GetHandle(), kShowTimer, kShowTimeoutMs, nullptr);
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -62,6 +71,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_TIMER:
+      if (wparam == kShowTimer) {
+        KillTimer(hwnd, kShowTimer);
+        Show();
+        return 0;
+      }
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

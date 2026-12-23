@@ -562,7 +562,8 @@ class ConnectService extends ChangeNotifier {
     }
     final from = req.uri.queryParameters['id'] ?? '';
     final who = req.uri.queryParameters['name'] ?? ip.address;
-    if (from.isEmpty || !trusted.contains(from)) {
+    final known = from.isNotEmpty && trusted.contains(from);
+    if (!known) {
       // TV (o si se eligió así): acepta sola a los equipos de la misma Wi-Fi,
       // sin tener que contestar con el control remoto.
       final ok = autoAccept || await _askPermission(from, who);
@@ -590,6 +591,10 @@ class ConnectService extends ChangeNotifier {
         if (m == null) return;
         if (m['t'] == 'resolved') {
           _resolving.remove(m['rid'])?.complete(m);
+          return;
+        }
+        if (m['t'] == 'profile') {
+          _onPerson(m['name'], known: known);
           return;
         }
         _onCommand(m);
@@ -706,6 +711,24 @@ class ConnectService extends ChangeNotifier {
   List<Track> _tracks(Object? raw) => (raw as List)
       .map((e) => Track.fromJson(e as Map<String, dynamic>))
       .toList();
+
+  /// Alguien se conectó con su celular: la TV entra con su perfil. Si ya hay
+  /// música sonando no se corta ni se cambia la sesión de quien escucha.
+  void _onPerson(Object? name, {required bool known}) {
+    final lib = player.library;
+    if (name is! String || DeviceInfo.form != DeviceForm.tv) return;
+    if (player.playing && lib.current != null) return;
+    // Un perfil con PIN solo se abre desde un equipo que ya tenía permiso.
+    if (!known && (lib.personNamed(name)?.hasPin ?? false)) return;
+    lib.switchToPerson(name);
+  }
+
+  /// Le cuenta al equipo controlado quién está usando este.
+  void _sendPerson(WebSocket ws) {
+    final who = player.library.current;
+    if (who == null || player.library.isGuest(who)) return;
+    ws.add(jsonEncode({'t': 'profile', 'name': who.name}));
+  }
 
   Future<void> _onCommand(Map<String, dynamic> m) async {
     // Si este equipo controlaba otro, recibir el control tiene prioridad.
@@ -857,6 +880,7 @@ class ConnectService extends ChangeNotifier {
       final ws = await _open(d, const Duration(seconds: 35));
       final link = _WsLink(d.name, ws);
       _listen(d, link);
+      _sendPerson(ws);
       await player.attachRemote(link);
     } finally {
       connectingTo = null;

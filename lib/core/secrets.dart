@@ -17,7 +17,7 @@ class Secrets {
     final plain = p.getString(key) ?? '';
     if (!_ok) return plain;
     try {
-      final v = await _store.read(key: key);
+      final v = await _store.read(key: key).timeout(const Duration(seconds: 5));
       if (plain.isNotEmpty) {
         await _store.write(key: key, value: plain);
         await p.remove(key);
