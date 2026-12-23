@@ -576,8 +576,8 @@
   "q": "Tarjetas 1,5×, foco con escala 1,08 + borde 3 px + brillo, márgenes de seguridad 5 %.",
   "w": "Legibilidad a 3 m y overscan de TVs TCL.",
   "h": "TvTheme dedicado; SafeArea de overscan 48/27 px.",
-  "estado": "Parcial",
-  "since": "1.23"
+  "estado": "Hecho",
+  "since": "1.46"
  },
  {
   "c": 1,
