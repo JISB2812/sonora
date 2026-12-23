@@ -303,6 +303,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 Text(
                   p.isRemote
                       ? 'En ${p.remoteName}'
+                      : p.loading
+                      ? 'Preparando…'
                       : p.queueSource == null
                       ? 'Reproduciendo'
                       : 'Desde ${p.queueSource}',

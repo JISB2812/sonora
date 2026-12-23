@@ -413,6 +413,14 @@ class PlayerController extends ChangeNotifier {
     await _playAt(i);
   }
 
+  /// Prepara [t] porque es probable que la toquen (primer resultado, foco del
+  /// control remoto…): al tocarla ya está lista la dirección.
+  void warm(Track t) {
+    if (!t.isSong || t.url != null || isRemote || current == t) return;
+    if (downloads.localPath(t.id) != null) return;
+    source.prefetch(t.id, settings.quality);
+  }
+
   Future<void> _playAt(
     int i, {
     Duration startAt = Duration.zero,

@@ -362,7 +362,15 @@ class MusicSource {
       _urlCache.remove(key);
       final sw = Stopwatch()..start();
       try {
-        r = await _resolveAudio(id, quality: quality, skipNative: skipNative);
+        // Si ya se estaba pidiendo por adelantado, se espera ese pedido: antes
+        // tocar la canción lo empezaba de nuevo desde cero.
+        r = skipNative
+            ? await _resolveAudio(id, quality: quality, skipNative: true)
+            : await (_inflight[key] ??= resolveUrl(id, quality).whenComplete(
+                () {
+                  _inflight.remove(key);
+                },
+              ));
       } catch (e) {
         Diag.log('audio $id: sin URL (${sw.elapsedMilliseconds} ms): $e');
         rethrow;
@@ -383,6 +391,12 @@ class MusicSource {
   }
 
   final Map<String, (AudioSource, DateTime)> _urlCache = {};
+  final Map<String, Future<AudioSource>> _inflight = {};
+
+  /// Pide la dirección a los extractores (se reemplaza en las pruebas).
+  @visibleForTesting
+  Future<AudioSource> resolveUrl(String id, AudioQuality quality) =>
+      _resolveAudio(id, quality: quality, skipNative: false);
   DateTime? _explodeBlockedUntil;
 
   /// Cola de resolución anticipada (plan 2 · 05.24): hasta 2 a la vez, sin
