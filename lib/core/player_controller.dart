@@ -205,6 +205,9 @@ class PlayerController extends ChangeNotifier {
   static const maxFailStreak = 3;
   RemoteLink? remote;
 
+  /// Volumen de este equipo antes de pasar la música a otro.
+  double? _hereVolume;
+
   bool get isRemote => remote != null;
   String? get remoteName => remote?.name;
 
@@ -278,6 +281,7 @@ class PlayerController extends ChangeNotifier {
     final pos = position;
     final wasPlaying = playing || current == null;
     if (!isRemote) {
+      _hereVolume = volume;
       // Descarta lo que estuviera cargando aquí: suena en el otro equipo.
       _loadToken++;
       _watchdog?.cancel();
@@ -304,6 +308,8 @@ class PlayerController extends ChangeNotifier {
     remote = null;
     final pos = position;
     final wasPlaying = playing;
+    // El volumen de la TV es de la TV: aquí vuelve el que había.
+    volume = _hereVolume ?? volume;
     link.send({'t': 'cmd', 'c': 'pause'});
     await link.close();
     if (!resumeHere) {
@@ -320,13 +326,12 @@ class PlayerController extends ChangeNotifier {
 
   /// Estado recibido del dispositivo remoto.
   void applyRemoteState(Map<String, dynamic> m) {
-    queue
-      ..clear()
-      ..addAll(
-        (m['queue'] as List).map(
-          (e) => Track.fromJson(e as Map<String, dynamic>),
-        ),
-      );
+    // Sin 'queue', la cola no cambió.
+    if (m['queue'] case final List q) {
+      queue
+        ..clear()
+        ..addAll(q.map((e) => Track.fromJson(e as Map<String, dynamic>)));
+    }
     index = (m['index'] as num).toInt();
     playing = m['playing'] as bool;
     loading = m['loading'] as bool? ?? false;
@@ -989,6 +994,9 @@ class PlayerController extends ChangeNotifier {
 
   /// Cambia con cada aviso importante (la app lo muestra unos segundos).
   final ValueNotifier<PlayerNotice?> lastNotice = ValueNotifier(null);
+
+  /// Aviso de otro equipo al que se le envía la música.
+  void notify(String message) => _notice(message);
 
   void _notice(String message, {bool toast = true}) {
     final n = PlayerNotice(message, current?.title ?? '', toast: toast);

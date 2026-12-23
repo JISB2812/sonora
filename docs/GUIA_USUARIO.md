@@ -19,6 +19,7 @@
 - **Sonido:** botón de sonido en el reproductor (ecualizador, realce, modo noche).
 - **Radio y podcasts:** pestaña Radio.
 - **Controlar otro equipo:** Ajustes › Dispositivo y conexión (misma Wi-Fi).
+- **Chromecast y Google TV:** botón de dispositivos del reproductor › elegí la TV (misma Wi-Fi, sin instalar nada allí). Este equipo tiene que seguir encendido.
 - **Teclado (PC):** pulsa F1 para ver los atajos.
 - **Gestos:** desliza la portada para cambiar de canción; desliza hacia abajo para cerrar el reproductor.
 - **Artistas:** toca un artista (o ⋮ › Ir al artista) para ver sus populares, su radio y seguirlo.

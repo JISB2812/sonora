@@ -18,6 +18,7 @@ Sonora no tiene cuentas, anuncios ni analíticas. No hay un servidor de Sonora q
 - **ListenBrainz:** solo si ponés tu token: las canciones que escuchás.
 - **GitHub:** la app consulta si hay versiones nuevas. "Enviar una idea o un problema" abre un formulario en tu navegador; vos decidís si lo enviás (incluye las últimas líneas del registro técnico, sin enlaces ni claves).
 - **Otros equipos de tu Wi-Fi (Connect):** solo los que permitís (Ajustes › Dispositivo › Equipos con permiso). Sonora rechaza pedidos de páginas web de la red y mensajes inválidos.
+- **Chromecast:** solo si le enviás música: recibe el audio, el título, el artista y la portada. El receptor que lo reproduce es de Google.
 
 ## Borrar tus datos
 Ajustes › Perfiles › Borrar los datos del perfil, o desinstalar la app.

@@ -16,6 +16,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sonora/core/cast/cast_discovery.dart';
+import 'package:sonora/core/cast/cast_service.dart';
 import 'package:sonora/core/connect_service.dart';
 import 'package:sonora/core/device_form.dart';
 import 'package:sonora/core/downloads.dart';
@@ -35,6 +37,7 @@ import 'package:sonora/ui/notices.dart';
 import 'package:sonora/ui/now_playing.dart';
 import 'package:sonora/ui/player_skins.dart';
 import 'package:sonora/ui/app_shell.dart';
+import 'package:sonora/ui/devices_sheet.dart';
 
 import 'player_controller_test.dart' show FakeEngine, FakeSource;
 
@@ -157,7 +160,7 @@ void main() {
         );
       }
     }
-    final connect = ConnectService(p);
+    final connect = ConnectService(p)..deviceName = 'Celular de Ana';
     return MultiProvider(
       providers: [
         Provider<MusicSource>.value(value: source),
@@ -167,6 +170,18 @@ void main() {
         ChangeNotifierProvider.value(value: lib),
         ChangeNotifierProvider.value(value: p),
         ChangeNotifierProvider.value(value: connect),
+        ChangeNotifierProvider(
+          create: (_) => CastService(p)
+            ..add(const CastDevice(id: '1', name: 'Living', host: '10.0.0.2'))
+            ..add(
+              const CastDevice(
+                id: '2',
+                name: 'Parlante de la cocina con nombre largo',
+                host: '10.0.0.3',
+                hasScreen: false,
+              ),
+            ),
+        ),
         ChangeNotifierProvider(create: (_) => SyncService(connect, lib)),
         ChangeNotifierProvider(create: (_) => Updater()),
         ChangeNotifierProvider(
@@ -223,6 +238,8 @@ void main() {
     'ajustes': (t) async => shellTab.value = 4,
     'sonando': (t) async => push(const NowPlayingPage()),
     'estilos': openStyles,
+    'equipos': (t) async =>
+        unawaited(showDevicesSheet(navigatorKey.currentContext!)),
     'estilos2': (t) async {
       await openStyles(t);
       await settle(t);
@@ -266,7 +283,11 @@ void main() {
       for (final e in screens.entries) {
         if (wantScreens != null
             ? !wantScreens.contains(e.key)
-            : !const {'inicio', 'ajustes'}.contains(e.key)) {
+            : !{
+                'inicio',
+                'ajustes',
+                if (skin.id == 'original') 'equipos',
+              }.contains(e.key)) {
           continue;
         }
         testWidgets('${skin.id} · ${e.key} · ${f.key.name}', (t) async {

@@ -72,6 +72,8 @@ Reproductor de música ligero para **Android**, **Android TV / Google TV** y **W
 ## Conexión entre dispositivos
 Con Sonora abierta en varios equipos de la misma red Wi-Fi, toca el icono de transmitir (🔊) y elige otro dispositivo: la cola y la posición pasan a ese equipo y este queda como control remoto (play/pausa, saltar, volumen, cola). Descubrimiento por UDP broadcast (puerto 47812) y control por WebSocket. En Windows, permite el acceso en el aviso del firewall.
 
+**Chromecast y Google TV (sin Sonora instalada):** aparecen en la misma lista. Sonora habla el protocolo de Google Cast (`lib/core/cast/`), abre el receptor de Google en la TV y le sirve el audio desde este equipo por la red local, con una dirección al azar que existe solo mientras dura la conexión.
+
 ## Autoactualización (Android y Android TV)
 Cada push a `main` publica una Release `bN` con los APK. La app revisa la última Release al abrir y cada 6 h, descarga el APK de su arquitectura y abre el instalador (Android exige confirmar la instalación y permitir "instalar apps desconocidas" la primera vez).
 

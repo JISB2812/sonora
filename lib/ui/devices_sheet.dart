@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/cast/cast_service.dart';
 import '../core/connect_service.dart';
 import '../core/library.dart';
 import '../core/updater.dart' show kBuild;
@@ -12,6 +15,9 @@ import 'sync_section.dart';
 Future<void> showDevicesSheet(BuildContext context) => showModalBottomSheet(
   context: context,
   showDragHandle: true,
+  // Con varios equipos la lista no entra en media pantalla.
+  isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => const _DevicesSheet(),
 );
 
@@ -45,13 +51,16 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     super.initState();
     final c = context.read<ConnectService>();
     c.announceNow();
+    // (Avisa a la lista, que en este momento todavía se está armando.)
+    final cast = context.read<CastService>();
+    scheduleMicrotask(cast.search);
     // Si en 2 s no apareció nadie por aviso, se recorre la red.
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted && c.visibleDevices.isEmpty) c.scan();
     });
   }
 
-  Future<void> _byIp(ConnectService c) async {
+  Future<void> _byIp(ConnectService c, CastService cast) async {
     final ctl = TextEditingController();
     final msg = ScaffoldMessenger.of(context);
     final ip = await showDialog<String>(
@@ -64,7 +73,10 @@ class _DevicesSheetState extends State<_DevicesSheet> {
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
             hintText: '192.168.1.50',
-            helperText: 'La TV la muestra en Ajustes › Dispositivo y conexión',
+            helperText:
+                'La TV la muestra en Ajustes › Dispositivo y conexión. '
+                'También sirve la de un Chromecast',
+            helperMaxLines: 3,
           ),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
@@ -81,13 +93,15 @@ class _DevicesSheetState extends State<_DevicesSheet> {
       ),
     );
     if (ip == null || ip.trim().isEmpty) return;
-    final ok = await c.addByIp(ip);
+    final found = await Future.wait([c.addByIp(ip), cast.addByIp(ip)]);
+    final ok = found.contains(true);
     msg.showSnackBar(
       SnackBar(
         content: Text(
           ok
-              ? 'Equipo encontrado: tócalo en la lista'
-              : 'No hay Sonora en $ip (¿misma Wi-Fi y app abierta?)',
+              ? 'Equipo encontrado: tocalo en la lista'
+              : 'No hay Sonora ni Chromecast en $ip '
+                    '(¿misma Wi-Fi y app abierta?)',
         ),
       ),
     );
@@ -102,12 +116,15 @@ class _DevicesSheetState extends State<_DevicesSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ConnectService>();
+    final cast = context.watch<CastService>();
+    final here = cast.connected;
+    final busy = c.scanning || cast.searching;
     final p = context.watch<PlayerController>();
     final sync = context.watch<SyncService>();
     final lib = context.read<Library>();
     final accent = Theme.of(context).colorScheme.primary;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -142,11 +159,11 @@ class _DevicesSheetState extends State<_DevicesSheet> {
               ListTile(
                 leading: Icon(
                   _icon(d.kind),
-                  color: p.remoteName == d.name ? accent : null,
+                  color: here == null && p.remoteName == d.name ? accent : null,
                 ),
                 title: Text(d.name),
                 subtitle: Text(
-                  p.remoteName == d.name
+                  here == null && p.remoteName == d.name
                       ? 'Conectado'
                       : c.connectingTo == d.id
                       ? 'Aceptá el permiso en ${d.name}…'
@@ -158,7 +175,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                       ? 'Vinculado · mismo historial'
                       : 'Tocá para poner música allí',
                 ),
-                selected: p.remoteName == d.name,
+                selected: here == null && p.remoteName == d.name,
                 trailing: c.connectingTo == d.id
                     ? const SizedBox(
                         width: 20,
@@ -220,14 +237,52 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                   }
                 },
               ),
-            if (c.visibleDevices.isEmpty)
+            for (final d in cast.devices)
+              ListTile(
+                leading: Icon(
+                  d.hasScreen ? Icons.cast : Icons.speaker,
+                  color: here?.id == d.id ? accent : null,
+                ),
+                title: Text(d.name),
+                subtitle: Text(
+                  here?.id == d.id
+                      ? 'Conectado · Google Cast'
+                      : cast.connectingTo == d.id
+                      ? 'Conectando…'
+                      : 'Google Cast · no hace falta instalar Sonora',
+                ),
+                selected: here?.id == d.id,
+                trailing: cast.connectingTo == d.id
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: here?.id == d.id
+                    ? null
+                    : () async {
+                        final nav = Navigator.of(context);
+                        final msg = ScaffoldMessenger.of(context);
+                        try {
+                          await cast.connectTo(d);
+                          if (mounted) nav.pop();
+                        } catch (e) {
+                          msg.showSnackBar(
+                            SnackBar(content: Text('No se pudo conectar: $e')),
+                          );
+                        }
+                      },
+              ),
+            if (c.visibleDevices.isEmpty && cast.devices.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  c.scanning
+                  busy
                       ? 'Buscando en toda la red Wi-Fi…'
-                      : 'No aparece ningún equipo. Abrí Sonora en la TV '
-                            '(misma Wi-Fi) y tocá «Buscar de nuevo».',
+                      : 'No aparece ningún equipo. Prendé el Chromecast o abrí '
+                            'Sonora en la TV (misma Wi-Fi) y tocá «Buscar de '
+                            'nuevo».',
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -239,13 +294,14 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                 spacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: c.scanning
+                    onPressed: busy
                         ? null
                         : () {
                             c.announceNow();
                             c.scan();
+                            cast.search(deep: true);
                           },
-                    icon: c.scanning
+                    icon: busy
                         ? const SizedBox(
                             width: 16,
                             height: 16,
@@ -255,7 +311,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                     label: const Text('Buscar de nuevo'),
                   ),
                   TextButton.icon(
-                    onPressed: () => _byIp(c),
+                    onPressed: () => _byIp(c, cast),
                     icon: const Icon(Icons.lan_outlined),
                     label: const Text('Conectar por IP'),
                   ),
