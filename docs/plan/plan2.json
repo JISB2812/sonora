@@ -666,7 +666,8 @@
   "q": "Vista previa real (miniatura renderizada) de cada skin en el selector.",
   "w": "Elegir con imágenes reales, no nombres.",
   "h": "RepaintBoundary.toImage en caché al primer uso.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.42"
  },
  {
   "c": 1,
@@ -802,7 +803,8 @@
   "q": "Inter para base, una display por skin (ej. Orbitron neón, Fraunces clásico).",
   "w": "Personalidad tipográfica con costo bajo.",
   "h": "google_fonts empaquetadas offline (solo 2–3 pesos).",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.42"
  },
  {
   "c": 1,
@@ -935,7 +937,8 @@
   "q": "Forma de la barra: línea, onda, puntos.",
   "w": "Personalidad del reproductor.",
   "h": "Token seekStyle; pintores CustomPainter.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.42"
  },
  {
   "c": 1,
@@ -1334,7 +1337,8 @@
   "q": "Nieve en «aurora», lluvia de código en «matrix».",
   "w": "Refuerza identidad del skin.",
   "h": "Particles con límite de 60 elementos.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.42"
  },
  {
   "c": 2,
@@ -1898,7 +1902,8 @@
   "q": "Inter y fuentes de skins offline.",
   "w": "Sin dependencia de red ni saltos de fuente.",
   "h": "assets/fonts + pubspec.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.42"
  },
  {
   "c": 3,
