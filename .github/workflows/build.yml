@@ -191,6 +191,17 @@ jobs:
           $ver = (Select-String -Path pubspec.yaml -Pattern '^version: ([0-9.]+)').Matches[0].Groups[1].Value
           & $iscc "/DAppVersion=$ver" "/DBuild=${{ env.BUILD }}" windows\installer\sonora.iss
           Copy-Item dist-installer\sonora-windows-setup.exe .
+      # Instala y abre la app en este Windows: primera vez, segunda vez, con
+      # datos dañados y encima de una Sonora abierta. Si no abre, no se publica.
+      - name: Comprobar que se instala y abre
+        shell: pwsh
+        run: ./tools/windows_smoke.ps1 -Setup ./sonora-windows-setup.exe -Out capturas-windows
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-windows
+          path: capturas-windows
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-windows

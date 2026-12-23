@@ -13,6 +13,20 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // Una sola Sonora: si ya hay una ventana abierta se trae al frente. Dos a
+  // la vez pelean por los mismos archivos y el mismo puerto.
+  ::CreateMutexW(nullptr, FALSE, L"Local\\SonoraApp");
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Sonora");
+    if (open && ::IsWindowVisible(open)) {
+      if (::IsIconic(open)) {
+        ::ShowWindow(open, SW_RESTORE);
+      }
+      ::SetForegroundWindow(open);
+      return EXIT_SUCCESS;
+    }
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

@@ -283,6 +283,7 @@ class Library extends ChangeNotifier {
     _flushListen();
     _playId = null;
     current = p;
+    if (!isGuest(p)) _db.set('', _lastKey, p.id);
     favorites
       ..clear()
       ..addAll(_db.favorites(p.id));
@@ -359,6 +360,14 @@ class Library extends ChangeNotifier {
   static bool genericName(String n) =>
       const {'yo', 'perfil', 'usuario'}.contains(n.trim().toLowerCase());
 
+  /// Perfil de este equipo que se llama [name], si existe.
+  Profile? personNamed(String name) {
+    final key = name.trim().toLowerCase();
+    return profiles
+        .where((x) => x.name.trim().toLowerCase() == key)
+        .firstOrNull;
+  }
+
   /// Perfil de la persona [name] (por nombre, sin importar mayúsculas):
   /// lo elige, o lo crea si en este equipo no existe. Así la TV pasa sola
   /// al perfil de quien la usa desde su celular. Un nombre genérico ("Yo")
@@ -367,9 +376,18 @@ class Library extends ChangeNotifier {
     if (genericName(name)) return;
     final key = name.trim().toLowerCase();
     if (current?.name.trim().toLowerCase() == key) return;
-    final p =
-        profiles.where((x) => x.name.trim().toLowerCase() == key).firstOrNull ??
-        addProfile(name);
+    selectProfile(personNamed(name) ?? addProfile(name));
+  }
+
+  static const _lastKey = 'lastProfile';
+
+  /// Entra con el último perfil usado (celular, tablet y PC). Si tiene PIN
+  /// no se saltea: queda la pantalla de selección, que lo pide.
+  void resumeLast() {
+    if (current != null) return;
+    final id = _db.get('', _lastKey) ?? _db.lastListener();
+    final p = profiles.where((x) => x.id == id).firstOrNull;
+    if (p == null || p.hasPin) return;
     selectProfile(p);
   }
 
