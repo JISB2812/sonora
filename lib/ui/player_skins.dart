@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -17,6 +19,10 @@ part 'skins/catalog.dart';
 part 'skins/background.dart';
 part 'skins/cover.dart';
 part 'skins/scenes.dart';
+part 'skins/scenes_espacio.dart';
+part 'skins/scenes_ciudad.dart';
+part 'skins/scenes_naturaleza.dart';
+part 'skins/scenes_materia.dart';
 part 'skins/cores.dart';
 part 'skins/controls.dart';
 part 'skins/bars.dart';
