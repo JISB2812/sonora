@@ -87,8 +87,8 @@
   "q": "Mostrar portada, título y onda de «preparando» al instante al tocar.",
   "w": "La espera sin feedback se percibe como fallo.",
   "h": "Estado optimista en PlayerController antes de resolver URL.",
-  "estado": "Parcial",
-  "since": "1.24"
+  "estado": "Hecho",
+  "since": "1.45"
  },
  {
   "c": 0,
@@ -3507,7 +3507,8 @@
   "q": "Script: instalar, abrir, buscar, reproducir 30 s en emulador.",
   "w": "Detectar builds rotas antes de publicar.",
   "h": "Emulador x86 en CI con fuente simulada.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.43"
  },
  {
   "c": 7,

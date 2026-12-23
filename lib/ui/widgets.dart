@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -142,6 +143,14 @@ class TrackTile extends StatelessWidget {
   final int? index;
   final int plays;
 
+  static Timer? _dwell;
+  void _warmOnFocus(bool on, PlayerController p) {
+    _dwell?.cancel();
+    if (on) {
+      _dwell = Timer(const Duration(milliseconds: 600), () => p.warm(track));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerController>();
@@ -175,6 +184,8 @@ class TrackTile extends StatelessWidget {
             )
           : null,
       onLongPress: onLongPress,
+      // Con control remoto o teclado: si el foco se queda, se prepara.
+      onFocusChange: (on) => _warmOnFocus(on, player),
       leading: sel == null
           ? (isCurrent
                 ? Stack(

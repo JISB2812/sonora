@@ -137,7 +137,11 @@ class _SearchPageState extends State<SearchPage> {
     if (widget.showBar && !live) context.read<Library>().addSearch(q);
     try {
       final r = await context.read<MusicSource>().search(q.trim());
-      if (mounted && token == _searchToken) setState(() => _results = r);
+      if (mounted && token == _searchToken) {
+        setState(() => _results = r);
+        // Lo más buscado suele ser lo primero: se prepara antes del toque.
+        if (!live && r.isNotEmpty) context.read<PlayerController>().warm(r[0]);
+      }
     } catch (e) {
       if (mounted && token == _searchToken) {
         setState(() => _error = 'Error de búsqueda: $e');
