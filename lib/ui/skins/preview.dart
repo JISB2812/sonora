@@ -185,7 +185,7 @@ class SkinPreview extends StatelessWidget {
           maxHeight: height,
           child: l.original
               ? Backdrop(now)
-              : RepaintBoundary(child: SkinBackground(l.opts)),
+              : RepaintBoundary(child: SkinBackground(l.opts, calm: false)),
         ),
         if (veil != null && !l.original)
           ColoredBox(
