@@ -39,6 +39,7 @@ function Cerrar {
 function Probar($nombre) {
   $t = [Diagnostics.Stopwatch]::StartNew()
   $p = Start-Process $app -PassThru
+  [void]$p.Handle
   $visible = $null
   while ($t.Elapsed.TotalSeconds -lt $Espera -and -not $p.HasExited) {
     $h = [Win]::FindWindow('FLUTTER_RUNNER_WIN32_WINDOW', $null)
@@ -72,7 +73,10 @@ function Probar($nombre) {
   Cerrar
 }
 
-$i = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=instalador.log' -Wait -PassThru
+$i = Start-Process $Setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=instalador.log' -PassThru
+# -Wait esperaría también a Sonora, que el instalador deja abierta.
+[void]$i.Handle
+if (-not $i.WaitForExit(180000)) { Write-Output '::error::El instalador no terminó en 3 minutos'; exit 1 }
 if ($i.ExitCode -ne 0) { Write-Output "::error::El instalador terminó con código $($i.ExitCode)"; exit 1 }
 if (-not (Test-Path $app)) { Write-Output "::error::El instalador no dejó $app"; exit 1 }
 Start-Sleep 5
