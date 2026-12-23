@@ -5,6 +5,7 @@ import '../core/image_cache.dart';
 import '../core/models.dart';
 import '../core/music_source.dart';
 import 'kit/components.dart';
+import 'kit/surface.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'widgets.dart';
 
@@ -59,38 +60,36 @@ class _CategoryCard extends StatelessWidget {
   final MoodCategory mood;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-    child: Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+  Widget build(BuildContext context) {
+    final sf = context.surface;
+    final tones = sf.tones;
+    // Tono estable para cada momento, siempre dentro del estilo.
+    final tone = tones[mood.title.length % tones.length];
+    return Pressable(
+      shape: sf.shape(sf.tileRadius),
+      child: SurfaceCard(
+        radius: sf.tileRadius,
         onTap: () =>
             Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => MoodPage(mood: mood))),
         child: Row(
           children: [
-            Container(
-              width: 6,
-              color: mood.color == null
-                  ? Theme.of(context).colorScheme.primary
-                  : Color(mood.color!),
-            ),
+            Container(width: 4, color: tone),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 mood.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: Theme.of(context).textTheme.labelLarge,
               ),
             ),
             const SizedBox(width: 8),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Listas de un momento o género.
@@ -126,8 +125,9 @@ class _PlaylistCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Pressable(
+      shape: context.surface.cover,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        customBorder: context.surface.cover,
         onTap: () => Navigator.of(
           context,
         ).push(MaterialPageRoute(builder: (_) => MoodPlaylistPage(list: list))),
@@ -135,8 +135,7 @@ class _PlaylistCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+              child: SurfaceClip(
                 child: SizedBox.expand(
                   child: list.thumb == null
                       ? ColoredBox(

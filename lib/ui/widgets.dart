@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/device_form.dart';
 import '../core/image_cache.dart';
+import 'kit/surface.dart';
 import 'kit/tokens.dart';
 import 'kit/undo.dart';
 import 'player_skins.dart';
@@ -84,14 +85,13 @@ class Artwork extends StatelessWidget {
             ),
       errorBuilder: (_, _, _) => onError,
     );
-    Widget art = ClipRRect(
-      // Bordes según el estilo elegido (plan 2 · 02.31): recto en Pixel,
-      // suave en Anime; las miniaturas usan la mitad.
-      borderRadius: BorderRadius.circular(
-        size > 100
-            ? context.tokens.radiusCover
-            : context.tokens.radiusRow * 0.75,
-      ),
+    final sf = context.surface;
+    Widget art = SurfaceClip(
+      // Esquina del estilo elegido (plan 2 · 02.31): recta en Pixel, suave
+      // en Anime, biselada en Gatsby; en las miniaturas, más chica.
+      radius: size > 100
+          ? sf.coverRadius
+          : math.min(sf.tileRadius * 0.75, size * 0.16),
       child: Container(
         width: size,
         height: size,
@@ -152,6 +152,7 @@ class TrackTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final look = SkinLook.of(context);
     final fx = look?.fx;
+    final sf = context.surface;
     final framed = fx != null && fx.border > 0;
     final tag = index == null ? null : look?.tag(index!, plays);
     final active = sel == null && isCurrent;
@@ -159,26 +160,19 @@ class TrackTile extends StatelessWidget {
       autofocus: autofocus,
       selected: sel ?? isCurrent,
       selectedTileColor: active
-          ? framed
-                ? Color.alphaBlend(
-                    scheme.primary.withValues(alpha: 0.18),
-                    scheme.surface.withValues(alpha: 0.75),
-                  )
-                : scheme.primary.withValues(alpha: 0.12)
+          ? sf.tonal.withValues(alpha: framed ? 1 : 0.7)
           : null,
-      tileColor: framed ? scheme.surface.withValues(alpha: 0.6) : null,
-      shape: framed
-          ? SkinLook.shapeOf(
-              fx,
-              side: BorderSide(
-                color: active
-                    ? scheme.primary
-                    : (fx.ink ?? scheme.primary).withValues(alpha: 0.55),
-                width: active ? fx.border + 0.8 : fx.border,
-              ),
+      tileColor: framed ? sf.cardColor : null,
+      shape: framed || active
+          ? sf.shape(
+              sf.tileRadius,
+              framed
+                  ? BorderSide(
+                      color: active ? scheme.primary : sf.line,
+                      width: sf.lineWidth,
+                    )
+                  : BorderSide.none,
             )
-          : active
-          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
           : null,
       onLongPress: onLongPress,
       leading: sel == null
@@ -370,11 +364,14 @@ class TrackTile extends StatelessWidget {
             ),
       onTap: onTap,
     );
-    if (!framed) return tile;
+    final row = DeviceInfo.form == DeviceForm.tv
+        ? Pressable(flat: true, shape: sf.shape(sf.tileRadius), child: tile)
+        : tile;
+    if (!framed) return row;
     // Filas con marco: separadas entre sí, como fichas.
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      child: tile,
+      child: row,
     );
   }
 }
@@ -440,7 +437,7 @@ class EmptyState extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 56, color: Colors.grey.withValues(alpha: 0.5)),
+        Icon(icon, size: 56, color: Theme.of(context).colorScheme.outline),
         const SizedBox(height: 12),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -486,8 +483,20 @@ void copyTrackLink(BuildContext context, Track t) {
 /// Envoltura que encoge un poco al presionar y crece al recibir foco (TV),
 /// respetando "Quitar animaciones" del sistema.
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child});
+  const Pressable({
+    super.key,
+    required this.child,
+    this.shape,
+    this.flat = false,
+  });
   final Widget child;
+
+  /// Silueta del aro de foco en la TV; si falta, la de las tarjetas.
+  final OutlinedBorder? shape;
+
+  /// Filas de una lista: el foco no crece ni da sombra; pinta el fondo y
+  /// lleva el aro por dentro, sin tapar a las vecinas.
+  final bool flat;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -511,34 +520,44 @@ class _PressableState extends State<Pressable> {
         ? 1.0
         : (_down
               ? SonoraTokens.pressScale
-              : (_focus
-                    ? (wideItem ? 1.02 : (tv ? SonoraTokens.focusScale : 1.04))
+              // Solo en la TV: en el celular la pieza con foco quedaría
+              // corrida de la grilla.
+              : (_focus && tv && !widget.flat
+                    ? (wideItem ? 1.015 : SonoraTokens.focusScale)
                     : 1.0));
     Widget child = widget.child;
     if (tv) {
-      child = AnimatedContainer(
-        duration: SonoraTokens.medium,
-        curve: SonoraTokens.enter,
-        foregroundDecoration: BoxDecoration(
-          borderRadius: tk.cardRadius,
-          border: Border.all(
-            color: _focus ? tk.focusColor : Colors.transparent,
-            width: 3,
-          ),
-        ),
-        decoration: BoxDecoration(
-          borderRadius: tk.cardRadius,
-          boxShadow: _focus
+      final shape = widget.shape ?? context.surface.shape();
+      child = DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: shape,
+          color: _focus && widget.flat ? context.surface.tonal : null,
+          shadows: _focus && !widget.flat
               ? const [
                   BoxShadow(
                     color: Color(0x99000000),
-                    blurRadius: 28,
-                    offset: Offset(0, 12),
+                    blurRadius: 24,
+                    offset: Offset(0, 10),
                   ),
                 ]
-              : const [],
+              : null,
         ),
-        child: child,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          // El aro va por fuera: no tapa la portada ni el texto.
+          decoration: ShapeDecoration(
+            shape: shape.copyWith(
+              side: BorderSide(
+                color: _focus ? tk.focusColor : Colors.transparent,
+                width: _focus ? 3.5 : 0,
+                strokeAlign: widget.flat
+                    ? BorderSide.strokeAlignInside
+                    : BorderSide.strokeAlignOutside,
+              ),
+            ),
+          ),
+          child: child,
+        ),
       );
     }
     final content = child;
@@ -561,6 +580,50 @@ class _PressableState extends State<Pressable> {
           duration: tv ? SonoraTokens.medium : SonoraTokens.fast,
           curve: tv ? Curves.easeOutBack : SonoraTokens.enter,
           child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Inicial del perfil. Conserva el color de la persona y se integra al
+/// estilo con un aro del acento.
+class ProfileAvatar extends StatelessWidget {
+  const ProfileAvatar({
+    super.key,
+    required this.name,
+    required this.color,
+    this.size = 46,
+  });
+  final String name;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final sf = context.surface;
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(3.5),
+      decoration: ShapeDecoration(
+        shape: CircleBorder(side: BorderSide(color: sf.accent, width: 1.5)),
+      ),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(color: color, shape: const CircleBorder()),
+        child: Center(
+          child: Text(
+            name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              color: contrastRatio(Colors.white, color) >= 2.2
+                  ? Colors.white
+                  : Colors.black87,
+              fontWeight: FontWeight.bold,
+              fontSize: size * 0.38,
+              height: 1,
+            ),
+          ),
         ),
       ),
     );

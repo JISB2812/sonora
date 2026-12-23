@@ -8,6 +8,7 @@ import '../core/playlist_tools.dart';
 import 'playlists_page.dart' show pickPlaylist, pickStyle;
 import 'player_skins.dart';
 import 'widgets.dart';
+import 'kit/surface.dart';
 import 'kit/undo.dart';
 
 /// Lista de canciones editable (una lista propia o tus favoritos):
@@ -416,9 +417,6 @@ class _TrackListEditorState extends State<TrackListEditor> {
                               setState(() => _f = _f.copyWith(query: ''));
                             },
                           ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
                   ),
                 ),
               ),
@@ -609,10 +607,8 @@ class _TrackListEditorState extends State<TrackListEditor> {
             left: 8,
             right: 8,
             bottom: 8,
-            child: Material(
-              elevation: 6,
-              borderRadius: BorderRadius.circular(20),
-              color: scheme.secondaryContainer,
+            child: SurfaceCard(
+              raised: true,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Column(

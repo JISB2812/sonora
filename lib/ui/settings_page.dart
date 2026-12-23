@@ -27,7 +27,9 @@ import '../core/web_share.dart';
 import 'downloads_page.dart' show fmtBytes;
 import 'profiles_page.dart' show askName;
 import 'player_skins.dart' show PlayerSkin, SkinOpts, SkinPicker;
+import 'kit/surface.dart';
 import 'sound_controls.dart';
+import 'widgets.dart' show Pressable, ProfileAvatar;
 import 'sync_section.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
@@ -37,7 +39,6 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final p = lib.current;
     final cats = <(IconData, String, String, Widget)>[
       (
         Icons.palette_outlined,
@@ -88,65 +89,150 @@ class SettingsPage extends StatelessWidget {
         const _AboutSection(),
       ),
     ];
+    final t = Theme.of(context);
+    final sf = context.surface;
+    final tv = DeviceInfo.form == DeviceForm.tv;
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-          child: Text(
-            'Ajustes',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Color(p?.color ?? 0xFF888888),
-              child: Text(
-                p?.name.characters.first.toUpperCase() ?? '?',
-                style: const TextStyle(color: Colors.white),
-              ),
-            ),
-            title: Text(p?.name ?? ''),
-            subtitle: Text(
-              '${lib.totalPlays} reproducciones · ${lib.favorites.length} favoritas',
-            ),
-            trailing: FilledButton.tonal(
-              onPressed: lib.signOut,
-              child: const Text('Cambiar perfil'),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        for (final (i, (icon, title, sub, page)) in cats.indexed)
-          ListTile(
-            autofocus: i == 0,
-            leading: CircleAvatar(
-              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: Icon(
-                icon,
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-              ),
-            ),
-            title: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(sub),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => Scaffold(
-                  appBar: AppBar(title: Text(title)),
-                  body: ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: [page],
+        Text('Ajustes', style: t.textTheme.headlineMedium),
+        const SizedBox(height: 16),
+        _ProfileCard(lib),
+        const SizedBox(height: 16),
+        SurfaceCard(
+          // Deja lugar al aro de foco de la TV.
+          padding: EdgeInsets.all(tv ? 6 : 0),
+          child: Column(
+            children: [
+              for (final (i, (icon, title, sub, page)) in cats.indexed) ...[
+                if (i > 0) const Divider(indent: 70, endIndent: 16),
+                _CategoryTile(
+                  icon: icon,
+                  title: title,
+                  subtitle: sub,
+                  tone: sf.tones[i % sf.tones.length],
+                  autofocus: i == 0,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: Text(title)),
+                        body: ListView(
+                          padding: const EdgeInsets.all(12),
+                          children: [page],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
+              ],
+            ],
           ),
+        ),
       ],
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.tone,
+    required this.autofocus,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title, subtitle;
+  final Color tone;
+  final bool autofocus;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final tile = ListTile(
+      autofocus: autofocus,
+      contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      horizontalTitleGap: 14,
+      leading: IconPlate(icon, tone: tone),
+      title: Text(title, style: t.textTheme.titleMedium),
+      subtitle: Text(
+        subtitle,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: t.textTheme.bodyMedium?.copyWith(
+          color: t.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+    return DeviceInfo.form == DeviceForm.tv
+        ? Pressable(
+            flat: true,
+            shape: context.surface.shape(context.surface.tileRadius),
+            child: tile,
+          )
+        : tile;
+  }
+}
+
+/// Quién está usando la app, con sus números y el cambio de perfil.
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard(this.lib);
+  final Library lib;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final p = lib.current;
+    final change = FilledButton.tonal(
+      onPressed: lib.signOut,
+      child: const Text('Cambiar perfil'),
+    );
+    final who = Row(
+      children: [
+        ProfileAvatar(
+          name: p?.name ?? '',
+          color: Color(p?.color ?? 0xFF888888),
+          size: 56,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              FitTitle(p?.name ?? '', style: t.textTheme.titleLarge),
+              const SizedBox(height: 2),
+              Text(
+                '${lib.totalPlays} reproducciones · ${lib.favorites.length} favoritas',
+                style: t.textTheme.bodyMedium?.copyWith(
+                  color: t.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    return SurfaceCard(
+      padding: const EdgeInsets.all(16),
+      child: LayoutBuilder(
+        builder: (_, box) => box.maxWidth > 460
+            ? Row(
+                children: [
+                  Expanded(child: who),
+                  const SizedBox(width: 16),
+                  change,
+                ],
+              )
+            // En el celular el botón va abajo: los números entran enteros.
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [who, const SizedBox(height: 14), change],
+              ),
+      ),
     );
   }
 }
@@ -1368,7 +1454,10 @@ class _DiagPage extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 2),
                 child: SelectableText(
                   Diag.lines[Diag.lines.length - 1 - i],
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  style: const TextStyle(
+                    fontFamily: 'ShareTechMono',
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ),
