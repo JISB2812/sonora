@@ -44,7 +44,9 @@ class PlayerController extends ChangeNotifier {
     this.engine,
   }) {
     Diag.log('motor de audio: ${_player.name}');
-    settings.addListener(_applyFilters);
+    settings
+      ..addListener(_applyFilters)
+      ..addListener(_engineChosen);
     library.addListener(_maybeRestore);
     _maybeRestore();
     _subs.addAll([
@@ -68,6 +70,7 @@ class PlayerController extends ChangeNotifier {
         if (v > _resumeAt + const Duration(seconds: 3)) {
           _failStreak = 0;
           _offlineTries = 0;
+          _engineRescued();
         }
         // Tiempo escuchado (solo avances normales mientras suena).
         final d = v.inSeconds - position.inSeconds;
@@ -160,7 +163,13 @@ class PlayerController extends ChangeNotifier {
   final AudioEngine? engine;
 
   late final AudioEngine _player =
-      engine ?? AudioEngine.create(exo: settings.audioEngine == 'exo');
+      engine ?? AudioEngine.create(first: settings.startEngine);
+
+  /// Los dos motores de Android; null donde hay uno solo.
+  EngineSwitch? get _engines => switch (_player) {
+    final EngineSwitch s => s,
+    _ => null,
+  };
 
   /// Motor en uso, para Ajustes y el registro técnico.
   String get engineName => _player.name;
@@ -433,6 +442,7 @@ class PlayerController extends ChangeNotifier {
     bool altSource = false,
     bool retry = false,
     bool fromHandoff = false,
+    String? engineTo,
   }) async {
     if (i < 0 || i >= queue.length) return;
     if (!fromHandoff) _stopTail();
@@ -451,6 +461,7 @@ class PlayerController extends ChangeNotifier {
     if (!retry) {
       _attempts.remove(i);
       _fileTried.remove(queue[i].id);
+      _engineTried.remove(queue[i].id);
     }
     _proxyUrl = null;
     _watchdog?.cancel();
@@ -482,6 +493,13 @@ class PlayerController extends ChangeNotifier {
     _realDur = Duration.zero;
     notifyListeners();
     try {
+      // El respaldo fue para una canción: la siguiente vuelve al elegido.
+      final eng = _engines;
+      final want = engineTo ?? (retry ? null : settings.startEngine);
+      if (want != null && eng != null && eng.id != want) {
+        await eng.use(want);
+        if (token != _loadToken) return;
+      }
       final t = queue[i];
       final local = downloads.localPath(t.id);
       _localFile = local != null;
@@ -981,6 +999,9 @@ class PlayerController extends ChangeNotifier {
       }
       if (_drops > 1) await Future.delayed(Duration(seconds: _drops - 1));
       if (token != _loadToken) return;
+      // Tercer corte en la misma canción: puede ser el motor.
+      if (_drops == 3 && c != null) await _tryOtherEngine(c);
+      if (token != _loadToken) return;
       await _playAt(index, startAt: at, retry: true, altSource: _drops.isEven);
     } finally {
       _recovering = false;
@@ -1257,6 +1278,18 @@ class PlayerController extends ChangeNotifier {
     if (offline || AudioProxy.instance.isOffline(pu)) {
       return _waitForNetwork(token);
     }
+    // El audio estaba y el motor no pudo: se prueba con el otro. mpv primero
+    // intenta con otra dirección, que es lo que más veces lo arregla.
+    if (_opened &&
+        !AudioProxy.instance.isRejected(pu) &&
+        n >= (t.url != null || _engines?.id == 'exo' ? 1 : 2) &&
+        await _tryOtherEngine(t)) {
+      if (token != _loadToken) return;
+      _attempts[i] = n - 1;
+      await _playAt(i, startAt: _goodPos, retry: true);
+      return;
+    }
+    if (token != _loadToken) return;
     if (n == 1 && t.url == null) {
       await _playAt(i, startAt: _goodPos, altSource: true, retry: true);
       return;
@@ -1389,6 +1422,68 @@ class PlayerController extends ChangeNotifier {
     return 'No se pudo cargar esta canción.$then';
   }
 
+  // --- Motor de respaldo (Android: mpv y ExoPlayer, 05.21–05.22) ---
+
+  /// Canciones que ya se probaron con los dos motores.
+  final Set<String> _engineTried = {};
+
+  /// Canciones que solo sonaron con el motor de respaldo, en esta sesión.
+  final Set<String> _engineSaved = {};
+  static const _learnAfter = 2;
+
+  /// Cambia al otro motor para [t]. Falso si no hay otro o ya se probó.
+  Future<bool> _tryOtherEngine(Track t) async {
+    final eng = _engines;
+    if (eng == null || !_engineTried.add(t.id)) return false;
+    final before = eng.name;
+    await eng.use(eng.other);
+    Diag.log('motor: $before no pudo con "${t.title}", pruebo ${eng.name}');
+    return true;
+  }
+
+  /// La canción avanza con el motor de respaldo: si ya son varias, en este
+  /// equipo conviene empezar por él.
+  void _engineRescued() {
+    final eng = _engines;
+    final t = current;
+    if (eng == null || t == null || eng.id == settings.startEngine) return;
+    if (!_engineSaved.add(t.id) || _engineSaved.length < _learnAfter) return;
+    _engineSaved.clear();
+    Diag.log('motor: ${eng.name} anda mejor en este equipo, queda en uso');
+    settings.learnEngine(eng.id);
+  }
+
+  late String _engineWas = settings.audioEngine;
+
+  /// La persona cambió de motor en Sonido: se aplica en el momento y la
+  /// canción sigue donde iba.
+  Future<void> _engineChosen() async {
+    final want = settings.audioEngine;
+    final eng = _engines;
+    if (want == _engineWas) return;
+    _engineWas = want;
+    if (eng == null || eng.id == want) return;
+    _engineSaved.clear();
+    final at = _goodPos;
+    if (isRemote || current == null || !(_opened || loading)) {
+      return eng.use(want);
+    }
+    _stopTail();
+    if (_intent) {
+      await _playAt(index, startAt: at, retry: true, engineTo: want);
+      return;
+    }
+    _loadToken++;
+    _watchdog?.cancel();
+    _opened = false;
+    await eng.use(want);
+    // En pausa: queda lista para seguir desde el mismo segundo.
+    loading = playing = false;
+    _needsLoad = true;
+    position = at;
+    notifyListeners();
+  }
+
   bool _fxFailed = false;
 
   Future<void> _recoverFromFilterError() async {
@@ -1461,7 +1556,9 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _sleepTimer?.cancel();
-    settings.removeListener(_applyFilters);
+    settings
+      ..removeListener(_applyFilters)
+      ..removeListener(_engineChosen);
     for (final s in _subs) {
       s.cancel();
     }

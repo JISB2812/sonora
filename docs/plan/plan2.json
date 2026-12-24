@@ -1999,8 +1999,8 @@
   "q": "Motor ExoPlayer (Media3) con YoutubeHttpDataSource como en NewPipe, mpv como respaldo.",
   "w": "Causa raíz de cortes; mpv requiere proxy y descarga anticipada.",
   "h": "Plugin Kotlin con MethodChannel; interfaz AudioEngine común.",
-  "estado": "Parcial",
-  "since": "1.23.1"
+  "estado": "Hecho",
+  "since": "1.48"
  },
  {
   "c": 4,
@@ -2012,8 +2012,8 @@
   "q": "Abstracción única (load, play, seek, eq, volume) sobre mpv/ExoPlayer.",
   "w": "Cambiar motor por plataforma sin tocar la UI.",
   "h": "lib/core/engine/ con 2 implementaciones.",
-  "estado": "Parcial",
-  "since": "1.23.1"
+  "estado": "Hecho",
+  "since": "1.48"
  },
  {
   "c": 4,

@@ -16,6 +16,7 @@
 | v1.44.0 | 2026-12-23 | Los 34 estilos rehechos: superficies y paletas propias, fondos, objetos centrales, reproductor y selector con vista previa; portadas sin franjas | Publicada (b123) |
 | v1.45.0 | 2026-12-23 | Arranque más rápido: pedidos adelantados compartidos, primer resultado y foco preparados | Publicada (b125) |
 | v1.46.0 | 2026-12-23 | TV: márgenes seguros y barra de reproducción en un renglón; CI con tres intentos de descarga | Publicada (b127) |
-| v1.47.0 | 2026-12-23 | Enviar a Chromecast y Google TV sin instalar nada (Google Cast propio, sin paquetes); probado contra un Chromecast simulado, falta uno real | En PR |
+| v1.47.0 | 2026-12-23 | Enviar a Chromecast y Google TV sin instalar nada (Google Cast propio, sin paquetes); probado contra un Chromecast simulado, falta uno real | Publicada (b129) |
+| v1.48.0 | 2026-12-24 | Android: mpv y ExoPlayer se respaldan solos, cambio de motor en marcha, ecualizador y volumen extra de ExoPlayer arreglados; los dos probados en un emulador | En PR |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.
