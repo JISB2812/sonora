@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 
 import '../core/platform.dart';
-import '../core/player_controller.dart';
 import 'kit/components.dart';
+import 'kit/watch_player.dart';
 
 /// Modo auto (plan 2 · 01.35): texto grande, tres botones gigantes y la
 /// pantalla siempre encendida.
@@ -41,7 +40,7 @@ class _DrivePageState extends State<DrivePage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final t = p.current;
     final busy = p.loading || p.buffering;
     return Theme(

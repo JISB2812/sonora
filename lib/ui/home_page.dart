@@ -33,6 +33,7 @@ import 'artist_page.dart';
 import 'player_bar.dart' show openNowPlaying;
 import 'player_skins.dart' show SkinLook;
 import 'widgets.dart';
+import 'kit/watch_player.dart';
 
 // Secciones del Inicio divididas por responsabilidad (plan 2 · 04.21).
 part 'home/actions.dart';

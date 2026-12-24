@@ -196,7 +196,7 @@ class _ContinueCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final player = context.watch<PlayerController>();
+    final player = watchPlayer(context);
     final isCurrent = player.current == track;
     final text = Theme.of(context).textTheme;
     final playing = isCurrent && player.playing;

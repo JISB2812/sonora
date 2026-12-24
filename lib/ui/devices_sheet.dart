@@ -8,10 +8,10 @@ import '../core/connect_service.dart';
 import '../core/library.dart';
 import '../core/updater.dart' show kBuild;
 import '../core/platform.dart';
-import '../core/player_controller.dart';
 import '../core/sync_service.dart';
 import 'pair_code_dialog.dart';
 import 'sync_section.dart';
+import 'kit/watch_player.dart';
 
 Future<void> showDevicesSheet(BuildContext context) => showModalBottomSheet(
   context: context,
@@ -27,7 +27,7 @@ class DevicesButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     return IconButton(
       tooltip: p.isRemote ? 'Reproduciendo en ${p.remoteName}' : 'Dispositivos',
       onPressed: () => showDevicesSheet(context),
@@ -120,7 +120,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
     final cast = context.watch<CastService>();
     final here = cast.connected;
     final busy = c.scanning || cast.searching;
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final sync = context.watch<SyncService>();
     final lib = context.read<Library>();
     final accent = Theme.of(context).colorScheme.primary;

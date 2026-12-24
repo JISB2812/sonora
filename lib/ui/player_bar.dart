@@ -7,7 +7,6 @@ import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/mini_window.dart';
 import '../core/platform.dart';
-import '../core/player_controller.dart';
 import 'artist_page.dart' show openArtist;
 import 'controls.dart';
 import 'devices_sheet.dart';
@@ -19,6 +18,7 @@ import 'kit/tokens.dart';
 import 'kit/components.dart';
 import '../core/metrics.dart';
 import 'kit/breakpoints.dart';
+import 'kit/watch_player.dart';
 
 /// Abre el reproductor completo (también desde la barra lateral de la TV).
 void openNowPlaying(BuildContext context) {
@@ -31,7 +31,7 @@ class PlayerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final t = p.current;
     if (t == null) return const SizedBox.shrink();
     final wide = MediaQuery.sizeOf(context).width >= Breakpoints.wideBar;
@@ -134,16 +134,13 @@ class PlayerBar extends StatelessWidget {
         children: [
           if (!wide)
             // Progreso suave: interpola entre las actualizaciones del reproductor.
-            TweenAnimationBuilder<double>(
-              tween: Tween(
-                end: p.duration.inMilliseconds > 0
-                    ? (p.position.inMilliseconds / p.duration.inMilliseconds)
-                          .clamp(0.0, 1.0)
-                    : 0,
+            PlayerProgress(
+              (_, now) => TweenAnimationBuilder<double>(
+                tween: Tween(end: now),
+                duration: const Duration(milliseconds: 300),
+                builder: (_, v, _) =>
+                    LinearProgressIndicator(minHeight: 2.5, value: v),
               ),
-              duration: const Duration(milliseconds: 300),
-              builder: (_, v, _) =>
-                  LinearProgressIndicator(minHeight: 2.5, value: v),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
