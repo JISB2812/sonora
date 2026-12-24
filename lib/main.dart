@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -109,6 +110,12 @@ Future<void> _start(Stopwatch launch) async {
   await settings.load();
   bindProfileSettings(library, settings);
   await DeviceInfo.init();
+  if (!kIsWeb) {
+    Diag.about =
+        'Sonora $appVersion (b$kBuild) · ${DeviceInfo.form.name} · '
+        '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+    Diag.log(Diag.about);
+  }
   // La TV es de todos: pregunta «¿Quién escucha?». En los equipos personales
   // se entra directo con el último perfil.
   if (DeviceInfo.form != DeviceForm.tv) library.resumeLast();

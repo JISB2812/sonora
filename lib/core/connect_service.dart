@@ -271,15 +271,7 @@ class ConnectService extends ChangeNotifier {
       _keep = Timer.periodic(const Duration(seconds: 8), (_) => _keepAlive());
       unawaited(Future.delayed(const Duration(seconds: 2), _keepAlive));
 
-      _udp = await RawDatagramSocket.bind(
-        InternetAddress.anyIPv4,
-        _discoveryPort,
-        reuseAddress: true,
-      );
-      _udp!.broadcastEnabled = true;
-      _udp!.listen((e) {
-        if (e == RawSocketEvent.read) _onDatagram(_udp!.receive());
-      });
+      await _openUdp();
       _announce = Timer.periodic(
         const Duration(seconds: 3),
         (_) => _sendAnnounce(),
@@ -295,6 +287,49 @@ class ConnectService extends ChangeNotifier {
       (_) => _pushState(force: true),
     );
   }
+
+  bool _udpOpening = false, _disposed = false;
+
+  /// Avisos entre equipos. Si un envío falla (Android corta la red en segundo
+  /// plano, cambio de Wi-Fi), Dart cierra el puerto: hay que abrirlo de nuevo
+  /// o este equipo no vuelve a ver ni a avisar a los demás.
+  Future<void> _openUdp() async {
+    if (_udpOpening || _disposed) return;
+    _udpOpening = true;
+    try {
+      final s = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        _discoveryPort,
+        reuseAddress: true,
+      );
+      if (_disposed) return s.close();
+      s.broadcastEnabled = true;
+      _udp = s;
+      void lost() {
+        if (_udp == s) _udp = null;
+      }
+
+      s.listen(
+        (e) {
+          if (e == RawSocketEvent.read) _onDatagram(s.receive());
+          if (e == RawSocketEvent.closed) lost();
+        },
+        onError: (Object e) {
+          if (_udp == s) Diag.log('Connect: avisos cortados, se reabren ($e)');
+          lost();
+          s.close();
+        },
+        onDone: lost,
+      );
+    } catch (e) {
+      Diag.log('Connect: no se pudo abrir el puerto de avisos ($e)');
+    } finally {
+      _udpOpening = false;
+    }
+  }
+
+  @visibleForTesting
+  RawDatagramSocket? get udpSocket => _udp;
 
   String _defaultName() {
     if (Platform.isWindows) return 'PC ${Platform.localHostname}';
@@ -371,6 +406,8 @@ class ConnectService extends ChangeNotifier {
   void _sendAnnounce() {
     final udp = _udp;
     final server = _server;
+    // Se cerró por un error: se reabre y el próximo aviso (3 s) ya sale.
+    if (udp == null) unawaited(_openUdp());
     if (udp == null || server == null) return;
     unawaited(_refreshTargets());
     final msg = utf8.encode(jsonEncode(_hello()));
@@ -1092,6 +1129,7 @@ class ConnectService extends ChangeNotifier {
     _keep?.cancel();
     _codeTimer?.cancel();
     _stateTimer?.cancel();
+    _disposed = true;
     _udp?.close();
     _server?.close(force: true);
     super.dispose();

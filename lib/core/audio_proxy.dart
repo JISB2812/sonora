@@ -7,6 +7,9 @@ import 'package:path_provider/path_provider.dart';
 
 import 'diag.dart';
 
+/// Pide otra dirección para la misma canción (null si no se puede).
+typedef RenewUrl = Future<(Uri, Map<String, String>)?> Function();
+
 /// Proxy local de audio (127.0.0.1). mpv le pide el audio con GET + Range,
 /// y el proxy lo pide a YouTube como lo hace la app NewPipe: POST con cuerpo
 /// "x\0", rango como parámetro (&range=a-b), número de petición (&rn=) y el
@@ -50,10 +53,14 @@ class AudioProxy {
   ///
   /// Con [background] (descargas) la pista no desaloja de memoria a las del
   /// reproductor; quien la pide la suelta con [release].
+  ///
+  /// [renew] consigue otra dirección cuando YouTube rechaza esta a mitad de
+  /// canción: se cambia sin que el reproductor se entere.
   Future<Uri> wrap(
     Uri url,
     Map<String, String> headers, {
     bool background = false,
+    RenewUrl? renew,
   }) async {
     await _ensure();
     // Misma URL que una pista reciente (p. ej. al retomar tras un corte):
@@ -66,12 +73,17 @@ class AudioProxy {
         _entries.remove(en.key);
         _entries[en.key] = en.value;
         if (!background) en.value.background = false;
+        en.value
+          ..renew = renew ?? en.value.renew
+          ..rejected = false;
         return Uri.parse('http://127.0.0.1:${_server!.port}/a/${en.key}');
       }
     }
     // Clave aleatoria por pista: otra app del equipo no puede adivinarla.
     final key = '${++_seq}x${_token()}';
-    _entries[key] = _Entry(url, headers['User-Agent'])..background = background;
+    _entries[key] = _Entry(url, headers['User-Agent'])
+      ..background = background
+      ..renew = renew;
     if (_entries.length > 200) _entries.remove(_entries.keys.first);
     // Solo las 3 pistas más nuevas con audio lo conservan en memoria. Las
     // precargadas (solo la dirección) no cuentan ni desalojan a nadie.
@@ -94,6 +106,15 @@ class AudioProxy {
     if (e == null || !e.background) return;
     e.dropped = true;
     e.blocks.clear();
+  }
+
+  /// La que suena ahora es [local]: se dejan de adelantar las canciones que
+  /// se pasaron de largo (siguen si el reproductor las vuelve a pedir).
+  void focus(Uri? local) {
+    final now = _of(local);
+    for (final e in _entries.values) {
+      if (e != now && !e.background && e.prefetching) e.halted = true;
+    }
   }
 
   /// Plan B: descarga el audio completo a un archivo temporal (mismos modos y
@@ -277,6 +298,7 @@ class AudioProxy {
     int end,
     bool partial,
   ) async {
+    e.halted = false; // la están pidiendo
     final bi0 = start ~/ _chunk;
     final first = await _getBlock(e, bi0);
     _prefetch(e, bi0);
@@ -302,7 +324,13 @@ class AudioProxy {
     var pos = start;
     var b = first;
     var bi = bi0;
+    // Dart no avisa al escribir si el reproductor ya cerró (cambió de
+    // canción): sin mirar esto se seguía bajando hasta el final.
+    var gone = false;
+    void left(_) => gone = true;
+    res.done.then(left, onError: left);
     while (pos <= end) {
+      if (gone || req.connectionInfo == null) return;
       if (pos ~/ _chunk != bi) {
         bi = pos ~/ _chunk;
         b = await _getBlock(e, bi);
@@ -320,14 +348,14 @@ class AudioProxy {
 
   /// Baja en segundo plano los bloques que faltan (2 a la vez).
   void _prefetch(_Entry e, int from) {
-    if (e.prefetching || e.clen == null) return;
+    if (e.prefetching || e.halted || e.clen == null) return;
     e.prefetching = true;
     final n = e.blockCount;
     var next = from;
     var fails = 0;
     final sw = Stopwatch()..start();
     Future<void> worker() async {
-      while (!e.dropped) {
+      while (!e.dropped && !e.halted) {
         // Primero lo que viene después de donde suena; luego lo de antes.
         int? i;
         for (var k = 0; k < n; k++) {
@@ -383,8 +411,17 @@ class AudioProxy {
     final from = i * _chunk;
     final to = min(from + _chunk - 1, e.clen! - 1);
     Object? last;
+    // Rechazada hace un momento: el reproductor insiste cada pocos segundos y
+    // volver a pedir lo mismo solo hace que YouTube frene más.
+    if (e.rejected && !e.canRenew) {
+      throw Exception('bloque $i: HTTP 403, a la espera de otra dirección');
+    }
+    var renewed = false;
     for (var attempt = 0; attempt < 5; attempt++) {
-      if (attempt > 0) {
+      final gen = e.gen;
+      if (renewed) {
+        renewed = false;
+      } else if (attempt > 0) {
         await Future.delayed(Duration(milliseconds: 500 << (attempt - 1)));
         if (e.dropped) break;
       }
@@ -401,6 +438,11 @@ class AudioProxy {
         return full;
       } catch (err) {
         last = err;
+        // Otro bloque ya cambió la dirección: este se pide con la nueva.
+        if (e.gen != gen) {
+          renewed = true;
+          continue;
+        }
         if (attempt == 0) Diag.log('proxy: bloque $i falló: $err');
         if (isLookupError(err)) {
           if (!await _hasNetwork()) {
@@ -416,9 +458,14 @@ class AudioProxy {
           e.url = e.url.replace(host: alt);
           continue;
         }
-        // Dirección vencida o de otra red (cambio de Wi-Fi a datos):
-        // insistir no sirve, hace falta una nueva.
+        // Dirección vencida, de otra red (cambio de Wi-Fi a datos) o que
+        // YouTube solo dejó empezar: insistir no sirve, hace falta otra. Se
+        // cambia acá mismo y la canción sigue desde este bloque.
         if (RegExp(r'HTTP (403|410)\b').hasMatch('$err')) {
+          if (await _renew(e)) {
+            renewed = true;
+            continue;
+          }
           e.rejected = true;
           break;
         }
@@ -428,6 +475,48 @@ class AudioProxy {
     }
     if (last is _ProxyFail) throw last;
     throw Exception('bloque $i: $last');
+  }
+
+  /// Cambia la dirección de [e] por una nueva del mismo audio.
+  Future<bool> _renew(_Entry e) =>
+      e.renewing ??= _doRenew(e).whenComplete(() => e.renewing = null);
+
+  Future<bool> _doRenew(_Entry e) async {
+    if (!e.canRenew || e.dropped) return false;
+    e.renewals.add(DateTime.now());
+    try {
+      final r = await e.renew!().timeout(const Duration(seconds: 25));
+      if (r == null) return false;
+      final (url, headers) = r;
+      // Los bloques ya bajados solo sirven si es exactamente el mismo audio.
+      final was = Uri.parse(e.origin).queryParameters;
+      final now = url.queryParameters;
+      for (final k in const ['clen', 'itag', 'lmt']) {
+        if (was[k] != now[k]) {
+          Diag.log('proxy: la dirección nueva es de otro audio ($k)');
+          return false;
+        }
+      }
+      // Del mismo cliente de YouTube: sirve el modo que ya funcionaba.
+      if (was['c'] != now['c']) {
+        e
+          ..mode = _Mode.post
+          ..modeOk = false
+          ..ump = false;
+      }
+      e
+        ..url = url
+        ..origin = url.toString()
+        ..ua = headers['User-Agent']
+        ..rejected = false
+        ..gen += 1;
+      e.triedHosts.clear();
+      Diag.log('proxy: dirección renovada, sigue sin cortarse');
+      return true;
+    } catch (err) {
+      Diag.log('proxy: no se pudo renovar la dirección: $err');
+      return false;
+    }
   }
 
   static bool isLookupError(Object e) {
@@ -506,9 +595,11 @@ class AudioProxy {
   /// Primer bloque de una petición: elige el modo que funcione.
   Future<Uint8List> _firstBlock(_Entry e, int from, int to) async {
     final errors = <String>[];
-    for (var attempt = 0; attempt < _Mode.values.length; attempt++) {
+    final gen = e.gen;
+    for (final mode in _Mode.values.skip(e.mode.index)) {
       try {
-        final b = await _block(e, from, to, check: from == 0);
+        final b = await _block(e, from, to, check: from == 0, mode: mode);
+        if (e.gen == gen) e.mode = mode;
         if (!e.logged) {
           e.logged = true;
           Diag.log(
@@ -519,9 +610,7 @@ class AudioProxy {
       } catch (err) {
         // Sin red no hay modo que sirva: no gastar los que quedan.
         if (isLookupError(err)) rethrow;
-        errors.add('${e.mode.name}: $err');
-        if (e.mode == _Mode.values.last) break;
-        e.mode = _Mode.values[e.mode.index + 1];
+        errors.add('${mode.name}: $err');
       }
     }
     throw _ProxyFail('falló con todos los modos → ${errors.join(' | ')}');
@@ -533,10 +622,12 @@ class AudioProxy {
     int from,
     int to, {
     bool check = false,
+    _Mode? mode,
   }) async {
     var url = e.url;
+    final gen = e.gen;
     for (var hop = 0; hop < 5; hop++) {
-      final r = await _fetch(e, url, from, to);
+      final r = await _fetch(e, url, from, to, mode ?? e.mode);
       final status = r.statusCode;
       final ctype = r.headers.contentType?.mimeType ?? '';
       if (status >= 300 && status < 400) {
@@ -550,7 +641,9 @@ class AudioProxy {
             ..remove('range')
             ..remove('rn'),
         );
-        e.url = url; // las siguientes peticiones van directo al destino
+        // Las siguientes peticiones van directo al destino (salvo que
+        // mientras tanto se haya cambiado la dirección).
+        if (e.gen == gen) e.url = url;
         Diag.log('proxy: redirección $status → ${url.host}');
         continue;
       }
@@ -584,11 +677,17 @@ class AudioProxy {
     throw Exception('demasiadas redirecciones');
   }
 
-  Future<HttpClientResponse> _fetch(_Entry e, Uri url, int from, int to) async {
+  Future<HttpClientResponse> _fetch(
+    _Entry e,
+    Uri url,
+    int from,
+    int to,
+    _Mode mode,
+  ) async {
     final rn = ++e.rn;
     final base = url.toString();
     final HttpClientRequest req;
-    switch (e.mode) {
+    switch (mode) {
       case _Mode.post:
         req = await _client.postUrl(Uri.parse('$base&range=$from-$to&rn=$rn'));
       case _Mode.getParam:
@@ -604,7 +703,7 @@ class AudioProxy {
       req.headers.set('Origin', 'https://www.youtube.com');
       req.headers.set('Referer', 'https://www.youtube.com/');
     }
-    if (e.mode == _Mode.post) {
+    if (mode == _Mode.post) {
       req.headers.contentLength = 2;
       req.add(const [0x78, 0]);
     }
@@ -709,8 +808,8 @@ class _Entry {
       mime = (url.queryParameters['mime'] ?? 'audio/mp4').split(';').first,
       origin = url.toString();
   Uri url;
-  final String origin;
-  final String? ua;
+  String origin;
+  String? ua;
   final int? clen;
   final String mime;
   _Mode mode = _Mode.post;
@@ -730,6 +829,26 @@ class _Entry {
   /// Sin internet en el último intento / dirección rechazada por YouTube.
   bool offline = false, rejected = false;
   final Set<String> triedHosts = {};
+
+  /// Cómo conseguir otra dirección, y cuántas veces cambió ([gen]).
+  RenewUrl? renew;
+  Future<bool>? renewing;
+  int gen = 0;
+  final List<DateTime> renewals = [];
+
+  /// Hasta 4 veces por canción cada 10 minutos; si una falla, se espera antes
+  /// de probar de nuevo.
+  bool get canRenew {
+    if (renew == null) return false;
+    final now = DateTime.now();
+    renewals.removeWhere((t) => now.difference(t).inMinutes >= 10);
+    if (renewals.isEmpty) return true;
+    if (renewals.length >= 4) return false;
+    return !rejected || now.difference(renewals.last).inSeconds >= 15;
+  }
+
+  /// Se pasó de largo: no seguir adelantándola.
+  bool halted = false;
 
   int get blockCount =>
       clen == null ? 0 : (clen! + AudioProxy._chunk - 1) ~/ AudioProxy._chunk;

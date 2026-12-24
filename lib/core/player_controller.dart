@@ -534,6 +534,7 @@ class PlayerController extends ChangeNotifier {
       if (token != _loadToken) return;
       _opened = true;
       _media = media;
+      AudioProxy.instance.focus(_proxyUrl);
       await _player.open(media, play: autoplay && _intent);
       // Mientras abría se pidió otra canción, o pausa.
       if (token != _loadToken) return;
@@ -1290,6 +1291,33 @@ class PlayerController extends ChangeNotifier {
       return;
     }
     if (token != _loadToken) return;
+    // YouTube frena al equipo, no a la canción: saltar o pedir más seguido lo
+    // empeora. Se espera un poco, se usa lo guardado y no se pierde la cola.
+    final blocked =
+        t.isSong && t.url == null && MusicSource.isBlock(e) && _intent;
+    if (blocked) {
+      if (n == 1 && _offlineTries == 0) {
+        error = 'YouTube frenó los pedidos. Reintento en unos segundos…';
+        return _retryIn(const Duration(seconds: 6), token);
+      }
+      final j = queue.indexWhere(
+        (x) => downloads.localPath(x.id) != null,
+        index + 1,
+      );
+      if (j > 0) {
+        // Pasa adelante: la que falló queda para después.
+        final saved = queue.removeAt(j);
+        queue.insert(index, saved);
+        _attempts.clear();
+        _notice(
+          'YouTube frenó los pedidos: mientras tanto suena '
+          '«${saved.title}», que está guardada',
+        );
+        await _playAt(index);
+        return;
+      }
+      if (_offlineTries > 0) return _waitForNetwork(token, blocked: true);
+    }
     if (n == 1 && t.url == null) {
       await _playAt(i, startAt: _goodPos, altSource: true, retry: true);
       return;
@@ -1319,6 +1347,7 @@ class PlayerController extends ChangeNotifier {
         if (token != _loadToken) return;
       }
     }
+    if (blocked) return _waitForNetwork(token, blocked: true);
     _failStreak++;
     library.addLoadError();
     // Varias seguidas: el problema no es la canción. Mejor parar y
@@ -1358,21 +1387,34 @@ class PlayerController extends ChangeNotifier {
 
   /// Sin internet no se salta: se espera en la misma canción y se prueba
   /// cada vez más espaciado (o apenas la app nota que volvió la red).
-  void _waitForNetwork(int token) {
+  ///
+  /// [blocked]: hay internet, pero YouTube frena los pedidos por un rato.
+  void _waitForNetwork(int token, {bool blocked = false}) {
     _attempts.remove(index);
     final wait = Duration(seconds: min(60, 10 << min(_offlineTries, 3)));
     _offlineTries++;
     final again = _intent && _offlineTries <= _maxOfflineTries;
-    error = again
+    error = blocked
+        ? again
+              ? 'YouTube frenó los pedidos por un rato. Sigo probando…'
+              : 'YouTube sigue frenando los pedidos. Probá en unos minutos.'
+        : again
         ? 'Sin internet. Sigo probando…'
         : 'Sin internet. Tocá reproducir cuando vuelva.';
     if (_offlineTries == 1) _notice(error!);
-    _between = again;
-    _parkFailed();
     if (!again) {
+      _between = false;
+      _parkFailed();
       _intent = false;
       return;
     }
+    _retryIn(wait, token);
+  }
+
+  /// Deja la canción en su lugar y la vuelve a cargar en [wait].
+  void _retryIn(Duration wait, int token) {
+    _between = true;
+    _parkFailed();
     Future.delayed(wait, () {
       if (token == _loadToken && _between && _intent) {
         _playAt(index, startAt: position, retry: true);
