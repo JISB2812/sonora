@@ -1559,7 +1559,8 @@
   "q": "Usar context.select en lugar de watch completo del PlayerController.",
   "w": "Cada tick de posición reconstruye media app.",
   "h": "Separar ValueNotifier de posición; Selector en widgets.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.51"
  },
  {
   "c": 3,
@@ -4966,7 +4967,8 @@
   "q": "Máx. 4 palabras por botón, 2 líneas por aviso en TV.",
   "w": "Lectura a 3 m.",
   "h": "Variantes _tv en ARB.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.51"
  },
  {
   "c": 10,

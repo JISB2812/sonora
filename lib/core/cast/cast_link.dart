@@ -489,7 +489,9 @@ class CastLink implements RemoteLink {
     _token++;
     _media = null;
     if (!unreachable && ++_failStreak < 3 && _hasNext && _want) {
-      player.notify('«${t?.title}» no sonó en $name: pasamos a la siguiente');
+      player.notify(
+        '«${PlayerController.short(t?.title)}» no sonó en $name. Pasamos a la siguiente.',
+      );
       unawaited(_start(_index + 1, Duration.zero, true));
       return;
     }

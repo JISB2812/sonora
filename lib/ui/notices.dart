@@ -14,21 +14,24 @@ void attachNotices(PlayerController p) {
     if (n == null || m == null) return;
     m.hideCurrentSnackBar();
     m.showSnackBar(
-      SnackBar(
-        content: Text(n.message),
-        duration: const Duration(seconds: 8),
-        showCloseIcon: true,
-        action: SnackBarAction(
-          label: 'Ver',
-          onPressed: () {
-            final ctx = navigatorKey.currentContext;
-            if (ctx != null) showNotices(ctx, p);
-          },
-        ),
+      noticeBar(
+        n.message,
+        onSee: () {
+          final ctx = navigatorKey.currentContext;
+          if (ctx != null) showNotices(ctx, p);
+        },
       ),
     );
   });
 }
+
+/// Un aviso: dos renglones como mucho, para leerlo de un vistazo.
+SnackBar noticeBar(String message, {required VoidCallback onSee}) => SnackBar(
+  content: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis),
+  duration: const Duration(seconds: 8),
+  showCloseIcon: true,
+  action: SnackBarAction(label: 'Ver', onPressed: onSee),
+);
 
 /// Lista de avisos recientes (cortes, saltos, versiones alternativas).
 Future<void> showNotices(BuildContext context, PlayerController p) =>

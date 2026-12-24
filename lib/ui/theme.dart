@@ -203,7 +203,11 @@ ThemeData _theme(
       // Avisos que se descartan deslizando de costado (plan 2 · 03.39).
       dismissDirection: DismissDirection.horizontal,
       backgroundColor: s.high,
-      contentTextStyle: text.bodyMedium?.copyWith(color: s.text),
+      // En la TV se lee desde el sillón: más grande, en una caja angosta que
+      // no corta el texto en renglones larguísimos (plan 2 · 11.23).
+      contentTextStyle: (tvFocusStrong ? text.titleMedium : text.bodyMedium)
+          ?.copyWith(color: s.text),
+      width: tvFocusStrong ? 640 : null,
       actionTextColor: s.accent,
       closeIconColor: s.muted,
       shape: s.shape(s.tileRadius, side),

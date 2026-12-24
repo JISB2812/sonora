@@ -119,7 +119,7 @@ class PlayerController extends ChangeNotifier {
         }
         if (_drops >= AudioMath.maxDrops) {
           _notice(
-            '«${current?.title}» se cortó muchas veces: pasamos a la siguiente',
+            '«${short(current?.title)}» se cortó varias veces. Pasamos a la siguiente.',
           );
         }
         _onCompleted();
@@ -1023,6 +1023,12 @@ class PlayerController extends ChangeNotifier {
     }
   }
 
+  /// Título recortado para que el aviso entre en dos renglones en la TV.
+  static String short(String? title) {
+    final t = title ?? '';
+    return t.length <= 30 ? t : '${t.substring(0, 28).trimRight()}…';
+  }
+
   // --- Avisos: quedan a la vista y en una lista para leerlos después ---
 
   /// Últimos avisos de reproducción (lo más nuevo primero).
@@ -1311,7 +1317,7 @@ class PlayerController extends ChangeNotifier {
         t.isSong && t.url == null && MusicSource.isBlock(e) && _intent;
     if (blocked) {
       if (n == 1 && _offlineTries == 0) {
-        error = 'YouTube frenó los pedidos. Reintento en unos segundos…';
+        error = 'YouTube frenó los pedidos. Reintentando…';
         return _retryIn(const Duration(seconds: 6), token);
       }
       final j = queue.indexWhere(
@@ -1324,8 +1330,8 @@ class PlayerController extends ChangeNotifier {
         queue.insert(index, saved);
         _attempts.clear();
         _notice(
-          'YouTube frenó los pedidos: mientras tanto suena '
-          '«${saved.title}», que está guardada',
+          'YouTube frenó los pedidos. Mientras, suena una guardada: '
+          '«${short(saved.title)}»',
         );
         await _playAt(index);
         return;
@@ -1353,7 +1359,10 @@ class PlayerController extends ChangeNotifier {
           final same = (alt.durationSec - t.durationSec).abs() <= 4;
           final at = same ? _goodPos : Duration.zero;
           queue[index] = alt;
-          _notice('«${t.title}» falló: suena otra versión', toast: false);
+          _notice(
+            '«${short(t.title)}» falló: suena otra versión',
+            toast: false,
+          );
           await _playAt(index, startAt: at, retry: true);
           return;
         }
@@ -1372,10 +1381,10 @@ class PlayerController extends ChangeNotifier {
     if (giveUp) {
       error =
           'Fallaron $_failStreak canciones seguidas. '
-          'Tocá reproducir para intentar de nuevo.';
+          'Probá de nuevo en un rato.';
       _failStreak = 0;
     }
-    _notice('«${t.title}»: $error');
+    _notice('«${short(t.title)}»: $error');
     _between = skip;
     _parkFailed();
     if (skip) {
@@ -1410,7 +1419,7 @@ class PlayerController extends ChangeNotifier {
     final again = _intent && _offlineTries <= _maxOfflineTries;
     error = blocked
         ? again
-              ? 'YouTube frenó los pedidos por un rato. Sigo probando…'
+              ? 'YouTube frenó los pedidos. Sigo probando…'
               : 'YouTube sigue frenando los pedidos. Probá en unos minutos.'
         : again
         ? 'Sin internet. Sigo probando…'
@@ -1457,8 +1466,8 @@ class PlayerController extends ChangeNotifier {
     if (l.contains('nosuchmethod') ||
         l.contains('no static method') ||
         l.contains('no virtual method')) {
-      return 'Esta versión no es compatible con el Android de este equipo. '
-          'Actualizá Sonora (Ajustes › Actualizaciones › Buscar ahora).';
+      return 'No es compatible con este equipo. '
+          'Actualizá Sonora en Ajustes.';
     }
     if (l.contains('socket') ||
         l.contains('timeout') ||
