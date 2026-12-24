@@ -143,6 +143,7 @@ class AutoDownloads {
   Future<String?> _blocked() async {
     if (!settings.autoDownload) return 'apagado';
     if (!net.online) return 'sin internet';
+    if (downloads.source.blocked) return 'YouTube frena los pedidos';
     if (!isAndroid) return null;
     try {
       final m = await _ch.invokeMapMethod<String, dynamic>('netInfo');

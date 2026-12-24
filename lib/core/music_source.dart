@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -359,24 +360,7 @@ class MusicSource {
         AudioMath.urlStillValid(hit.$1.url, hit.$2)) {
       r = hit.$1;
     } else {
-      _urlCache.remove(key);
-      final sw = Stopwatch()..start();
-      try {
-        // Si ya se estaba pidiendo por adelantado, se espera ese pedido: antes
-        // tocar la canción lo empezaba de nuevo desde cero.
-        r = skipNative
-            ? await _resolveAudio(id, quality: quality, skipNative: true)
-            : await (_inflight[key] ??= resolveUrl(id, quality).whenComplete(
-                () {
-                  _inflight.remove(key);
-                },
-              ));
-      } catch (e) {
-        Diag.log('audio $id: sin URL (${sw.elapsedMilliseconds} ms): $e');
-        rethrow;
-      }
-      Diag.log('audio $id: URL en ${sw.elapsedMilliseconds} ms ${r.url}');
-      if (!skipNative) _urlCache[key] = (r, DateTime.now());
+      r = await _freshUrl(id, quality, skipNative: skipNative);
     }
     if (AudioProxy.shouldProxy(r.url)) {
       return AudioSource(
@@ -384,10 +368,69 @@ class MusicSource {
           r.url,
           r.headers,
           background: background,
+          renew: () async {
+            final n = await _freshUrl(id, quality);
+            return (n.url, n.headers);
+          },
         ),
       );
     }
     return r;
+  }
+
+  /// Dirección nueva, sin mirar la guardada.
+  Future<AudioSource> _freshUrl(
+    String id,
+    AudioQuality quality, {
+    bool skipNative = false,
+  }) async {
+    final key = '$id:${quality.name}';
+    _urlCache.remove(key);
+    final sw = Stopwatch()..start();
+    final AudioSource r;
+    try {
+      // Si ya se estaba pidiendo por adelantado, se espera ese pedido: antes
+      // tocar la canción lo empezaba de nuevo desde cero.
+      r = skipNative
+          ? await _resolveAudio(id, quality: quality, skipNative: true)
+          : await (_inflight[key] ??= resolveUrl(id, quality).whenComplete(() {
+              _inflight.remove(key);
+            }));
+    } catch (e) {
+      Diag.log('audio $id: sin URL (${sw.elapsedMilliseconds} ms): $e');
+      noteBlock(e);
+      rethrow;
+    }
+    Diag.log('audio $id: URL en ${sw.elapsedMilliseconds} ms ${r.url}');
+    if (!skipNative) {
+      _urlCache[key] = (r, DateTime.now());
+      _blockedUntil = null;
+      _blockStreak = 0;
+    }
+    return r;
+  }
+
+  // --- YouTube frena los pedidos («confirmá que no sos un bot») ---
+
+  DateTime? _blockedUntil;
+  int _blockStreak = 0;
+
+  static bool isBlock(Object e) {
+    final l = '$e'.toLowerCase();
+    return l.contains('not a bot') || l.contains('anti-bot');
+  }
+
+  /// YouTube está frenando este equipo: solo se pide lo que va a sonar ya. Lo
+  /// adelantado y lo que se guarda solo esperan.
+  bool get blocked =>
+      _blockedUntil != null && DateTime.now().isBefore(_blockedUntil!);
+
+  @visibleForTesting
+  void noteBlock(Object e) {
+    if (!isBlock(e) || blocked) return;
+    final wait = 45 << min(_blockStreak++, 3); // 45 s, 90 s, 3 min, 6 min
+    _blockedUntil = DateTime.now().add(Duration(seconds: wait));
+    Diag.log('YouTube frena los pedidos: $wait s sin adelantar canciones');
   }
 
   final Map<String, (AudioSource, DateTime)> _urlCache = {};
@@ -408,7 +451,10 @@ class MusicSource {
   /// Resuelve por adelantado la URL de las próximas canciones.
   void prefetch(String id, AudioQuality quality) {
     final key = '$id:${quality.name}';
-    if (kIsWeb || _urlCache.containsKey(key) || _prefetching.contains(key)) {
+    if (kIsWeb ||
+        blocked ||
+        _urlCache.containsKey(key) ||
+        _prefetching.contains(key)) {
       return;
     }
     if (_prefetchQueue.any((e) => e.$1 == id && e.$2 == quality)) return;
@@ -473,6 +519,8 @@ class MusicSource {
             .invokeMapMethod<String, String>('audioUrl', {
               'id': id,
               'quality': quality.name,
+              // Por adelantado no se insiste: ya habrá otra ocasión.
+              'patient': !_prefetching.contains('$id:${quality.name}'),
             })
             .timeout(Timeouts.resolve);
         _record('newpipe', true, sw.elapsedMilliseconds);

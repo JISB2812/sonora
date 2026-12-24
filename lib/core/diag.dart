@@ -78,5 +78,8 @@ class Diag {
     }
   }
 
-  static String dump() => lines.join('\n');
+  /// Versión y equipo: va primero al copiar el registro.
+  static String about = '';
+
+  static String dump() => [if (about.isNotEmpty) about, ...lines].join('\n');
 }

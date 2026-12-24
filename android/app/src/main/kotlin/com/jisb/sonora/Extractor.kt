@@ -63,13 +63,13 @@ object Extractor {
     }
 
     /** Devuelve la URL del mejor audio progresivo (m4a preferido). */
-    fun audioUrl(id: String, quality: String = "high"): String {
+    fun audioUrl(id: String, quality: String = "high", patient: Boolean = true): String {
         init()
         // YouTube a veces responde LOGIN_REQUIRED ("no eres un bot") a una
         // IP y al rato no: se reintenta con espera antes de rendirse.
         var info: StreamInfo? = null
         var last: Exception? = null
-        for (wait in longArrayOf(0, 1500, 4000)) {
+        for (wait in if (patient) longArrayOf(0, 1500, 4000) else longArrayOf(0)) {
             if (wait > 0) Thread.sleep(wait)
             try {
                 info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$id")

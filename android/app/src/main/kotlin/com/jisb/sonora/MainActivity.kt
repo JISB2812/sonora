@@ -140,7 +140,8 @@ class MainActivity : AudioServiceActivity() {
                         val quality = call.argument<String>("quality") ?: "high"
                         io.execute {
                             try {
-                                val url = Extractor.audioUrl(id, quality)
+                                val patient = call.argument<Boolean>("patient") ?: true
+                                val url = Extractor.audioUrl(id, quality, patient)
                                 main.post { result.success(mapOf("url" to url, "ua" to Extractor.userAgentFor(url))) }
                             } catch (e: Throwable) {
                                 main.post { result.error("extract", e.message ?: e.toString(), null) }
