@@ -10,16 +10,22 @@ import 'artist_page.dart';
 import 'widgets.dart';
 import 'kit/components.dart';
 
-void openAlbum(BuildContext context, Album album) {
-  Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => AlbumPage(album: album)));
+/// [cover]: marca de la portada tocada; viaja de la tarjeta a la página
+/// (plan 2 · 03.24).
+void openAlbum(BuildContext context, Album album, {Object? cover}) {
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => AlbumPage(album: album, cover: cover),
+    ),
+  );
 }
 
 /// Página de álbum: canciones en orden, reproducir todo, aleatorio y
 /// guardar como lista.
 class AlbumPage extends StatefulWidget {
-  const AlbumPage({super.key, required this.album});
+  const AlbumPage({super.key, required this.album, this.cover});
   final Album album;
+  final Object? cover;
 
   @override
   State<AlbumPage> createState() => _AlbumPageState();
@@ -67,22 +73,25 @@ class _AlbumPageState extends State<AlbumPage> {
             children: [
               const SizedBox(height: 16),
               Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox.square(
-                    dimension: 200,
-                    child: thumb == null
-                        ? ColoredBox(
-                            color: placeholderColor(
-                              a.title,
-                              Theme.of(context).brightness,
+                child: CoverHero(
+                  tag: widget.cover,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox.square(
+                      dimension: 200,
+                      child: thumb == null
+                          ? ColoredBox(
+                              color: placeholderColor(
+                                a.title,
+                                Theme.of(context).brightness,
+                              ),
+                              child: const Icon(Icons.album, size: 80),
+                            )
+                          : Image(
+                              image: CachedNetImage.of(thumb),
+                              fit: BoxFit.cover,
                             ),
-                            child: const Icon(Icons.album, size: 80),
-                          )
-                        : Image(
-                            image: CachedNetImage.of(thumb),
-                            fit: BoxFit.cover,
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -250,27 +259,31 @@ class AlbumRow extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(width: 12),
             itemBuilder: (context, i) {
               final a = l[i];
+              final tag = ('album', title, i, a.id);
               return InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => openAlbum(context, a),
+                onTap: () => openAlbum(context, a, cover: tag),
                 child: SizedBox(
                   width: 140,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: SizedBox.square(
-                          dimension: 140,
-                          child: a.thumb == null
-                              ? const ColoredBox(
-                                  color: Colors.black26,
-                                  child: Icon(Icons.album, size: 48),
-                                )
-                              : Image(
-                                  image: CachedNetImage.of(a.thumb!),
-                                  fit: BoxFit.cover,
-                                ),
+                      CoverHero(
+                        tag: tag,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: SizedBox.square(
+                            dimension: 140,
+                            child: a.thumb == null
+                                ? const ColoredBox(
+                                    color: Colors.black26,
+                                    child: Icon(Icons.album, size: 48),
+                                  )
+                                : Image(
+                                    image: CachedNetImage.of(a.thumb!),
+                                    fit: BoxFit.cover,
+                                  ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 6),

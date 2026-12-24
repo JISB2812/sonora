@@ -229,13 +229,16 @@ class _PodcastTabState extends State<_PodcastTab> {
                 itemCount: subs.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (_, i) => InkWell(
-                  onTap: () => _openPodcast(context, subs[i]),
+                  onTap: () => _openPodcast(context, subs[i], ('pod', 0, i)),
                   child: SizedBox(
                     width: 120,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _Logo(subs[i].art, Icons.podcasts, size: 120),
+                        CoverHero(
+                          tag: ('pod', 0, i),
+                          child: _Logo(subs[i].art, Icons.podcasts, size: 120),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           subs[i].title,
@@ -278,7 +281,10 @@ class _PodcastTabState extends State<_PodcastTab> {
             return SliverList.builder(
               itemCount: list.length,
               itemBuilder: (_, i) => ListTile(
-                leading: _Logo(list[i].art, Icons.podcasts),
+                leading: CoverHero(
+                  tag: ('pod', 1, i),
+                  child: _Logo(list[i].art, Icons.podcasts),
+                ),
                 title: Text(
                   list[i].title,
                   maxLines: 1,
@@ -289,7 +295,7 @@ class _PodcastTabState extends State<_PodcastTab> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                onTap: () => _openPodcast(context, list[i]),
+                onTap: () => _openPodcast(context, list[i], ('pod', 1, i)),
               ),
             );
           },
@@ -300,13 +306,16 @@ class _PodcastTabState extends State<_PodcastTab> {
   }
 }
 
-void _openPodcast(BuildContext context, Podcast p) =>
+void _openPodcast(BuildContext context, Podcast p, Object cover) =>
     Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => PodcastPage(p)));
+        .push(MaterialPageRoute(builder: (_) => PodcastPage(p, cover: cover)));
 
 class PodcastPage extends StatefulWidget {
-  const PodcastPage(this.podcast, {super.key});
+  const PodcastPage(this.podcast, {super.key, this.cover});
   final Podcast podcast;
+
+  /// La portada tocada, que viaja hasta esta página.
+  final Object? cover;
 
   @override
   State<PodcastPage> createState() => _PodcastPageState();
@@ -335,7 +344,10 @@ class _PodcastPageState extends State<PodcastPage> {
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    _Logo(p.art, Icons.podcasts, size: 110),
+                    CoverHero(
+                      tag: widget.cover,
+                      child: _Logo(p.art, Icons.podcasts, size: 110),
+                    ),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(

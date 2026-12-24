@@ -34,7 +34,10 @@ import 'kit/watch_player.dart';
 
 /// Vista de reproducción a pantalla completa (ideal para TV).
 class NowPlayingPage extends StatefulWidget {
-  const NowPlayingPage({super.key});
+  const NowPlayingPage({super.key, this.cover = 'np-art'});
+
+  /// La portada desde donde se abrió, que viaja hasta el centro.
+  final Object cover;
 
   @override
   State<NowPlayingPage> createState() => _NowPlayingPageState();
@@ -569,7 +572,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         }
       },
       child: Hero(
-        tag: 'np-art',
+        tag: widget.cover,
         child: AnimatedSwitcher(
           duration: Duration(milliseconds: still ? 0 : 320),
           switchInCurve: Curves.easeOutCubic,
