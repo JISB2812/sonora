@@ -277,10 +277,15 @@ class SoundControls extends StatelessWidget {
                           title: const Text('Motor ExoPlayer (beta)'),
                           subtitle: Text(
                             s.audioEngine == 'exo'
-                                ? 'Usa el reproductor de Android: búfer más grande. '
-                                      'Se aplica al volver a abrir Sonora.'
-                                : 'Probalo si las canciones se cortan. '
-                                      'Se aplica al volver a abrir Sonora.',
+                                ? 'Usa el reproductor de Android, con más audio '
+                                      'por adelantado. Si no puede con una '
+                                      'canción, sigue el motor de siempre.'
+                                : s.engineLearned == 'exo'
+                                ? 'En este equipo anduvo mejor: Sonora ya lo usa '
+                                      'sola. El de siempre queda de respaldo.'
+                                : 'Probalo si las canciones se cortan. Sonora ya '
+                                      'lo usa sola cuando el motor de siempre no '
+                                      'puede con una canción.',
                           ),
                           value: s.audioEngine == 'exo',
                           onChanged: (v) => s.setAudioEngine(v ? 'exo' : 'mpv'),

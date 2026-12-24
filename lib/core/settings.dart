@@ -8,6 +8,7 @@ import 'device_form.dart';
 
 import 'haptics.dart';
 import 'secrets.dart';
+import 'updater.dart' show kBuild;
 
 enum AudioQuality { high, normal, low }
 
@@ -174,6 +175,21 @@ class Settings extends ChangeNotifier {
   /// Se aplica al volver a abrir Sonora.
   String audioEngine = 'mpv';
 
+  /// Motor que rescató canciones cuando el elegido no podía con ellas en
+  /// este equipo: se empieza por él hasta la próxima versión de Sonora.
+  String? engineLearned;
+  String get startEngine => engineLearned ?? audioEngine;
+
+  void learnEngine(String? v) {
+    engineLearned = v == audioEngine ? null : v;
+    if (engineLearned == null) {
+      _p.remove('engineLearned');
+    } else {
+      _p.setString('engineLearned', '$kBuild:$v');
+    }
+    notifyListeners();
+  }
+
   /// Canal de actualizaciones: true = beta (pruebas antes que el resto).
   bool betaChannel = false;
 
@@ -260,6 +276,11 @@ class Settings extends ChangeNotifier {
     crossfadeSec = (_p.getDouble('crossfade') ?? 0).clamp(0, 12).toDouble();
     gapless = _p.getBool('gapless') ?? true;
     audioEngine = _p.getString('audioEngine') ?? 'mpv';
+    // Con cada versión se vuelve a probar el motor elegido.
+    final learned = _p.getString('engineLearned')?.split(':');
+    engineLearned = learned?.length == 2 && learned![0] == '$kBuild'
+        ? learned[1]
+        : null;
     betaChannel = _p.getBool('betaChannel') ?? false;
     playerSkin = _p.getString('playerSkin') ?? 'original';
     deviceForm = _p.getString('deviceForm') ?? 'auto';
@@ -499,6 +520,8 @@ class Settings extends ChangeNotifier {
 
   void setAudioEngine(String v) {
     audioEngine = v;
+    engineLearned = null;
+    _p.remove('engineLearned');
     _p.setString('audioEngine', v);
     notifyListeners();
   }

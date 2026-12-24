@@ -43,6 +43,7 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
     private var eq: Equalizer? = null
     private var boost: LoudnessEnhancer? = null
     private var pendingGains: List<Double>? = null
+    private var boostMb = 0
     private var rate = 1f
     private var pitch = 1f
 
@@ -79,6 +80,8 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
                 // El foco de audio lo maneja audio_service.
                 false,
             )
+            // Con la pantalla apagada la CPU y el Wi-Fi siguen mientras suena.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -103,6 +106,9 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
             }
         })
         player = p
+        // El aviso de sesión llega solo si cambia: la primera se toma acá (sin
+        // esto el ecualizador y el volumen extra no hacían nada).
+        attachEffects(p.audioSessionId)
         main.post(ticker)
         return p
     }
@@ -114,12 +120,21 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
             if (session == C.AUDIO_SESSION_ID_UNSET) return
             eq = Equalizer(0, session)
             boost = LoudnessEnhancer(session)
+            applyBoost()
             pendingGains?.let { applyGains(it) }
         } catch (e: Throwable) {
             // Hay TV sin ecualizador del sistema: suena igual, sin efectos.
             send("log", "efecto no disponible: ${e.message}")
             eq = null
             boost = null
+        }
+    }
+
+    private fun applyBoost() {
+        try {
+            boost?.setTargetGain(boostMb)
+            boost?.enabled = boostMb > 0
+        } catch (_: Throwable) {
         }
     }
 
@@ -173,12 +188,8 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
                     // Escala mpv: 100 = normal, 200 = +6 dB.
                     val v = (call.argument<Number>("v") ?: 100).toDouble()
                     ensure().volume = (v / 100).coerceIn(0.0, 1.0).toFloat()
-                    val gainMb = if (v > 100) (2000 * log10(v / 100)).roundToInt() else 0
-                    try {
-                        boost?.setTargetGain(gainMb)
-                        boost?.enabled = gainMb > 0
-                    } catch (_: Throwable) {
-                    }
+                    boostMb = if (v > 100) (2000 * log10(v / 100)).roundToInt() else 0
+                    applyBoost()
                     result.success(null)
                 }
                 "rate" -> {
@@ -191,6 +202,7 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
                     player?.playbackParameters = PlaybackParameters(rate, pitch)
                     result.success(null)
                 }
+                "hasEffects" -> { ensure(); result.success(eq != null) }
                 "eqCenters" -> {
                     ensure()
                     val e = eq

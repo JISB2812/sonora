@@ -42,12 +42,144 @@ abstract class AudioEngine {
   /// mpv nativo (para copiar propiedades al relevo).
   bool get isNativeMpv;
 
-  /// Crea el motor elegido en Ajustes. ExoPlayer solo existe en Android.
-  static AudioEngine create({required bool exo}) {
-    if (exo && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return ExoEngine();
+  /// Motores de este equipo, con [first] ('mpv' o 'exo') al frente.
+  /// ExoPlayer solo existe en Android: en el resto hay uno solo.
+  static AudioEngine create({required String first}) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return MpvEngine();
     }
-    return MpvEngine();
+    return EngineSwitch(first, {'mpv': MpvEngine.new, 'exo': ExoEngine.new});
+  }
+}
+
+/// Dos motores detrás de una sola interfaz: si uno no puede con una canción,
+/// el otro la toma sin que el resto de la app se entere. El segundo se crea
+/// recién cuando hace falta.
+class EngineSwitch implements AudioEngine {
+  EngineSwitch(String first, this._make)
+    : _id = _make.containsKey(first) ? first : _make.keys.first {
+    _attach(_live[_id] = _make[_id]!());
+  }
+
+  final Map<String, AudioEngine Function()> _make;
+  final _live = <String, AudioEngine>{};
+  String _id;
+
+  /// Motor en uso: 'mpv' o 'exo'.
+  String get id => _id;
+
+  /// El que quedaría de respaldo ahora.
+  String get other => _make.keys.firstWhere((k) => k != _id);
+
+  AudioEngine get _on => _live[_id]!;
+
+  final _subs = <StreamSubscription<void>>[];
+  final _playing = StreamController<bool>.broadcast();
+  final _position = StreamController<Duration>.broadcast();
+  final _duration = StreamController<Duration>.broadcast();
+  final _buffering = StreamController<bool>.broadcast();
+  final _completed = StreamController<bool>.broadcast();
+  final _error = StreamController<String>.broadcast();
+
+  // Lo ya configurado, para dejar al otro motor igual.
+  final _props = <String, String>{};
+  double? _volume, _rate;
+
+  void _attach(AudioEngine e) {
+    final s = e.stream;
+    _subs.addAll([
+      s.playing.listen(_playing.add),
+      s.position.listen(_position.add),
+      s.duration.listen(_duration.add),
+      s.buffering.listen(_buffering.add),
+      s.completed.listen(_completed.add),
+      s.error.listen(_error.add),
+    ]);
+  }
+
+  /// Pasa al motor [to]. Lo que sonaba se detiene: quien llama lo reabre.
+  Future<void> use(String to) async {
+    if (to == _id || !_make.containsKey(to)) return;
+    final before = _on;
+    final next = _live[to] ??= _make[to]!();
+    // Desde ya no cuentan los avisos del anterior (al pararlo, por ejemplo,
+    // diría que la canción terminó).
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    _subs.clear();
+    _id = to;
+    _attach(next);
+    try {
+      await before.stop();
+    } catch (_) {}
+    for (final MapEntry(:key, :value) in _props.entries.toList()) {
+      try {
+        await next.setProperty(key, value);
+      } catch (_) {}
+    }
+    try {
+      if (_rate case final r?) await next.setRate(r);
+      if (_volume case final v?) await next.setVolume(v);
+    } catch (_) {}
+  }
+
+  @override
+  late final EngineStreams stream = EngineStreams(
+    playing: _playing.stream,
+    position: _position.stream,
+    duration: _duration.stream,
+    buffering: _buffering.stream,
+    completed: _completed.stream,
+    error: _error.stream,
+  );
+
+  @override
+  String get name => _on.name;
+  @override
+  bool get isNativeMpv => _on.isNativeMpv;
+  @override
+  Duration get duration => _on.duration;
+  @override
+  Future<void> open(Media media, {bool play = true}) =>
+      _on.open(media, play: play);
+  @override
+  Future<void> play() => _on.play();
+  @override
+  Future<void> pause() => _on.pause();
+  @override
+  Future<void> playOrPause() => _on.playOrPause();
+  @override
+  Future<void> stop() => _on.stop();
+  @override
+  Future<void> seek(Duration d) => _on.seek(d);
+  @override
+  Future<void> setVolume(double v) => _on.setVolume(_volume = v);
+  @override
+  Future<void> setRate(double r) => _on.setRate(_rate = r);
+  @override
+  Future<void> setProperty(String name, String value) {
+    _props[name] = value;
+    return _on.setProperty(name, value);
+  }
+
+  @override
+  Future<String?> getProperty(String name) => _on.getProperty(name);
+
+  @override
+  Future<void> dispose() async {
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    for (final e in _live.values) {
+      await e.dispose();
+    }
+    await _playing.close();
+    await _position.close();
+    await _duration.close();
+    await _buffering.close();
+    await _completed.close();
+    await _error.close();
   }
 }
 
@@ -262,7 +394,9 @@ class ExoEngine implements AudioEngine {
   }
 
   @override
-  Future<String?> getProperty(String name) async => null;
+  Future<String?> getProperty(String name) async => name == 'effects'
+      ? '${await _ch.invokeMethod<bool>('hasEffects')}'
+      : null;
 
   @override
   Future<void> dispose() async {
