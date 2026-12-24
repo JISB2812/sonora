@@ -54,6 +54,8 @@ jobs:
         run: |
           set -e
           PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          # avdmanager y el emulador no buscan en la misma carpeta si no se fija.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           img='system-images;android-30;default;x86_64'
           (yes || true) | sdkmanager --install "$img" emulator platform-tools > /tmp/sdk.log 2>&1 || { tail /tmp/sdk.log; exit 1; }
           echo no | avdmanager create avd -n sonora -k "$img" --force
