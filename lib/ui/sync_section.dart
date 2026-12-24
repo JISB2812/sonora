@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/connect_service.dart';
 import '../core/library.dart';
 import '../core/sync_service.dart';
+import 'pair_code_dialog.dart';
 import 'profiles_page.dart' show askName;
 
 String _ago(int ms) {
@@ -29,6 +30,12 @@ Future<void> pairWith(BuildContext context, RemoteDevice d) async {
     lib.renameProfile(me, n);
   }
   if (!context.mounted) return;
+  try {
+    if (!await enterCode(context, d)) return;
+  } catch (e) {
+    msg.showSnackBar(SnackBar(content: Text('No se pudo vincular: $e')));
+    return;
+  }
   msg.showSnackBar(
     SnackBar(
       content: Text('Aceptá "Vincular" en ${d.name}…'),
@@ -73,7 +80,7 @@ class SyncSection extends StatelessWidget {
           child: Text(
             'Vinculá tu celular, tablet, TV y PC para tener en todos el '
             'mismo historial, favoritos, listas, artistas que seguís y '
-            'podcasts. Sin cuentas, sin códigos y gratis: se vinculan con un '
+            'podcasts. Sin cuentas y gratis: se vinculan con un '
             'toque y se ponen al día solos cada vez que están en la misma '
             'Wi-Fi con Sonora abierta.\n\n'
             'Cada persona tiene su perfil con su nombre: el tuyo es el mismo '

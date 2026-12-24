@@ -173,7 +173,13 @@ class SyncService extends ChangeNotifier {
       final name = '${j['name']}';
       // Si ya se le dio permiso para controlar este equipo, no se vuelve
       // a preguntar: conectar una vez alcanza para vincular.
+      if (!connect.codeOk(id, j['tk'] as String?)) {
+        res.statusCode = HttpStatus.forbidden;
+        await res.close();
+        return;
+      }
       final ok =
+          connect.requireCode ||
           connect.autoAccept ||
           connect.trusted.contains(id) ||
           await connect.askPermission(id, name, purpose: 'sync');
@@ -275,6 +281,7 @@ class SyncService extends ChangeNotifier {
           'id': connect.deviceId,
           'name': connect.deviceName,
           'key': _key,
+          'tk': ?connect.tokenFor(d),
           'person': library.current?.name,
         }),
       );

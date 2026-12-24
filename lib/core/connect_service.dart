@@ -13,6 +13,7 @@ import 'models.dart';
 import 'music_source.dart' show AudioSource;
 import 'settings.dart' show AudioQuality;
 import 'net_retry.dart';
+import 'pair_code.dart';
 import 'platform.dart';
 import 'player_controller.dart';
 
@@ -35,6 +36,9 @@ class RemoteDevice {
   /// Grupo de sincronización (huella de la clave) y versión de sus datos.
   String group = '';
   int rev = 0;
+
+  /// Pide un código la primera vez (v1.49).
+  bool code = false;
 
   /// Build de Sonora del otro equipo (0 = versión anterior a v1.20).
   int build = 0;
@@ -73,6 +77,7 @@ class ConnectService extends ChangeNotifier {
   final PlayerController player;
   final Map<String, RemoteDevice> devices = {};
   final Set<WebSocket> _clients = {};
+  final Map<WebSocket, String> _clientIds = {};
   late String deviceId;
   late String deviceName;
   late SharedPreferences _prefs;
@@ -97,6 +102,61 @@ class ConnectService extends ChangeNotifier {
     autoAccept = v;
     await _prefs.setBool('connectAutoAccept', v);
     notifyListeners();
+  }
+
+  /// Pedir un código a cada equipo nuevo, aunque se acepte sin preguntar
+  /// (plan 2 · 09.23). Apagado por defecto: el celular entra directo a la TV.
+  bool requireCode = false;
+
+  /// Al activarlo, los que ya tenían permiso también escriben el código una
+  /// vez: hasta ahora solo decían quiénes eran, sin demostrarlo.
+  Future<void> setRequireCode(bool v) async {
+    requireCode = v;
+    _codes.cancel();
+    showCode.value = null;
+    await _prefs.setBool('connectCode', v);
+    if (v) {
+      _issued.clear();
+      _saveTokens();
+      await _dropClients((_) => true);
+    }
+    _sendAnnounce();
+    notifyListeners();
+  }
+
+  final _codes = PairCodes();
+  Timer? _codeTimer;
+
+  /// Código a la vista en este equipo (lo muestra la interfaz).
+  final ValueNotifier<PairCode?> showCode = ValueNotifier(null);
+
+  /// Permisos dados por este equipo y los que dieron los otros a este.
+  final Map<String, String> _issued = {}, _tokens = {};
+
+  void _saveTokens() {
+    _prefs
+      ..setString('connectIssued', jsonEncode(_issued))
+      ..setString('connectTokens', jsonEncode(_tokens));
+  }
+
+  void _loadTokens(String key, Map<String, String> into) {
+    try {
+      final m = jsonDecode(_prefs.getString(key) ?? '{}') as Map;
+      into.addAll({for (final e in m.entries) '${e.key}': '${e.value}'});
+    } catch (_) {}
+  }
+
+  /// ¿[id] mostró el permiso que le dio el código? (Siempre, si no se pide.)
+  bool codeOk(String id, String? token) =>
+      !requireCode || PairCodes.sameToken(_issued[id], token);
+
+  /// Permiso guardado para entrar a [d], si lo hay.
+  String? tokenFor(RemoteDevice d) => _tokens[d.id];
+
+  Future<void> _dropClients(bool Function(String id) which) async {
+    for (final MapEntry(key: ws, value: id) in _clientIds.entries.toList()) {
+      if (which(id)) await ws.close(WebSocketStatus.policyViolation);
+    }
   }
 
   /// Equipos a los que ya se dio permiso para controlar este.
@@ -141,6 +201,8 @@ class ConnectService extends ChangeNotifier {
   void forgetTrusted() {
     trusted.clear();
     trustedNames.clear();
+    _issued.clear();
+    _saveTokens();
     _prefs.setStringList('connectTrusted', const []);
     _prefs.remove('connectTrustedNames');
     notifyListeners();
@@ -158,15 +220,20 @@ class ConnectService extends ChangeNotifier {
   /// Quita el permiso a un equipo: la próxima vez vuelve a preguntar.
   void untrust(String id) {
     trusted.remove(id);
+    _issued.remove(id);
+    _saveTokens();
+    unawaited(_dropClients((c) => c == id));
     trustedNames.remove(id);
     _prefs.setStringList('connectTrusted', trusted.toList());
     _prefs.setString('connectTrustedNames', jsonEncode(trustedNames));
-    // Se corta su conexión actual, si la hay.
     notifyListeners();
   }
 
   List<RemoteDevice> get visibleDevices =>
       devices.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+
+  /// Puerto donde atiende este equipo (0 si no arrancó).
+  int get serverPort => _server?.port ?? 0;
 
   int get controllers => _clients.length;
 
@@ -186,6 +253,9 @@ class ConnectService extends ChangeNotifier {
         });
       }
     } catch (_) {}
+    requireCode = _prefs.getBool('connectCode') ?? false;
+    _loadTokens('connectIssued', _issued);
+    _loadTokens('connectTokens', _tokens);
     autoAccept =
         _prefs.getBool('connectAutoAccept') ?? DeviceInfo.form == DeviceForm.tv;
 
@@ -249,6 +319,7 @@ class ConnectService extends ChangeNotifier {
     'kind': Platform.operatingSystem,
     'b': kBuild,
     'f': DeviceInfo.form.name,
+    if (requireCode) 'c': 1,
     ...?_nowPlaying(),
     ...?announceExtra?.call(),
   };
@@ -343,6 +414,7 @@ class ConnectService extends ChangeNotifier {
       ..group = m['g'] as String? ?? ''
       ..rev = (m['r'] as num?)?.toInt() ?? 0
       ..build = (m['b'] as num?)?.toInt() ?? 0
+      ..code = m['c'] == 1
       ..form = m['f'] as String? ?? '';
     final np = m['np'];
     if (np is Map) {
@@ -540,6 +612,7 @@ class ConnectService extends ChangeNotifier {
       await res.close();
       return;
     }
+    if (req.uri.path == '/code') return _onCode(req);
     if (httpHandler != null &&
         ip0 != null &&
         isLocalAddress(ip0) &&
@@ -562,6 +635,14 @@ class ConnectService extends ChangeNotifier {
     }
     final from = req.uri.queryParameters['id'] ?? '';
     final who = req.uri.queryParameters['name'] ?? ip.address;
+    if (!codeOk(from, req.uri.queryParameters['tk'])) {
+      req.response
+        ..statusCode = HttpStatus.forbidden
+        ..close();
+      return;
+    }
+    // Con código, haberlo escrito ya es el permiso.
+    if (requireCode) trust(from);
     final known = from.isNotEmpty && trusted.contains(from);
     if (!known) {
       // TV (o si se eligió así): acepta sola a los equipos de la misma Wi-Fi,
@@ -582,6 +663,7 @@ class ConnectService extends ChangeNotifier {
     final ws = await WebSocketTransformer.upgrade(req);
     ws.pingInterval = const Duration(seconds: 5);
     _clients.add(ws);
+    _clientIds[ws] = from;
     notifyListeners();
     ws.add(jsonEncode({'t': 'hello', 'name': deviceName}));
     ws.add(jsonEncode(player.snapshot()));
@@ -601,10 +683,66 @@ class ConnectService extends ChangeNotifier {
       },
       onDone: () {
         _clients.remove(ws);
+        _clientIds.remove(ws);
         notifyListeners();
       },
       cancelOnError: true,
     );
+  }
+
+  /// Entrada con código. Sin 'code': ¿ya tiene permiso? Si no, se muestra uno
+  /// en pantalla. Con 'code': si es el que se ve, se le da el permiso.
+  Future<void> _onCode(HttpRequest req) async {
+    final res = req.response..headers.contentType = ContentType.json;
+    try {
+      if (req.method != 'POST' || req.contentLength > 4096) {
+        throw const FormatException();
+      }
+      final m = jsonDecode(await utf8.decodeStream(req)) as Map;
+      final id = '${m['id'] ?? ''}';
+      final name = '${m['name'] ?? ''}';
+      final code = m['code'];
+      Map<String, Object?> out;
+      if (codeOk(id, m['tk'] as String?)) {
+        out = {'ok': true};
+      } else if (code != null) {
+        if (_codes.verify(id, '$code')) {
+          final t = _issued[id] = PairCodes.newToken();
+          _saveTokens();
+          _rememberName(id, name);
+          trust(id);
+          out = {'ok': true, 'tk': t};
+        } else {
+          out = {'ok': false, 'wait': _codes.locked};
+        }
+        _showCode();
+      } else {
+        out = {'ok': false, 'wait': _codes.request(id, name) == null};
+        _showCode();
+      }
+      res.write(jsonEncode(out));
+    } catch (_) {
+      res.statusCode = HttpStatus.badRequest;
+    }
+    await res.close();
+  }
+
+  void _showCode() {
+    final a = _codes.active;
+    showCode.value = a;
+    _codeTimer?.cancel();
+    if (a != null) {
+      _codeTimer = Timer(
+        a.until.difference(DateTime.now()) + const Duration(seconds: 1),
+        _showCode,
+      );
+    }
+  }
+
+  /// La persona cerró el aviso del código sin dejar entrar a nadie.
+  void hideCode() {
+    _codes.cancel();
+    _showCode();
   }
 
   final Map<Object?, Completer<Map<String, dynamic>>> _resolving = {};
@@ -798,7 +936,11 @@ class ConnectService extends ChangeNotifier {
       host: d.address.address,
       port: d.port,
       path: '/ws',
-      queryParameters: {'id': deviceId, 'name': deviceName},
+      queryParameters: {
+        'id': deviceId,
+        'name': deviceName,
+        'tk': ?_tokens[d.id],
+      },
     );
     try {
       return await WebSocket.connect(uri.toString()).timeout(timeout);
@@ -871,6 +1013,50 @@ class ConnectService extends ChangeNotifier {
     if (player.remote == old) player.detachRemote(resumeHere: false);
   }
 
+  Future<Map> _askCode(RemoteDevice d, Map<String, Object?> extra) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final req = await client.postUrl(
+        Uri(
+          scheme: 'http',
+          host: d.address.address,
+          port: d.port,
+          path: '/code',
+        ),
+      );
+      final body = utf8.encode(
+        jsonEncode({'id': deviceId, 'name': deviceName, ...extra}),
+      );
+      req.contentLength = body.length;
+      req.add(body);
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final m = jsonDecode(await utf8.decodeStream(res)) as Map;
+      if (m['wait'] == true) {
+        throw Exception(
+          '${d.name} está esperando. Probá de nuevo en unos minutos',
+        );
+      }
+      return m;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// ¿Hay que escribir un código para entrar a [d]? Si es así, [d] ya lo está
+  /// mostrando.
+  Future<bool> needsCode(RemoteDevice d) async =>
+      d.code && (await _askCode(d, {'tk': ?_tokens[d.id]}))['ok'] != true;
+
+  /// Envía el código escrito. Falso si no es el que muestra [d].
+  Future<bool> sendCode(RemoteDevice d, String code) async {
+    final m = await _askCode(d, {'code': code.replaceAll(RegExp(r'\D'), '')});
+    final t = m['tk'];
+    if (m['ok'] != true || t is! String) return false;
+    _tokens[d.id] = t;
+    _saveTokens();
+    return true;
+  }
+
   Future<void> connectTo(RemoteDevice d) async {
     connectingTo = d.id;
     notifyListeners();
@@ -904,6 +1090,7 @@ class ConnectService extends ChangeNotifier {
     player.removeListener(_pushStateIfChanged);
     _announce?.cancel();
     _keep?.cancel();
+    _codeTimer?.cancel();
     _stateTimer?.cancel();
     _udp?.close();
     _server?.close(force: true);

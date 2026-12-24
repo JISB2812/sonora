@@ -444,6 +444,19 @@ class _DeviceSection extends StatelessWidget {
           value: c.autoAccept,
           onChanged: c.setAutoAccept,
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.pin_outlined),
+          title: const Text('Pedir un código a los equipos nuevos'),
+          subtitle: Text(
+            c.requireCode
+                ? 'Cada equipo escribe una vez el código que aparece aquí y '
+                      'después entra directo'
+                : 'Para que en tu Wi-Fi solo se conecte quien ve esta pantalla. '
+                      'Al activarlo, cada equipo escribe el código una vez',
+          ),
+          value: c.requireCode,
+          onChanged: c.setRequireCode,
+        ),
         if (c.trusted.isNotEmpty)
           ListTile(
             leading: const Icon(Icons.verified_user_outlined),

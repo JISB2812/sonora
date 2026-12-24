@@ -26,7 +26,7 @@
 - **Volumen uniforme y fundido:** en el panel de sonido.
 - **PIN por perfil:** ¿Quién escucha? › Administrar perfiles › Poner PIN.
 - **Copia de seguridad:** Ajustes › Perfiles › Guardar copia / Restaurar una copia.
-- **Permiso de Connect:** la primera vez que otro equipo quiere controlar este, Sonora pregunta.
+- **Permiso de Connect:** la primera vez que otro equipo quiere controlar este, Sonora pregunta. Si querés más seguridad, activá Ajustes › Dispositivo y conexión › «Pedir un código a los equipos nuevos»: cada equipo escribe una vez el código que aparece en pantalla.
 
 ## Si algo falla
 Ajustes › Actualizaciones y acerca de › Registro técnico › copiar y enviar.
