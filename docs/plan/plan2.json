@@ -3984,7 +3984,8 @@
   "q": "Mostrar código de 6 dígitos al vincular equipos nuevos.",
   "w": "Hoy autoAccept en TV acepta cualquier equipo de la red.",
   "h": "PIN en pantalla + HMAC con clave derivada.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.49"
  },
  {
   "c": 8,

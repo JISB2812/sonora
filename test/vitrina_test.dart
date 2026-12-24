@@ -27,6 +27,7 @@ import 'package:sonora/core/lyrics.dart';
 import 'package:sonora/core/models.dart';
 import 'package:sonora/core/music_source.dart';
 import 'package:sonora/core/net_status.dart';
+import 'package:sonora/core/pair_code.dart';
 import 'package:sonora/core/player_controller.dart';
 import 'package:sonora/core/settings.dart';
 import 'package:sonora/core/sync_service.dart';
@@ -238,6 +239,9 @@ void main() {
     'ajustes': (t) async => shellTab.value = 4,
     'sonando': (t) async => push(const NowPlayingPage()),
     'estilos': openStyles,
+    'codigo': (t) async =>
+        navigatorKey.currentContext!.read<ConnectService>().showCode.value =
+            PairCode('1', 'Celular de Ana', '482913', DateTime(2100)),
     'equipos': (t) async =>
         unawaited(showDevicesSheet(navigatorKey.currentContext!)),
     'estilos2': (t) async {
@@ -286,7 +290,7 @@ void main() {
             : !{
                 'inicio',
                 'ajustes',
-                if (skin.id == 'original') 'equipos',
+                if (skin.id == 'original') ...['equipos', 'codigo'],
               }.contains(e.key)) {
           continue;
         }

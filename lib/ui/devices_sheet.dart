@@ -10,6 +10,7 @@ import '../core/updater.dart' show kBuild;
 import '../core/platform.dart';
 import '../core/player_controller.dart';
 import '../core/sync_service.dart';
+import 'pair_code_dialog.dart';
 import 'sync_section.dart';
 
 Future<void> showDevicesSheet(BuildContext context) => showModalBottomSheet(
@@ -219,6 +220,7 @@ class _DevicesSheetState extends State<_DevicesSheet> {
                   final nav = Navigator.of(context);
                   final msg = ScaffoldMessenger.of(context);
                   try {
+                    if (!await enterCode(context, d)) return;
                     await c.connectTo(d);
                     nav.pop();
                     // Un solo paso: al conectar también quedan vinculados

@@ -23,6 +23,7 @@ import '../core/updater.dart';
 import '../core/player_controller.dart';
 import 'home_page.dart';
 import 'library_tabs.dart';
+import 'pair_code_dialog.dart';
 import 'player_bar.dart';
 import 'queue_page.dart' show QueuePanel;
 import 'playlists_page.dart' show ImportPage;
@@ -59,7 +60,8 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     shellTab.addListener(_onTab);
     _connect = context.read<ConnectService>()
-      ..pending.addListener(_onConnectRequest);
+      ..pending.addListener(_onConnectRequest)
+      ..showCode.addListener(_onCode);
     WidgetsBinding.instance.addPostFrameCallback((_) => _whatsNew());
     _updater = context.read<Updater>()..addListener(_onUpdate);
     if (!kIsWeb && isAndroid) {
@@ -178,6 +180,21 @@ class _AppShellState extends State<AppShell> {
   /// Otro equipo pide controlar este: preguntar (se niega solo a los 30 s).
   bool _askOpen = false;
 
+  /// Otro equipo quiere entrar: se muestra el código hasta que lo escriba.
+  bool _codeOpen = false;
+  void _onCode() {
+    if (!mounted || _codeOpen || _connect.showCode.value == null) return;
+    _codeOpen = true;
+    showDialog<void>(
+      context: context,
+      builder: (_) => ShowCodeDialog(_connect),
+    ).then((_) {
+      _codeOpen = false;
+      // Cerrado a mano: el código deja de valer.
+      if (_connect.showCode.value != null) _connect.hideCode();
+    });
+  }
+
   void _onConnectRequest() {
     final r = _connect.pending.value;
     if (!mounted) return;
@@ -224,6 +241,7 @@ class _AppShellState extends State<AppShell> {
     _links?.cancel();
     _updater.removeListener(_onUpdate);
     _connect.pending.removeListener(_onConnectRequest);
+    _connect.showCode.removeListener(_onCode);
     shellTab.removeListener(_onTab);
     super.dispose();
   }
