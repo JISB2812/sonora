@@ -117,7 +117,7 @@ class _ContinueElsewhere extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ConnectService>();
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final me = context.read<Library>().current?.name ?? '';
     final now = DateTime.now();
     RemoteDevice? best;

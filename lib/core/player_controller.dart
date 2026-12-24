@@ -94,7 +94,7 @@ class PlayerController extends ChangeNotifier {
           _lastPodSave = v.inSeconds;
           library.savePodcastPosition(c.id, v.inSeconds, duration.inSeconds);
         }
-        notifyListeners();
+        _tick();
       }),
       _player.stream.duration.listen((v) {
         if (isRemote || !_opened) return;
@@ -184,6 +184,20 @@ class PlayerController extends ChangeNotifier {
   bool autoRadio = true;
   LoopMode repeat = LoopMode.off;
   Duration position = Duration.zero;
+
+  /// Sube con cada cambio que no es el simple avance de la canción. Las
+  /// pantallas miran esto (`watchPlayer`) para no redibujarse varias veces por
+  /// segundo mientras suena (plan 2 · 04.25).
+  int changes = 0;
+
+  @override
+  void notifyListeners() {
+    changes++;
+    super.notifyListeners();
+  }
+
+  /// Solo avanzó la posición: avisa a la barra de progreso y a la letra.
+  void _tick() => super.notifyListeners();
   Duration duration = Duration.zero;
   double volume = 100;
   String? error;

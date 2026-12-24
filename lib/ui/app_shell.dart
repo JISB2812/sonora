@@ -36,6 +36,7 @@ import 'widgets.dart';
 import 'kit/undo.dart';
 import 'kit/components.dart';
 import 'kit/breakpoints.dart';
+import 'kit/watch_player.dart';
 
 /// Pestaña activa; otras pantallas (como Inicio) pueden cambiarla.
 final shellTab = ValueNotifier<int>(0);
@@ -636,7 +637,7 @@ class MiniPlayerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final t = p.current;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
@@ -703,14 +704,8 @@ class MiniPlayerView extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: LinearProgressIndicator(
-        minHeight: 3,
-        value: p.duration.inMilliseconds > 0
-            ? (p.position.inMilliseconds / p.duration.inMilliseconds).clamp(
-                0.0,
-                1.0,
-              )
-            : 0,
+      bottomNavigationBar: PlayerProgress(
+        (_, v) => LinearProgressIndicator(minHeight: 3, value: v),
       ),
     );
   }
@@ -722,7 +717,7 @@ class _RailNowPlaying extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     if (p.current == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     return Padding(

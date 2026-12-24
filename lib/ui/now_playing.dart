@@ -30,6 +30,7 @@ import 'player_skins.dart';
 import 'sleep_timer.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'kit/watch_player.dart';
 
 /// Vista de reproducción a pantalla completa (ideal para TV).
 class NowPlayingPage extends StatefulWidget {
@@ -81,7 +82,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   }
 
   Widget _build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final s = context.watch<Settings>();
     final o = SkinOpts.of(s);
     final skinned = o.skin.id != 'original';
@@ -745,7 +746,7 @@ class _MoreSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final s = context.watch<Settings>();
     final dl = context.watch<Downloads>();
     final theme = Theme.of(context);

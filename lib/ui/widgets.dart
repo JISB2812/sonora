@@ -22,6 +22,7 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/playlist_tools.dart' show sameSong;
+import 'kit/watch_player.dart';
 
 /// Color estable para una canción o artista sin portada (placeholder).
 Color placeholderColor(String seed, Brightness b) {
@@ -153,7 +154,7 @@ class TrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerController>();
+    final player = watchPlayer(context);
     final lib = context.watch<Library>();
     final dl = context.watch<Downloads>();
     final isCurrent = sameSong(player.current, track);

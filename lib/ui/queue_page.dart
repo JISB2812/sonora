@@ -7,6 +7,7 @@ import '../core/player_controller.dart';
 import 'widgets.dart';
 import 'kit/breakpoints.dart';
 import 'kit/undo.dart';
+import 'kit/watch_player.dart';
 
 /// Panel de cola siempre visible en pantallas anchas (plan 2 · 01.38).
 /// Se puede ocultar; la elección se guarda por perfil.
@@ -79,7 +80,7 @@ class QueuePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

@@ -12,6 +12,7 @@ import 'kit/undo.dart';
 import 'kit/components.dart';
 import 'kit/tokens.dart';
 import 'player_skins.dart';
+import 'kit/watch_player.dart';
 
 class TransportControls extends StatelessWidget {
   const TransportControls({
@@ -103,7 +104,7 @@ class TransportControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final s = big ? 40.0 : 26.0;
     final look = SkinLook.of(context);
     final play = _play(context, p, s);
@@ -541,7 +542,7 @@ class VolumeControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

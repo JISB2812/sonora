@@ -9,6 +9,7 @@ import '../core/player_controller.dart';
 import '../core/radio_podcasts.dart';
 import 'widgets.dart';
 import 'kit/components.dart';
+import 'kit/watch_player.dart';
 
 /// Radio en vivo y podcasts.
 class RadioPodcastsPage extends StatelessWidget {
@@ -163,7 +164,7 @@ class _RadioTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    final p = context.watch<PlayerController>();
+    final p = watchPlayer(context);
     final fav = lib.isFavoriteRadio(t);
     return ListTile(
       selected: p.current == t,
@@ -406,7 +407,7 @@ class _EpisodeTile extends StatelessWidget {
       if (played) 'Escuchado',
     ].join(' · ');
     return ListTile(
-      selected: context.watch<PlayerController>().current == t,
+      selected: watchPlayer(context).current == t,
       title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [meta, e.description].where((x) => x.isNotEmpty).join('\n'),
