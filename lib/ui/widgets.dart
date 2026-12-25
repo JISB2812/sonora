@@ -113,6 +113,17 @@ class Artwork extends StatelessWidget {
   }
 }
 
+/// Portada que viaja entre pantallas. Sin [tag] se muestra quieta.
+class CoverHero extends StatelessWidget {
+  const CoverHero({super.key, required this.tag, required this.child});
+  final Object? tag;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      tag == null ? child : Hero(tag: tag!, child: child);
+}
+
 /// Fila de canción. [onTap] reproduce; el menú añade a la cola o favoritos.
 class TrackTile extends StatelessWidget {
   const TrackTile({

@@ -207,8 +207,9 @@ class _ContinueCard extends StatelessWidget {
         child: SurfaceCard(
           // La que suena: abre el reproductor (con el control remoto es
           // el camino más corto); la pausa queda en el botón de la derecha.
-          onTap: () =>
-              isCurrent ? openNowPlaying(context) : player.playTrack(track),
+          onTap: () => isCurrent
+              ? openNowPlaying(context, cover: 'home-continue-${track.id}')
+              : player.playTrack(track),
           onLongPress: () => showTrackActions(context, track),
           padding: const EdgeInsets.all(12),
           child: Row(

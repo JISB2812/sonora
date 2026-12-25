@@ -21,9 +21,11 @@ import 'kit/breakpoints.dart';
 import 'kit/watch_player.dart';
 
 /// Abre el reproductor completo (también desde la barra lateral de la TV).
-void openNowPlaying(BuildContext context) {
+///
+/// [cover]: la portada desde donde se abre; por defecto, la de la barra.
+void openNowPlaying(BuildContext context, {Object cover = 'np-art'}) {
   QualityMetrics.recordScreen('Reproductor');
-  Navigator.of(context).push(slideUpRoute(const NowPlayingPage()));
+  Navigator.of(context).push(slideUpRoute(NowPlayingPage(cover: cover)));
 }
 
 class PlayerBar extends StatelessWidget {

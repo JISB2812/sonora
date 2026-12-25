@@ -1050,7 +1050,8 @@
   "q": "Portada viaja de la tarjeta al reproductor y a la página de álbum.",
   "w": "Continuidad espacial; ya existe Hero mini→completo, se extiende.",
   "h": "Tags Hero por videoId en todas las tarjetas.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.52"
  },
  {
   "c": 2,
