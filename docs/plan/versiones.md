@@ -20,7 +20,8 @@
 | v1.48.0 | 2026-12-24 | Android: mpv y ExoPlayer se respaldan solos, cambio de motor en marcha, ecualizador y volumen extra de ExoPlayer arreglados; los dos probados en un emulador | Publicada (b132) |
 | v1.49.0 | 2026-12-24 | Código de 6 dígitos opcional para conectar o vincular equipos nuevos | Publicada (b134) |
 | v1.50.0 | 2026-12-24 | Cortes a mitad de canción: la dirección se renueva sin parar la música; menos pedidos cuando YouTube frena; los equipos vuelven a verse tras un error de red | Publicada (b136) |
-| v1.51.0 | 2026-12-24 | La app no se redibuja con cada avance de la canción; avisos de la TV más grandes y en dos renglones | Publicada |
-| v1.52.0 | 2026-12-24 | La portada viaja de la tarjeta al álbum, al podcast y al reproductor | En PR |
+| v1.51.0 | 2026-12-24 | La app no se redibuja con cada avance de la canción; avisos de la TV más grandes y en dos renglones | Publicada (b138) |
+| v1.52.0 | 2026-12-24 | La portada viaja de la tarjeta al álbum, al podcast y al reproductor | Publicada (b140) |
+| v1.53.0 | 2026-12-29 | Fase 1 completa (32 puntos): canciones guardadas, descargas con la app cerrada, sincronización de solo los cambios, canciones repetidas, estilos propios, TV con la última persona, y cada versión probada en un Android antes de publicarse | En PR |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.

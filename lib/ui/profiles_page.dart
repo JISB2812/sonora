@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'kit/components.dart';
 
+import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/platform.dart';
 
@@ -192,12 +193,60 @@ class PinGuard {
 class ProfilesPage extends StatefulWidget {
   const ProfilesPage({super.key});
 
+  /// Cuánto espera la TV antes de entrar con la última persona.
+  static const quick = Duration(seconds: 5);
+
   @override
   State<ProfilesPage> createState() => _ProfilesPageState();
 }
 
-class _ProfilesPageState extends State<ProfilesPage> {
+class _ProfilesPageState extends State<ProfilesPage>
+    with SingleTickerProviderStateMixin {
   bool _editing = false;
+
+  /// TV (plan 2 · 01.28): si nadie toca el control, entra la última persona.
+  Profile? _next;
+  late final _count =
+      AnimationController(
+        vsync: this,
+        duration: ProfilesPage.quick,
+        // Es una espera, no un adorno: dura lo mismo sin animaciones.
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((s) {
+        final p = _next;
+        if (s != AnimationStatus.completed || p == null || !mounted) return;
+        final lib = context.read<Library>();
+        if (lib.needsPick && lib.profiles.contains(p)) lib.selectProfile(p);
+      });
+
+  @override
+  void initState() {
+    super.initState();
+    if (DeviceInfo.form != DeviceForm.tv) return;
+    _next = context.read<Library>().quickResume;
+    if (_next == null) return;
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _count.forward();
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _count.dispose();
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent e) {
+    if (e is KeyDownEvent) _wait();
+    return false;
+  }
+
+  /// Alguien está eligiendo: sin apuro.
+  void _wait() {
+    if (_next == null) return;
+    _count.stop();
+    setState(() => _next = null);
+  }
 
   Future<void> _edit(Library lib, Profile p) async {
     if (!await unlockProfile(context, p) || !mounted) return;
@@ -274,69 +323,87 @@ class _ProfilesPageState extends State<ProfilesPage> {
   @override
   Widget build(BuildContext context) {
     final lib = context.watch<Library>();
-    return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                _editing ? 'Administrar perfiles' : '¿Quién escucha?',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 32),
-              Wrap(
-                spacing: 24,
-                runSpacing: 24,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final (i, p) in lib.profiles.indexed)
-                    _Avatar(
-                      autofocus: i == 0,
-                      label: p.name,
-                      color: Color(p.color),
-                      icon: _editing ? Icons.edit : null,
-                      locked: p.hasPin,
-                      onTap: () async {
-                        if (_editing) return _edit(lib, p);
-                        if (await unlockProfile(context, p)) {
-                          lib.selectProfile(p);
-                        }
-                      },
-                    ),
-                  _Avatar(
-                    label: 'Añadir',
-                    color: Colors.white24,
-                    icon: Icons.add,
-                    onTap: () async {
-                      final n = await askName(context, 'Nuevo perfil');
-                      if (n != null) lib.addProfile(n);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 32),
-              TextButton.icon(
-                icon: const Icon(Icons.person_outline),
-                label: const Text('Entrar como invitado'),
-                onPressed: () {
-                  lib.startGuest();
-                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Modo invitado: lo que escuches se borra al cambiar de perfil',
+    final next = _next;
+    return Listener(
+      onPointerDown: (_) => _wait(),
+      child: Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _editing ? 'Administrar perfiles' : '¿Quién escucha?',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                if (next != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: AnimatedBuilder(
+                      animation: _count,
+                      builder: (_, _) => Text(
+                        'Entra ${next.name} en '
+                        '${(ProfilesPage.quick.inSeconds * (1 - _count.value)).ceil()} s. '
+                        'Tocá cualquier botón para elegir.',
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () => setState(() => _editing = !_editing),
-                child: Text(_editing ? 'Listo' : 'Administrar perfiles'),
-              ),
-            ],
+                  ),
+                const SizedBox(height: 32),
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 24,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final (i, p) in lib.profiles.indexed)
+                      _Avatar(
+                        autofocus: next == null ? i == 0 : p == next,
+                        ring: p == next ? _count : null,
+                        label: p.name,
+                        color: Color(p.color),
+                        icon: _editing ? Icons.edit : null,
+                        locked: p.hasPin,
+                        onTap: () async {
+                          if (_editing) return _edit(lib, p);
+                          if (await unlockProfile(context, p)) {
+                            lib.selectProfile(p);
+                          }
+                        },
+                      ),
+                    _Avatar(
+                      label: 'Añadir',
+                      color: Colors.white24,
+                      icon: Icons.add,
+                      onTap: () async {
+                        final n = await askName(context, 'Nuevo perfil');
+                        if (n != null) lib.addProfile(n);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 32),
+                TextButton.icon(
+                  icon: const Icon(Icons.person_outline),
+                  label: const Text('Entrar como invitado'),
+                  onPressed: () {
+                    lib.startGuest();
+                    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Modo invitado: lo que escuches se borra al cambiar de perfil',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: () => setState(() => _editing = !_editing),
+                  child: Text(_editing ? 'Listo' : 'Administrar perfiles'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -352,8 +419,12 @@ class _Avatar extends StatelessWidget {
     this.icon,
     this.autofocus = false,
     this.locked = false,
+    this.ring,
   });
   final bool locked;
+
+  /// Cuenta regresiva alrededor del avatar.
+  final Animation<double>? ring;
   final String label;
   final Color color;
   final IconData? icon;
@@ -371,24 +442,27 @@ class _Avatar extends StatelessWidget {
         padding: const EdgeInsets.all(8),
         child: Column(
           children: [
-            Container(
-              width: 112,
-              height: 112,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              alignment: Alignment.center,
-              child: icon != null
-                  ? Icon(icon, size: 48, color: Colors.white)
-                  : Text(
-                      label.characters.first.toUpperCase(),
-                      style: const TextStyle(
-                        fontSize: 48,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+            CustomPaint(
+              foregroundPainter: ring == null ? null : _Ring(ring!),
+              child: Container(
+                width: 112,
+                height: 112,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                alignment: Alignment.center,
+                child: icon != null
+                    ? Icon(icon, size: 48, color: Colors.white)
+                    : Text(
+                        label.characters.first.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 48,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
+              ),
             ),
             const SizedBox(height: 8),
             Row(
@@ -406,4 +480,31 @@ class _Avatar extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Ring extends CustomPainter {
+  _Ring(this.t) : super(repaint: t);
+  final Animation<double> t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).inflate(3),
+          const Radius.circular(19),
+        ),
+      );
+    final m = path.computeMetrics().first;
+    canvas.drawPath(
+      m.extractPath(m.length * t.value, m.length),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Ring old) => old.t != t;
 }

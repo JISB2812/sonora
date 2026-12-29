@@ -4,7 +4,7 @@ Sonora no tiene cuentas, anuncios ni analíticas. No hay un servidor de Sonora q
 
 ## Qué se guarda (solo en tu equipo)
 - Perfiles, favoritos, historial, listas, búsquedas recientes, estadísticas y ajustes.
-- Portadas y canciones descargadas, y un registro técnico (sonora.log) para resolver fallos.
+- Portadas y canciones descargadas, y un registro técnico (sonora.jsonl) para resolver fallos.
 - La clave de Gemini y el token de ListenBrainz se guardan cifrados por el sistema.
 - Tus «me gusta», «no me gusta» y lo que pediste no recomendar (solo en tu equipo; se sincronizan con tus equipos vinculados si los vinculás).
 - Una copia automática semanal dentro de la app (se guardan las 4 últimas) y las copias que vos guardes; nunca incluyen tus claves.

@@ -103,6 +103,38 @@ class MainActivity : AudioServiceActivity() {
                             ),
                         )
                     }
+                    // Batería y ahorro del sistema (plan 2 · 05.40).
+                    "battery" -> {
+                        val st = registerReceiver(
+                            null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                        )
+                        val level = st?.getIntExtra("level", -1) ?: -1
+                        val scale = st?.getIntExtra("scale", 100) ?: 100
+                        val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                        result.success(
+                            mapOf(
+                                "level" to if (level >= 0 && scale > 0) level * 100 / scale else null,
+                                // Las TV no tienen batería: cuentan como enchufadas.
+                                "charging" to ((st?.getIntExtra("plugged", 0) ?: 1) != 0 ||
+                                    st?.getBooleanExtra("present", true) == false),
+                                "saver" to pm.isPowerSaveMode,
+                            ),
+                        )
+                    }
+                    // Descargas pendientes, por si la app se cierra (plan 2 · 05.27).
+                    "bgDownloads" -> {
+                        DownloadWorker.lastBeat =
+                            if (call.argument<Boolean>("alive") == false) 0L
+                            else System.currentTimeMillis()
+                        call.argument<Int>("pending")?.let {
+                            DownloadWorker.schedule(
+                                applicationContext, it,
+                                call.argument<Boolean>("wifiOnly") ?: true,
+                                (call.argument<Int>("delay") ?: 30).toLong(),
+                            )
+                        }
+                        result.success(true)
+                    }
                     // Modo auto: pantalla siempre encendida (plan 2 · 01.35).
                     "keepScreenOn" -> {
                         val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON

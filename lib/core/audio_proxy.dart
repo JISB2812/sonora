@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import 'diag.dart';
@@ -44,7 +45,13 @@ class AudioProxy {
     (_) => _rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
 
-  static bool shouldProxy(Uri u) => u.host.endsWith('googlevideo.com');
+  static bool shouldProxy(Uri u) =>
+      u.host.endsWith('googlevideo.com') ||
+      (testHost != null && u.authority == testHost);
+
+  /// Servidor de audio simulado de las pruebas (máquina:puerto).
+  @visibleForTesting
+  static String? testHost;
 
   static bool isLocal(Uri u) =>
       u.host == '127.0.0.1' && u.pathSegments.firstOrNull == 'a';
@@ -56,11 +63,14 @@ class AudioProxy {
   ///
   /// [renew] consigue otra dirección cuando YouTube rechaza esta a mitad de
   /// canción: se cambia sin que el reproductor se entere.
+  ///
+  /// [tag] identifica a la canción en [onComplete].
   Future<Uri> wrap(
     Uri url,
     Map<String, String> headers, {
     bool background = false,
     RenewUrl? renew,
+    String? tag,
   }) async {
     await _ensure();
     // Misma URL que una pista reciente (p. ej. al retomar tras un corte):
@@ -83,6 +93,7 @@ class AudioProxy {
     final key = '${++_seq}x${_token()}';
     _entries[key] = _Entry(url, headers['User-Agent'])
       ..background = background
+      ..tag = tag
       ..renew = renew;
     if (_entries.length > 200) _entries.remove(_entries.keys.first);
     // Solo las 3 pistas más nuevas con audio lo conservan en memoria. Las
@@ -107,6 +118,40 @@ class AudioProxy {
     e.dropped = true;
     e.blocks.clear();
   }
+
+  /// Una canción que pidió el reproductor terminó de bajar entera.
+  void Function(String tag, String mime, List<Uint8List> blocks)? onComplete;
+
+  /// Parte de la canción ya cargada, de corrido desde [from] (0 a 1). Null si
+  /// no se sabe.
+  double? loadedTo(Uri? local, double from) {
+    final e = _of(local);
+    final clen = e?.clen;
+    if (e == null || clen == null || clen == 0) return null;
+    var i = (from.clamp(0.0, 1.0) * clen) ~/ _chunk;
+    if (!e.blocks.containsKey(i)) return null;
+    while (e.blocks.containsKey(i)) {
+      i++;
+    }
+    return min(1, i * _chunk / clen);
+  }
+
+  /// Cierra el puerto y corta lo que estuviera bajando (al salir de la app).
+  /// Si algo vuelve a pedir audio, se abre de nuevo solo.
+  Future<void> close() async {
+    for (final e in _entries.values) {
+      e
+        ..dropped = true
+        ..blocks.clear();
+    }
+    _entries.clear();
+    final s = _server;
+    _server = null;
+    await s?.close(force: true);
+  }
+
+  @visibleForTesting
+  int? get port => _server?.port;
 
   /// La que suena ahora es [local]: se dejan de adelantar las canciones que
   /// se pasaron de largo (siguen si el reproductor las vuelve a pedir).
@@ -349,6 +394,7 @@ class AudioProxy {
   /// Baja en segundo plano los bloques que faltan (2 a la vez).
   void _prefetch(_Entry e, int from) {
     if (e.prefetching || e.halted || e.clen == null) return;
+    if (e.blocks.length == e.blockCount) return;
     e.prefetching = true;
     final n = e.blockCount;
     var next = from;
@@ -397,7 +443,10 @@ class AudioProxy {
     return e.pending[i] ??= _downloadBlock(e, i).then(
       (b) {
         e.pending.remove(i);
-        if (!e.dropped) e.blocks[i] = b;
+        if (!e.dropped) {
+          e.blocks[i] = b;
+          _checkComplete(e);
+        }
         return b;
       },
       onError: (Object err) {
@@ -405,6 +454,14 @@ class AudioProxy {
         throw err;
       },
     );
+  }
+
+  void _checkComplete(_Entry e) {
+    final tag = e.tag, done = onComplete;
+    if (tag == null || done == null || e.background || e.told) return;
+    if (e.blocks.length < e.blockCount) return;
+    e.told = true;
+    done(tag, e.mime, [for (var i = 0; i < e.blockCount; i++) e.blocks[i]!]);
   }
 
   Future<Uint8List> _downloadBlock(_Entry e, int i) async {
@@ -822,6 +879,10 @@ class _Entry {
   final Map<int, Uint8List> blocks = {};
   final Map<int, Future<Uint8List>> pending = {};
   bool modeOk = false, prefetching = false, dropped = false;
+
+  /// Canción a la que pertenece, y si ya se avisó que está completa.
+  String? tag;
+  bool told = false;
 
   /// La pidió una descarga, no el reproductor.
   bool background = false;

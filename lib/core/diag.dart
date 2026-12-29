@@ -1,32 +1,88 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+enum DiagLevel { info, aviso, error }
+
+/// Un renglón del registro con sus datos separados (plan 2 · 05.47).
+class DiagEntry {
+  DiagEntry(this.at, this.level, this.module, this.track, this.message);
+  final DateTime at;
+  final DiagLevel level;
+  final String module;
+
+  /// Canción que sonaba, si había una.
+  final String? track;
+  final String message;
+
+  String get line {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(at.hour)}:${two(at.minute)}:${two(at.second)} $message';
+  }
+
+  String toJson() => jsonEncode({
+    'ts': at.toUtc().toIso8601String(),
+    'nivel': level.name,
+    'modulo': module,
+    'cancion': ?track,
+    'mensaje': message,
+  });
+}
+
 /// Registro de diagnóstico: últimas 400 líneas en memoria (visibles y
 /// copiables desde Ajustes › Actualizaciones y acerca de › Registro) y
-/// copia en disco rotativa (sonora.log + sonora.1.log, 512 KB cada uno)
-/// para poder revisar fallos de sesiones anteriores.
+/// copia en disco rotativa (sonora.jsonl + sonora.1.jsonl, 512 KB cada uno),
+/// un JSON por renglón, para revisar fallos de sesiones anteriores.
 class Diag {
-  static final List<String> lines = [];
+  static final List<DiagEntry> entries = [];
+  static List<String> get lines => [for (final e in entries) e.line];
   static final ValueNotifier<int> changes = ValueNotifier(0);
   static const _maxFile = 512 * 1024;
   static File? _file;
   static IOSink? _sink;
   static int _written = 0;
 
+  /// Canción actual: acompaña a cada renglón.
+  static String? track;
+
   /// Abre el archivo de registro (no en web).
-  static Future<void> attachFile() async {
+  static Future<void> attachFile([Directory? folder]) async {
     if (kIsWeb) return;
     try {
-      final dir = await getApplicationSupportDirectory();
-      final f = File('${dir.path}${Platform.pathSeparator}sonora.log');
+      final dir = folder ?? await getApplicationSupportDirectory();
+      final sep = Platform.pathSeparator;
+      // Los registros de antes de v1.53 eran texto suelto.
+      for (final n in const ['sonora.log', 'sonora.1.log']) {
+        final old = File('${dir.path}$sep$n');
+        if (old.existsSync()) old.deleteSync();
+      }
+      final f = File('${dir.path}${sep}sonora.jsonl');
       _file = f;
       _written = await f.exists() ? await f.length() : 0;
       if (_written > _maxFile) _rotate();
       _sink ??= f.openWrite(mode: FileMode.append);
-      log('--- inicio de sesión ---');
+      log('--- inicio de sesión ---', module: 'app');
     } catch (_) {}
+  }
+
+  static File _old(File f) =>
+      File(f.path.replaceFirst('sonora.jsonl', 'sonora.1.jsonl'));
+
+  /// Termina de escribir lo pendiente (al cerrar la app).
+  static Future<void> flush() async {
+    try {
+      await _sink?.flush();
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  static Future<void> detachFile() async {
+    final s = _sink;
+    _sink = null;
+    _file = null;
+    await s?.close();
   }
 
   static void _rotate() {
@@ -35,7 +91,7 @@ class Diag {
     try {
       _sink?.close();
       _sink = null;
-      final old = File(f.path.replaceFirst('sonora.log', 'sonora.1.log'));
+      final old = _old(f);
       if (old.existsSync()) old.deleteSync();
       f.renameSync(old.path);
       _written = 0;
@@ -60,18 +116,47 @@ class Diag {
         (m) => '${m[1]}=***',
       );
 
-  static void log(String msg) {
-    final t = DateTime.now();
-    final ts =
-        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
+  static final _prefix = RegExp(r'^([A-Za-zÁ-úñ_\- ]{2,28}?)(?: [\w-]{11})?: ');
+  static final _bad = RegExp(
+    r'\berror\b|exception|no se pudo arrancar|no capturado',
+    caseSensitive: false,
+  );
+  static final _warn = RegExp(
+    r'fall[óo]|no se pudo|corte|frena|sin internet|rechaz|demor|timeout|HTTP [45]\d\d',
+    caseSensitive: false,
+  );
+
+  /// Los avisos ya vienen como «módulo: qué pasó».
+  static String moduleOf(String msg) =>
+      _prefix.firstMatch(msg)?[1]?.toLowerCase() ?? 'app';
+
+  static DiagLevel levelOf(String msg) => _bad.hasMatch(msg)
+      ? DiagLevel.error
+      : _warn.hasMatch(msg)
+      ? DiagLevel.aviso
+      : DiagLevel.info;
+
+  static void log(
+    String msg, {
+    DiagLevel? level,
+    String? module,
+    String? track,
+  }) {
     final clean = sanitize(msg);
-    lines.add('$ts $clean');
-    if (lines.length > 400) lines.removeRange(0, lines.length - 400);
+    final e = DiagEntry(
+      DateTime.now(),
+      level ?? levelOf(clean),
+      module ?? moduleOf(clean),
+      track ?? Diag.track,
+      clean,
+    );
+    entries.add(e);
+    if (entries.length > 400) entries.removeRange(0, entries.length - 400);
     changes.value++;
     debugPrint('[Sonora] $clean');
     final s = _sink;
     if (s != null) {
-      final line = '${t.toIso8601String().substring(0, 19)} $clean\n';
+      final line = '${e.toJson()}\n';
       s.write(line);
       _written += line.length;
       if (_written > _maxFile) _rotate();
@@ -82,4 +167,27 @@ class Diag {
   static String about = '';
 
   static String dump() => [if (about.isNotEmpty) about, ...lines].join('\n');
+
+  /// Todo lo guardado (también de sesiones anteriores), un JSON por renglón.
+  static Future<String> exportJsonl() async {
+    final head = jsonEncode({
+      'ts': DateTime.now().toUtc().toIso8601String(),
+      'nivel': 'info',
+      'modulo': 'equipo',
+      'mensaje': about,
+    });
+    final f = _file;
+    if (f != null) {
+      try {
+        await flush();
+        final old = _old(f);
+        final all = [
+          if (old.existsSync()) await old.readAsString(),
+          if (f.existsSync()) await f.readAsString(),
+        ].join();
+        if (all.isNotEmpty) return '$head\n$all';
+      } catch (_) {}
+    }
+    return [head, for (final e in entries) e.toJson()].join('\n');
+  }
 }

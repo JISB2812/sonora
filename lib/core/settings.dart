@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -7,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'device_form.dart';
 
 import 'haptics.dart';
+import 'net_status.dart';
+import 'power.dart';
 import 'secrets.dart';
 import 'updater.dart' show kBuild;
 
@@ -110,6 +113,29 @@ class Settings extends ChangeNotifier {
   late SharedPreferences _p;
 
   AudioQuality quality = AudioQuality.high;
+
+  /// Calidad con datos móviles (plan 2 · 05.42).
+  AudioQuality mobileQuality = AudioQuality.normal;
+
+  /// La que corresponde a la red de ahora.
+  AudioQuality get playQuality =>
+      NetStatus.metered && mobileQuality.index > quality.index
+      ? mobileQuality
+      : quality;
+
+  /// Espacio para las canciones ya escuchadas, en MB (0 = apagado, -1 = lo
+  /// que convenga al equipo).
+  int audioCacheMb = -1;
+
+  /// Fundido según la canción, saltar el silencio del final y volumen parejo
+  /// por disco.
+  bool smartFade = true, skipSilence = true, albumGain = true;
+
+  /// Ahorrar cuando queda poca batería (05.40).
+  bool batterySaver = true;
+
+  /// TV: pausar si nadie toca nada en 3 horas.
+  bool idleStop = true;
   AudioQuality downloadQuality = AudioQuality.high;
 
   /// Guardar solas las canciones más escuchadas (de este equipo).
@@ -213,6 +239,11 @@ class Settings extends ChangeNotifier {
   /// Personalización de cada estilo: {skin: {color, motion, viz, variant}}.
   Map<String, Map<String, dynamic>> skinOpts = {};
 
+  /// Estilo propio en uso (id de la tabla skins; '' = uno de Sonora). Sus
+  /// opciones van en [skinOpts] con ese id, sin tocar las del original.
+  String ownSkin = '';
+  String get optsKey => ownSkin.isEmpty ? playerSkin : ownSkin;
+
   /// Modo inmersivo: fondo animado con los colores de la portada.
   bool immersive = false;
 
@@ -232,6 +263,14 @@ class Settings extends ChangeNotifier {
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     quality = AudioQuality.values[_p.getInt('quality') ?? 0];
+    mobileQuality = AudioQuality.values[_p.getInt('mobileQuality') ?? 1];
+    audioCacheMb = _p.getInt('audioCacheMb') ?? -1;
+    smartFade = _p.getBool('smartFade') ?? true;
+    skipSilence = _p.getBool('skipSilence') ?? true;
+    albumGain = _p.getBool('albumGain') ?? true;
+    idleStop = _p.getBool('idleStop') ?? true;
+    batterySaver = _p.getBool('batterySaver') ?? true;
+    Power.enabled = batterySaver;
     downloadQuality = AudioQuality.values[_p.getInt('dlQuality') ?? 0];
     autoDownload = _p.getBool('autoDl') ?? true;
     autoDownloadWifi = _p.getBool('autoDlWifi') ?? true;
@@ -283,6 +322,7 @@ class Settings extends ChangeNotifier {
         : null;
     betaChannel = _p.getBool('betaChannel') ?? false;
     playerSkin = _p.getString('playerSkin') ?? 'original';
+    ownSkin = _p.getString('ownSkin') ?? '';
     deviceForm = _p.getString('deviceForm') ?? 'auto';
     appSkin = _p.getBool('appSkin') ?? true;
     skinDim = _p.getDouble('skinDim') ?? 0.5;
@@ -315,6 +355,7 @@ class Settings extends ChangeNotifier {
   /// diseño del reproductor, color, ecualizador y tamaño de letra.
   static const perProfileKeys = [
     'playerSkin',
+    'ownSkin',
     'skinOpts',
     'playerLayout',
     'lyrics',
@@ -453,7 +494,28 @@ class Settings extends ChangeNotifier {
   });
   void setPlayerSkin(String v) => _set(() {
     playerSkin = v;
+    ownSkin = '';
     _p.setString('playerSkin', v);
+    _p.setString('ownSkin', '');
+  });
+
+  /// Pone un estilo guardado por el usuario.
+  void useOwnSkin(String id, String base, Map<String, dynamic> opts) =>
+      _set(() {
+        playerSkin = base;
+        ownSkin = id;
+        skinOpts[id] = {...opts};
+        _p.setString('playerSkin', base);
+        _p.setString('ownSkin', id);
+        _p.setString('skinOpts', jsonEncode(skinOpts));
+      });
+
+  /// Olvida las opciones de un estilo propio borrado.
+  void forgetOwnSkin(String id) => _set(() {
+    skinOpts.remove(id);
+    if (ownSkin == id) ownSkin = '';
+    _p.setString('ownSkin', ownSkin);
+    _p.setString('skinOpts', jsonEncode(skinOpts));
   });
 
   void setSkinDim(double v) => _set(() {
@@ -585,6 +647,37 @@ class Settings extends ChangeNotifier {
     _p.setInt('quality', q.index);
     notifyListeners();
   }
+
+  void setMobileQuality(AudioQuality q) => _set(() {
+    mobileQuality = q;
+    _p.setInt('mobileQuality', q.index);
+  });
+  void setAudioCacheMb(int mb) => _set(() {
+    audioCacheMb = mb;
+    _p.setInt('audioCacheMb', mb);
+  });
+  void setSmartFade(bool v) => _set(() {
+    smartFade = v;
+    _p.setBool('smartFade', v);
+  });
+  void setSkipSilence(bool v) => _set(() {
+    skipSilence = v;
+    _p.setBool('skipSilence', v);
+  });
+  void setAlbumGain(bool v) => _set(() {
+    albumGain = v;
+    _p.setBool('albumGain', v);
+  });
+  void setBatterySaver(bool v) => _set(() {
+    batterySaver = v;
+    Power.enabled = v;
+    _p.setBool('batterySaver', v);
+    unawaited(Power.check());
+  });
+  void setIdleStop(bool v) => _set(() {
+    idleStop = v;
+    _p.setBool('idleStop', v);
+  });
 
   void setDownloadQuality(AudioQuality q) {
     downloadQuality = q;

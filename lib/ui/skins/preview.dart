@@ -685,6 +685,7 @@ class _ThumbPainter extends CustomPainter {
           0.42,
           0,
           3,
+          0,
         ).paint(c, const Size(_w, 40));
         c.restore();
         _play(c, Offset(_w / 2, low + 76));

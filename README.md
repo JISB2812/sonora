@@ -75,7 +75,7 @@ Con Sonora abierta en varios equipos de la misma red Wi-Fi, toca el icono de tra
 **Chromecast y Google TV (sin Sonora instalada):** aparecen en la misma lista. Sonora habla el protocolo de Google Cast (`lib/core/cast/`), abre el receptor de Google en la TV y le sirve el audio desde este equipo por la red local, con una dirección al azar que existe solo mientras dura la conexión.
 
 ## Autoactualización (Android y Android TV)
-Cada push a `main` publica una Release `bN` con los APK. La app revisa la última Release al abrir y cada 6 h, descarga el APK de su arquitectura y abre el instalador (Android exige confirmar la instalación y permitir "instalar apps desconocidas" la primera vez).
+Al fusionar un PR en `main` (o con una etiqueta `v*`, o a mano desde Actions) se publica una Release `bN` con los APK; un push suelto se prueba pero no se publica. La app revisa la última Release al abrir y cada 6 h, descarga el APK de su arquitectura y abre el instalador (Android exige confirmar la instalación y permitir "instalar apps desconocidas" la primera vez).
 
 Requiere firma fija: añade en *Settings → Secrets and variables → Actions* los secretos `KEYSTORE_BASE64` (keystore en base64, alias `sonora`) y `KEYSTORE_PASSWORD`. Sin ellos la CI compila pero no publica Releases.
 
@@ -96,7 +96,9 @@ flutter pub get
 flutter build apk --release --split-per-abi   # Android y Android TV
 flutter build windows --release                # Windows (desde Windows)
 ```
-GitHub Actions (`.github/workflows/build.yml`) genera los APK y el ZIP de Windows en cada push y publica la Release.
+GitHub Actions (`.github/workflows/build.yml`) genera los APK y el ZIP de Windows en cada push y, al fusionar un PR, publica la Release. Antes la prueba en un emulador de Android contra un YouTube simulado (`integration_test/`) y en un Windows real.
+
+El repo es público: activá el freno de secretos una vez por equipo con `git config core.hooksPath .githooks`.
 
 ## Despliegue (cómo se publica)
 1. Cambios en una rama → Pull Request (plantilla en `.github/pull_request_template.md`). El CI corre `flutter analyze`, `flutter test` y compila.

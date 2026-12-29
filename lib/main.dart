@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -18,16 +22,24 @@ import 'core/device_form.dart';
 import 'core/diag.dart';
 import 'core/metrics.dart';
 import 'core/perf_probe.dart';
+import 'core/power.dart';
+import 'core/scheduler.dart';
 import 'core/profile_settings.dart';
 import 'core/android_extras.dart';
 import 'core/cleanup.dart';
 import 'core/test_hook.dart'
     if (dart.library.js_interop) 'core/test_hook_web.dart';
+import 'core/audio_cache.dart';
+import 'core/audio_proxy.dart';
 import 'core/auto_downloads.dart';
+import 'core/net_pool.dart';
+import 'core/shutdown.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
 import 'core/net_status.dart';
+import 'core/listenbrainz.dart';
 import 'core/lyrics.dart';
+import 'core/outbox.dart';
 import 'core/settings.dart';
 import 'core/startup_guard.dart';
 import 'core/sync_service.dart';
@@ -48,7 +60,10 @@ import 'ui/startup_error.dart';
 import 'ui/theme.dart';
 import 'ui/welcome_page.dart';
 
-Future<void> main() async {
+// Todos los pedidos http de la app pasan por el tope de NetPool (05.54).
+void main() => unawaited(http.runWithClient(_main, PooledClient.create));
+
+Future<void> _main() async {
   final launch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   await Diag.attachFile();
@@ -98,7 +113,6 @@ Future<void> _start(Stopwatch launch) async {
   await StartupGuard.repairPrefs();
   await QualityMetrics.load();
   await ImageDiskCache.init();
-  unawaited(Cleanup.run(kBuild));
   await MiniWindow.init();
   try {
     appVersion = (await PackageInfo.fromPlatform()).version;
@@ -122,15 +136,38 @@ Future<void> _start(Stopwatch launch) async {
   final source = MusicSource()..stats = library.db;
   final downloads = Downloads(source, settings, library.db);
   await downloads.load();
-  final player = PlayerController(source, library, settings, downloads);
+  final cache = AudioCache(settings);
+  await cache.load();
+  final player = PlayerController(
+    source,
+    library,
+    settings,
+    downloads,
+    cache: cache,
+  );
+  final tv = DeviceInfo.form == DeviceForm.tv;
+  if (tv) {
+    NetPool.instance.limit = 6;
+    // Nadie toca nada en 3 horas: se pausa (05.56).
+    player.idleLimit = const Duration(hours: 3);
+    HardwareKeyboard.instance.addHandler((_) {
+      player.touch();
+      return false;
+    });
+    GestureBinding.instance.pointerRouter.addGlobalRoute((_) => player.touch());
+  }
   attachNotices(player);
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
   final cast = CastService(player);
   source.helper = connect.resolveViaController;
-  source.preferHelper = DeviceInfo.form == DeviceForm.tv;
-  final sync = SyncService(connect, library);
+  source.preferHelper = tv;
+  final outbox = Outbox(library.db);
+  ListenBrainz.outbox = outbox;
+  outbox.handlers['escucha'] = (p) =>
+      ListenBrainz.resend(settings.listenBrainzToken, p);
+  final sync = SyncService(connect, library, outbox: outbox);
   if (!kIsWeb) {
     // Arranque diferido (plan 2 · 04.27): la red local (Connect y
     // sincronización) empieza después del primer cuadro, no lo demora.
@@ -145,6 +182,77 @@ Future<void> _start(Stopwatch launch) async {
       await sync.start();
       await connect.start();
     });
+  }
+  if (!kIsWeb) {
+    Shutdown.reset();
+    Shutdown.add('tareas', Scheduler.instance.stop);
+    Shutdown.add('reproductor', player.pause);
+    Shutdown.add('descargas', downloads.handOver);
+    Shutdown.add('Connect', connect.close);
+    Shutdown.add('proxy de audio', AudioProxy.instance.close);
+    Shutdown.add('base de datos', library.db.close);
+    AppLifecycleListener(
+      // Windows: la ventana espera a que se cierre todo.
+      onExitRequested: () async {
+        await Shutdown.run();
+        return AppExitResponse.exit;
+      },
+      // Android: la música puede seguir sin pantalla, no se cierra nada.
+      onDetach: Diag.flush,
+    );
+  }
+  if (!kIsWeb) {
+    // Todo lo periódico pasa por el planificador (05.31).
+    outbox.schedule();
+    Scheduler.instance
+      ..add(
+        'batería',
+        const Duration(minutes: 2),
+        Power.check,
+        first: Duration.zero,
+        light: true,
+        priority: TaskPriority.high,
+      )
+      ..add(
+        'descargas pendientes',
+        const Duration(minutes: 10),
+        downloads.resumePending,
+        first: const Duration(seconds: 40),
+        needsNet: true,
+      )
+      ..add(
+        'limpieza',
+        const Duration(days: 1),
+        () => Cleanup.run(kBuild),
+        first: const Duration(seconds: 30),
+        priority: TaskPriority.low,
+      )
+      ..add(
+        'base de datos',
+        const Duration(days: 1),
+        library.db.maintain,
+        first: const Duration(minutes: 3),
+        priority: TaskPriority.low,
+        pauseWhenSaving: true,
+      )
+      // Respaldo semanal: la función mira si ya toca.
+      ..add(
+        'respaldo',
+        const Duration(hours: 12),
+        () async =>
+            AutoBackup.run(await SharedPreferences.getInstance(), library.db),
+        first: const Duration(seconds: 20),
+        priority: TaskPriority.low,
+      );
+    AppLifecycleListener(
+      onResume: Power.check,
+      onPause: () {
+        if (tv) {
+          final mb = ImageDiskCache.release() >> 20;
+          Diag.log('segundo plano: $mb MB de portadas liberados');
+        }
+      },
+    );
   }
   final updater = Updater()
     ..beta = settings.betaChannel
@@ -179,6 +287,7 @@ Future<void> _start(Stopwatch launch) async {
         Provider(create: (_) => LyricsService(fallback: source.lyrics)),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: downloads),
+        ChangeNotifierProvider<AudioCache?>.value(value: cache),
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),
@@ -195,12 +304,6 @@ Future<void> _start(Stopwatch launch) async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     QualityMetrics.recordLaunch(launch.elapsed);
     if (DeviceInfo.form == DeviceForm.tv) PerfProbe.start();
-    // Respaldo semanal, después del primer cuadro (no demora el arranque).
-    if (!kIsWeb) {
-      Future<void>.delayed(const Duration(seconds: 20), () async {
-        await AutoBackup.run(await SharedPreferences.getInstance(), library.db);
-      });
-    }
   });
 }
 
@@ -243,9 +346,10 @@ class SonoraApp extends StatelessWidget {
             settings.textScale *
             (DeviceInfo.form == DeviceForm.tv ? 1.15 : 1.0);
         // Equipo lento (TV de gama baja): menos animación (plan 2 · 03.60).
-        return ValueListenableBuilder<bool>(
-          valueListenable: PerfProbe.lowEnd,
-          builder: (context, slow, _) {
+        return ListenableBuilder(
+          listenable: Listenable.merge([PerfProbe.lowEnd, Power.saving]),
+          builder: (context, _) {
+            final slow = PerfProbe.lowEnd.value || Power.saving.value;
             if (k == 1.0 && !slow) return child!;
             final mq = MediaQuery.of(context);
             return MediaQuery(

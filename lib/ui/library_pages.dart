@@ -5,6 +5,7 @@ import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import 'track_list_editor.dart';
+import 'kit/undo.dart';
 import 'widgets.dart';
 
 class TrackListPage extends StatelessWidget {
@@ -77,7 +78,45 @@ class FavoritesPage extends StatelessWidget {
   const FavoritesPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const TrackListEditor();
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final again = lib.repeatedFavorites;
+    if (again.isEmpty) return const TrackListEditor();
+    final n = again.length;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.join_full),
+              title: Text(
+                n == 1
+                    ? 'Hay 1 canción repetida'
+                    : 'Hay $n canciones repetidas',
+              ),
+              subtitle: const Text('Es la misma guardada dos veces'),
+              trailing: FilledButton.tonal(
+                onPressed: () {
+                  final gone = lib.removeFavorites({
+                    for (final t in again) t.id,
+                  });
+                  Undo.push(
+                    n == 1 ? 'Uniste 1 repetida' : 'Uniste $n repetidas',
+                    () => lib.restoreFavorites(gone),
+                    messenger: ScaffoldMessenger.maybeOf(context),
+                  );
+                },
+                child: const Text('Unir'),
+              ),
+            ),
+          ),
+        ),
+        const Expanded(child: TrackListEditor()),
+      ],
+    );
+  }
 }
 
 /// Historial: lista simple o por día (plan 2 · 01.31).

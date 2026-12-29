@@ -11,6 +11,7 @@ import 'diag.dart';
 import 'updater.dart' show kBuild;
 import 'models.dart';
 import 'music_source.dart' show AudioSource;
+import 'scheduler.dart';
 import 'settings.dart' show AudioQuality;
 import 'net_retry.dart';
 import 'pair_code.dart';
@@ -36,6 +37,10 @@ class RemoteDevice {
   /// Grupo de sincronización (huella de la clave) y versión de sus datos.
   String group = '';
   int rev = 0;
+
+  /// Cuánto adelanta su reloj respecto del de este equipo, en ms (05.57).
+  /// null = versión anterior, no lo dice.
+  int? clock;
 
   /// Pide un código la primera vez (v1.49).
   bool code = false;
@@ -83,8 +88,8 @@ class ConnectService extends ChangeNotifier {
   late SharedPreferences _prefs;
   HttpServer? _server;
   RawDatagramSocket? _udp;
-  Timer? _announce;
-  Timer? _keep;
+  String get _announceTask => 'avisos de $deviceId';
+  String get _keepTask => 'equipos de $deviceId';
 
   /// IPs donde alguna vez hubo Sonora: se prueban directo (HTTP) para no
   /// depender solo de los avisos UDP, que muchos routers bloquean.
@@ -268,13 +273,22 @@ class ConnectService extends ChangeNotifier {
       }
       _server!.listen(_onRequest);
       _known.addAll(_prefs.getStringList('connectKnownIps') ?? const []);
-      _keep = Timer.periodic(const Duration(seconds: 8), (_) => _keepAlive());
+      Scheduler.instance.add(
+        _keepTask,
+        const Duration(seconds: 8),
+        _keepAlive,
+        light: true,
+        savingFactor: 3,
+      );
       unawaited(Future.delayed(const Duration(seconds: 2), _keepAlive));
 
       await _openUdp();
-      _announce = Timer.periodic(
+      Scheduler.instance.add(
+        _announceTask,
         const Duration(seconds: 3),
-        (_) => _sendAnnounce(),
+        _sendAnnounce,
+        light: true,
+        savingFactor: 3,
       );
       _sendAnnounce();
     } catch (e) {
@@ -354,6 +368,7 @@ class ConnectService extends ChangeNotifier {
     'kind': Platform.operatingSystem,
     'b': kBuild,
     'f': DeviceInfo.form.name,
+    'ts': DateTime.now().millisecondsSinceEpoch,
     if (requireCode) 'c': 1,
     ...?_nowPlaying(),
     ...?announceExtra?.call(),
@@ -453,6 +468,9 @@ class ConnectService extends ChangeNotifier {
       ..build = (m['b'] as num?)?.toInt() ?? 0
       ..code = m['c'] == 1
       ..form = m['f'] as String? ?? '';
+    if (m['ts'] case final num ts) {
+      existing.clock = ts.toInt() - DateTime.now().millisecondsSinceEpoch;
+    }
     final np = m['np'];
     if (np is Map) {
       try {
@@ -1122,16 +1140,28 @@ class ConnectService extends ChangeNotifier {
     await ws.close();
   }
 
-  @override
-  void dispose() {
+  /// Cierra los puertos y avisa a los equipos conectados.
+  Future<void> close() async {
+    if (_disposed) return;
     player.removeListener(_pushStateIfChanged);
-    _announce?.cancel();
-    _keep?.cancel();
+    Scheduler.instance
+      ..remove(_announceTask)
+      ..remove(_keepTask);
     _codeTimer?.cancel();
     _stateTimer?.cancel();
     _disposed = true;
     _udp?.close();
-    _server?.close(force: true);
+    for (final ws in _clientIds.keys.toList()) {
+      unawaited(ws.close(WebSocketStatus.goingAway).catchError((_) {}));
+    }
+    final s = _server;
+    _server = null;
+    await s?.close(force: true);
+  }
+
+  @override
+  void dispose() {
+    unawaited(close());
     super.dispose();
   }
 }

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'connect_service.dart';
 import 'diag.dart';
 import 'library.dart';
+import 'outbox.dart';
 import 'sync_merge.dart';
 
 /// Equipo vinculado (comparte historial y biblioteca con este).
@@ -34,10 +35,16 @@ class SyncPeer {
 /// gratis. Los datos viajan firmados con una clave que solo tienen los
 /// equipos vinculados.
 class SyncService extends ChangeNotifier {
-  SyncService(this.connect, this.library);
+  SyncService(this.connect, this.library, {Outbox? outbox})
+    : outbox = outbox ?? Outbox(library.db) {
+    this.outbox.handlers['sync'] = _sendPending;
+  }
 
   final ConnectService connect;
   final Library library;
+
+  /// Equipos que todavía no recibieron los últimos cambios.
+  final Outbox outbox;
   late SharedPreferences _prefs;
 
   String? _key;
@@ -70,7 +77,10 @@ class SyncService extends ChangeNotifier {
       peers[p.id] = p;
     }
     rev = _prefs.getInt('syncRev') ?? DateTime.now().millisecondsSinceEpoch;
-    library.db.onChange = _changed;
+    library.db
+      ..onChange = _changed
+      ..deviceId = _prefs.getString('deviceId') ?? ''
+      ..clockOffset = _prefs.getInt('syncClock') ?? 0;
     connect.announceExtra = () => {if (_key != null) 'g': group, 'r': rev};
     connect.onSeen = _onSeen;
     connect.httpHandler = _onHttp;
@@ -84,6 +94,10 @@ class SyncService extends ChangeNotifier {
   void _changed() {
     rev = DateTime.now().millisecondsSinceEpoch;
     _prefs.setInt('syncRev', rev);
+    // Si el otro está apagado, el envío queda esperándolo (05.48).
+    for (final id in peers.keys) {
+      outbox.put('sync', id);
+    }
     // Juntar cambios seguidos y avisar a los otros equipos.
     _debounce?.cancel();
     _debounce = Timer(const Duration(seconds: 15), connect.announceNow);
@@ -91,6 +105,7 @@ class SyncService extends ChangeNotifier {
 
   void _onSeen(RemoteDevice d) {
     if (_key == null || d.group != group || !peers.containsKey(d.id)) return;
+    _setClock();
     final p = peers[d.id]!;
     if (p.name != d.name) {
       p.name = d.name;
@@ -99,7 +114,33 @@ class SyncService extends ChangeNotifier {
     // Inicia el de id menor; el otro responde. Solo si hay algo nuevo.
     if (connect.deviceId.compareTo(d.id) > 0) return;
     if (_seenRev[d.id] == d.rev && _sentRev[d.id] == rev) return;
+    if (outbox.waiting('sync', d.id)) return; // falló hace poco
     syncWith(d);
+  }
+
+  /// Pendiente de un equipo: sale cuando vuelve a aparecer en la red.
+  Future<Sent> _sendPending(String id) async {
+    if (!peers.containsKey(id)) return Sent.drop;
+    final d = online.where((d) => d.id == id).firstOrNull;
+    if (d == null) return Sent.later;
+    if (_busy.contains(id)) return Sent.later;
+    return await syncWith(d) == null ? Sent.later : Sent.done;
+  }
+
+  /// Hora común del grupo: la del medio entre todos los equipos a la vista
+  /// (de dos, la más adelantada: lo habitual es una TV que perdió la hora).
+  static int commonClock(Iterable<int> others) {
+    final l = [0, ...others]..sort();
+    final m = l[l.length ~/ 2];
+    return m.abs() < 2000 ? 0 : m;
+  }
+
+  void _setClock() {
+    final c = commonClock([for (final d in online) ?d.clock]);
+    if ((c - library.db.clockOffset).abs() < 2000) return;
+    library.db.clockOffset = c;
+    _prefs.setInt('syncClock', c);
+    Diag.log('sincronización: reloj corregido ${(c / 1000).round()} s');
   }
 
   /// Equipos vinculados visibles ahora en la Wi-Fi.
@@ -115,25 +156,85 @@ class SyncService extends ChangeNotifier {
     utf8.encode(key),
   ).convert([...utf8.encode('$id.$ts.'), ...body]).toString();
 
-  bool _checkMac(HttpHeaders h, List<int> body) {
+  /// [clock]: adelanto del reloj de quien firma con la hora del otro.
+  bool _checkMac(HttpHeaders h, List<int> body, {int clock = 0}) {
     final key = _key;
     final id = h.value('x-id') ?? '';
     final ts = h.value('x-ts') ?? '';
     final mac = h.value('x-mac') ?? '';
     if (key == null || id.isEmpty) return false;
     final t = int.tryParse(ts) ?? 0;
-    if ((DateTime.now().millisecondsSinceEpoch - t).abs() > 10 * 60 * 1000) {
+    if ((DateTime.now().millisecondsSinceEpoch + clock - t).abs() >
+        10 * 60 * 1000) {
       return false;
     }
     return _mac(key, id, ts, body) == mac;
   }
 
-  List<int> _pack() =>
-      gzip.encode(utf8.encode(jsonEncode(library.db.syncSnapshot())));
+  // ---------- Qué tiene ya cada equipo (05.36) ----------
 
-  int _merge(List<int> gz) {
-    final data = jsonDecode(utf8.decode(gzip.decode(gz)));
-    final n = library.db.syncMerge((data as Map).cast<String, dynamic>());
+  /// {e: seña de su base, got: hasta dónde tengo lo suyo, sent: hasta dónde
+  /// tiene lo mío}. Vive en la base: si se borra o se restaura, se pide todo.
+  Map<String, dynamic> _cursor(String id) =>
+      (library.db.getJson('', 'sync:peer:$id') as Map?)
+          ?.cast<String, dynamic>() ??
+      {};
+
+  void _saveCursor(String id, Map<String, dynamic> c) =>
+      library.db.setJson('', 'sync:peer:$id', c);
+
+  /// Tamaño del último envío (para el registro y las pruebas).
+  @visibleForTesting
+  int lastSent = 0;
+
+  List<int> _pack(String to) {
+    library.db.deviceId = connect.deviceId;
+    final c = _cursor(to);
+    final base = (c['sent'] as int?) ?? -1;
+    final body = library.db.syncSnapshot(since: base, to: to);
+    final meta = library.db.syncMeta;
+    final out = gzip.encode(
+      utf8.encode(
+        jsonEncode({
+          ...body,
+          'epoch': meta.epoch,
+          'rev': meta.rev,
+          'base': base,
+          // Lo que ya tengo tuyo.
+          'have': {'e': c['e'], 'r': c['got'] ?? -1},
+        }),
+      ),
+    );
+    lastSent = out.length;
+    return out;
+  }
+
+  int _merge(List<int> gz, String from) {
+    final data = (jsonDecode(utf8.decode(gzip.decode(gz))) as Map)
+        .cast<String, dynamic>();
+    final n = library.db.syncMerge(data);
+    final epoch = data['epoch'] as String?;
+    if (epoch == null) {
+      // Versión anterior: siempre todo.
+      _saveCursor(from, {});
+    } else {
+      final c = _cursor(from);
+      if (c['e'] != epoch) {
+        c
+          ..['e'] = epoch
+          ..['got'] = -1;
+      }
+      final got = c['got'] as int? ?? -1;
+      // Si falta un tramo (este equipo se restauró) no se da por recibido.
+      if ((data['base'] as int) <= got) {
+        c['got'] = max(got, data['rev'] as int);
+      }
+      final have = (data['have'] as Map?) ?? const {};
+      c['sent'] = have['e'] == library.db.syncMeta.epoch
+          ? have['r'] as int? ?? -1
+          : -1;
+      _saveCursor(from, c);
+    }
     if (n > 0) {
       library.reloadAfterSync();
       // Para que lo recibido llegue también a un tercer equipo.
@@ -236,8 +337,8 @@ class SyncService extends ChangeNotifier {
         from,
         () => SyncPeer(from, req.headers.value('x-name') ?? 'Equipo'),
       );
-      final n = _merge(body);
-      final out = _pack();
+      final n = _merge(body, from);
+      final out = _pack(from);
       final ts = '${DateTime.now().millisecondsSinceEpoch}';
       res.headers
         ..set('x-id', connect.deviceId)
@@ -248,6 +349,7 @@ class SyncService extends ChangeNotifier {
       await res.close();
       peers[from]!.last = DateTime.now().millisecondsSinceEpoch;
       _savePeers();
+      outbox.remove('sync', from);
       status = n > 0 ? 'Recibidos $n cambios de ${peers[from]!.name}' : null;
       notifyListeners();
     } catch (e) {
@@ -318,17 +420,20 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Envía los datos de este equipo a [d] y junta los que devuelve.
-  Future<int> syncWith(RemoteDevice d) async {
+  /// Devuelve cuántas cosas cambiaron aquí, o null si no se pudo.
+  Future<int?> syncWith(RemoteDevice d, {bool again = false}) async {
     final key = _key;
-    if (key == null || _busy.contains(d.id)) return 0;
+    if (key == null || _busy.contains(d.id)) return null;
     _busy.add(d.id);
     status = 'Sincronizando con ${d.name}…';
     notifyListeners();
     final http = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final sentRev = rev;
-      final body = _pack();
-      final ts = '${DateTime.now().millisecondsSinceEpoch}';
+      final body = _pack(d.id);
+      // Firmado con la hora del otro: un reloj corrido no lo rechaza.
+      final clock = d.clock ?? 0;
+      final ts = '${DateTime.now().millisecondsSinceEpoch + clock}';
       final req = await http.postUrl(_uri(d, '/sync'));
       req.headers
         ..set('x-id', connect.deviceId)
@@ -343,27 +448,40 @@ class SyncService extends ChangeNotifier {
         out.add(c);
       }
       final bytes = out.takeBytes();
-      if (res.statusCode != 200 || !_checkMac(res.headers, bytes)) {
+      if (res.statusCode != 200 ||
+          !_checkMac(res.headers, bytes, clock: clock)) {
         throw Exception(
           res.statusCode == 403
               ? '${d.name} ya no está vinculado con este equipo'
               : 'HTTP ${res.statusCode}',
         );
       }
-      final n = _merge(bytes);
-      _sentRev[d.id] = n > 0 ? rev : sentRev;
+      // ¿Cambió algo acá mientras viajaba?
+      final still = rev == sentRev;
+      final n = _merge(bytes, d.id);
+      final c = _cursor(d.id);
+      // Le faltaba un tramo (se restauró o se reinstaló): va todo de nuevo.
+      if (!again && c['sent'] == -1 && c['e'] != null) {
+        _busy.remove(d.id);
+        return await syncWith(d, again: true);
+      }
+      _sentRev[d.id] = still ? rev : sentRev;
       _seenRev[d.id] = d.rev;
       peers[d.id]?.last = DateTime.now().millisecondsSinceEpoch;
       _savePeers();
+      if (_sentRev[d.id] == rev) outbox.remove('sync', d.id);
       status = n > 0
           ? 'Recibidos $n cambios de ${d.name}'
           : 'Al día con ${d.name}';
-      Diag.log('sincronización con ${d.name}: $n cambios');
+      Diag.log(
+        'sincronización con ${d.name}: $n cambios, ${(lastSent / 1024).toStringAsFixed(1)} KB',
+      );
       return n;
     } catch (e) {
       status = 'No se pudo sincronizar con ${d.name}: $e';
       Diag.log('sincronización: $e');
-      return 0;
+      outbox.failed('sync', d.id);
+      return null;
     } finally {
       http.close(force: true);
       _busy.remove(d.id);
@@ -380,6 +498,7 @@ class SyncService extends ChangeNotifier {
   /// Deja de sincronizar con [id] (si no queda ninguno, borra la clave).
   void unpair(String id) {
     peers.remove(id);
+    outbox.remove('sync', id);
     if (peers.isEmpty) {
       _key = null;
       _prefs.remove('syncKey');

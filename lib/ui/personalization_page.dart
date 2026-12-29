@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/device_form.dart';
+import '../core/library.dart';
 import '../core/settings.dart';
 import 'kit/tokens.dart';
 import 'kit/tv_focus.dart';
@@ -49,6 +50,7 @@ class SkinPicker extends StatefulWidget {
 }
 
 class _SkinPickerState extends State<SkinPicker> {
+  static const _mine = 'Míos';
   final _own = ScrollController();
   ScrollController get _scroll => widget.controller ?? _own;
   _Tab _tab = _Tab.estilos;
@@ -186,12 +188,15 @@ class _SkinPickerState extends State<SkinPicker> {
     final families = PlayerSkin.families;
     final tv = DeviceInfo.form == DeviceForm.tv;
     // Agrupados por familia aunque se vean todos juntos: sin huecos.
+    final own = context.watch<Library>().ownSkins;
+    final mine = _family == null || _family == _mine ? own : const <OwnSkin>[];
     final skins = _family == null
         ? [for (final f in families.values) ...f]
         : families[_family] ?? const <PlayerSkin>[];
     final chips = [
       for (final f in <String?>[
         null,
+        if (own.isNotEmpty) _mine,
         ...families.keys.where((k) => k != 'Sonora'),
       ])
         ChoiceChip(
@@ -233,7 +238,9 @@ class _SkinPickerState extends State<SkinPicker> {
                 (w - SkinPick.gap * 2) * 1.62 +
                 SkinPick.gap * 2 +
                 SkinPick.labelHeight(context);
-            final at = skins.indexWhere((k) => k.id == s.playerSkin);
+            final at = s.ownSkin.isEmpty
+                ? mine.length + skins.indexWhere((k) => k.id == s.playerSkin)
+                : mine.indexWhere((k) => k.id == s.ownSkin);
             _grid = (math.max(0, at) ~/ n, extent + 2);
             return SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -242,10 +249,24 @@ class _SkinPickerState extends State<SkinPicker> {
                 mainAxisSpacing: 2,
                 mainAxisExtent: extent,
               ),
-              itemCount: skins.length,
+              itemCount: mine.length + skins.length,
               itemBuilder: (_, i) {
-                final k = skins[i];
-                final on = k.id == s.playerSkin;
+                if (i < mine.length) {
+                  final k = mine[i], on = mine[i].id == s.ownSkin;
+                  return SkinPick(
+                    key: ValueKey(k.id),
+                    label: k.name,
+                    hint: 'Estilo tuyo',
+                    selected: on,
+                    autofocus: tv && on,
+                    onTap: () => on
+                        ? _open(_Tab.ajustar)
+                        : s.useOwnSkin(k.id, k.base, k.opts),
+                    child: SkinThumb(SkinOpts(PlayerSkin.byId(k.base), k.opts)),
+                  );
+                }
+                final k = skins[i - mine.length];
+                final on = s.ownSkin.isEmpty && k.id == s.playerSkin;
                 return SkinTile(
                   k,
                   SkinOpts(k, s.skinOpts[k.id]),
@@ -319,6 +340,7 @@ class _Caption extends StatelessWidget {
     final o = SkinOpts.of(s);
     final cs = Theme.of(context).colorScheme;
     final look = SkinSample.of(context, o, s);
+    final own = _ownInUse(context);
     return AnimatedSwitcher(
       duration: SonoraTokens.medium,
       layoutBuilder: (child, old) => Stack(
@@ -326,7 +348,7 @@ class _Caption extends StatelessWidget {
         children: [...old, ?child],
       ),
       child: Column(
-        key: ValueKey(o.skin.id),
+        key: ValueKey(s.optsKey),
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: center
             ? CrossAxisAlignment.center
@@ -335,7 +357,7 @@ class _Caption extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              o.skin.name,
+              own?.name ?? o.skin.name,
               maxLines: 1,
               style: look
                   .title(20)
@@ -343,7 +365,9 @@ class _Caption extends StatelessWidget {
             ),
           ),
           Text(
-            o.skin.description,
+            own == null
+                ? o.skin.description
+                : 'Tu estilo, a partir de ${o.skin.name}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: center ? TextAlign.center : null,
@@ -647,19 +671,102 @@ class _Fill extends StatelessWidget {
   );
 }
 
+/// El estilo propio en uso, o null si es uno de Sonora.
+OwnSkin? _ownInUse(BuildContext context) {
+  final id = context.watch<Settings>().ownSkin;
+  if (id.isEmpty) return null;
+  return context.watch<Library>().ownSkins.where((k) => k.id == id).firstOrNull;
+}
+
+Future<String?> _askName(BuildContext context, String title, String name) =>
+    showDialog<String>(
+      context: context,
+      builder: (_) => _NameDialog(title, name),
+    );
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog(this.title, this.name);
+  final String title, name;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _c = TextEditingController(
+    text: widget.name,
+  )..selection = TextSelection(baseOffset: 0, extentOffset: widget.name.length);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _ok() {
+    final v = _c.text.trim();
+    if (v.isNotEmpty) Navigator.pop(context, v);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _c,
+      autofocus: true,
+      maxLength: 30,
+      decoration: const InputDecoration(labelText: 'Nombre'),
+      onSubmitted: (_) => _ok(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(onPressed: _ok, child: const Text('Guardar')),
+    ],
+  );
+}
+
 /// Opciones propias del estilo elegido.
 class _StyleOptions extends StatelessWidget {
   const _StyleOptions();
 
   static const _keys = ['color', 'variant', 'core', 'motion', 'amount', 'viz'];
 
-  void _reset(BuildContext context, Settings s, PlayerSkin skin) {
-    final before = {...?s.skinOpts[skin.id]};
+  /// Vuelve a los valores de fábrica o, en un estilo propio, a lo guardado.
+  void _reset(BuildContext context, Settings s, String name, OwnSkin? own) {
+    final key = s.optsKey;
+    final before = {...?s.skinOpts[key]};
     for (final k in _keys) {
-      s.setSkinOpt(skin.id, k, null);
+      s.setSkinOpt(key, k, own?.opts[k]);
     }
-    Undo.push('${skin.name} volvió a sus valores', () {
-      before.forEach((k, v) => s.setSkinOpt(skin.id, k, v));
+    Undo.push('$name volvió a sus valores', () {
+      before.forEach((k, v) => s.setSkinOpt(key, k, v));
+    }, messenger: ScaffoldMessenger.maybeOf(context));
+  }
+
+  Future<void> _saveNew(BuildContext context, Settings s, SkinOpts o) async {
+    final lib = context.read<Library>();
+    final used = {for (final k in lib.ownSkins) k.name};
+    var name = 'Mi ${o.skin.name}';
+    for (var i = 2; used.contains(name); i++) {
+      name = 'Mi ${o.skin.name} $i';
+    }
+    final v = await _askName(context, 'Guardar como estilo mío', name);
+    if (v == null) return;
+    final own = lib.newOwnSkin(v, o.skin.id, {...?s.skinOpts[s.optsKey]});
+    s.useOwnSkin(own.id, own.base, own.opts);
+  }
+
+  void _delete(BuildContext context, Settings s, OwnSkin own) {
+    final lib = context.read<Library>();
+    lib.deleteOwnSkin(own.id);
+    s.setPlayerSkin(own.base);
+    s.forgetOwnSkin(own.id);
+    Undo.push('Borraste «${own.name}»', () {
+      lib.saveOwnSkin(own);
+      s.useOwnSkin(own.id, own.base, own.opts);
     }, messenger: ScaffoldMessenger.maybeOf(context));
   }
 
@@ -669,11 +776,15 @@ class _StyleOptions extends StatelessWidget {
     final o = SkinOpts.of(s);
     final skin = o.skin;
     if (skin.id == 'original') return const _BaseLook();
-    void set(String k, Object? v) => s.setSkinOpt(skin.id, k, v);
+    final own = _ownInUse(context);
+    final name = own?.name ?? skin.name;
+    // Lo que tiene guardado, para saber si hay cambios.
+    final saved = SkinOpts(skin, own?.opts);
+    void set(String k, Object? v) => s.setSkinOpt(s.optsKey, k, v);
 
     // El mismo estilo con una sola opción cambiada, para las muestras.
     SkinOpts having(String k, Object? v) =>
-        SkinOpts(skin, {...?s.skinOpts[skin.id], k: v});
+        SkinOpts(skin, {...?s.skinOpts[s.optsKey], k: v});
 
     Widget samples(List<Widget> children) =>
         Wrap(spacing: 4, runSpacing: 8, children: children);
@@ -689,19 +800,70 @@ class _StyleOptions extends StatelessWidget {
                 child: Semantics(
                   header: true,
                   child: Text(
-                    'Personalizar ${skin.name}',
+                    'Personalizar $name',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
               ),
               TextButton.icon(
-                onPressed: o == SkinOpts(skin, null)
+                onPressed: o == saved
                     ? null
-                    : () => _reset(context, s, skin),
+                    : () => _reset(context, s, name, own),
                 icon: const Icon(Icons.restart_alt, size: 18),
                 label: const Text('Restablecer'),
               ),
+              if (own != null)
+                PopupMenuButton<VoidCallback>(
+                  tooltip: 'Más opciones',
+                  onSelected: (f) => f(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: () async {
+                        final v = await _askName(
+                          context,
+                          'Cambiar nombre',
+                          own.name,
+                        );
+                        if (v != null && context.mounted) {
+                          context.read<Library>().saveOwnSkin(
+                            own.copyWith(name: v),
+                          );
+                        }
+                      },
+                      child: const Text('Cambiar nombre'),
+                    ),
+                    PopupMenuItem(
+                      value: () => _saveNew(context, s, o),
+                      child: const Text('Guardar como otro'),
+                    ),
+                    PopupMenuItem(
+                      value: () => _delete(context, s, own),
+                      child: const Text('Borrar'),
+                    ),
+                  ],
+                ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: own == null
+                ? FilledButton.tonalIcon(
+                    onPressed: () => _saveNew(context, s, o),
+                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                    label: const Text('Guardar como estilo mío'),
+                  )
+                : FilledButton.tonalIcon(
+                    onPressed: o == saved
+                        ? null
+                        : () => context.read<Library>().saveOwnSkin(
+                            own.copyWith(opts: {...?s.skinOpts[own.id]}),
+                          ),
+                    icon: const Icon(Icons.save_outlined, size: 18),
+                    label: Text(o == saved ? 'Guardado' : 'Guardar cambios'),
+                  ),
           ),
         ),
         _Group('Color', [

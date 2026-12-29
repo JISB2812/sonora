@@ -11,6 +11,8 @@ import 'package:ota_update/ota_update.dart';
 import 'device_form.dart';
 import 'diag.dart';
 import 'platform.dart';
+import 'scheduler.dart';
+import 'shutdown.dart';
 
 /// Número de compilación inyectado por CI con --dart-define=BUILD=N.
 const int kBuild = int.fromEnvironment('BUILD', defaultValue: 0);
@@ -39,7 +41,6 @@ class Updater extends ChangeNotifier {
   int? latestBuild;
   int progress = 0;
   String? message;
-  Timer? _timer;
 
   bool get supported => (isAndroid || isWindows) && kBuild > 0;
 
@@ -133,8 +134,13 @@ class Updater extends ChangeNotifier {
 
   void start() {
     if (!supported) return;
-    Future.delayed(const Duration(seconds: 8), check);
-    _timer = Timer.periodic(const Duration(hours: 6), (_) => check());
+    Scheduler.instance.add(
+      'actualizaciones',
+      const Duration(hours: 6),
+      check,
+      first: const Duration(seconds: 8),
+      needsNet: true,
+    );
   }
 
   Future<void> check({bool install = true}) async {
@@ -313,7 +319,7 @@ class Updater extends ChangeNotifier {
       '/NORESTART',
       '/CLOSEAPPLICATIONS',
     ], mode: ProcessStartMode.detached);
-    exit(0);
+    await Shutdown.exitApp();
   }
 
   void _install(String url, String? sha256) {
@@ -353,7 +359,7 @@ class Updater extends ChangeNotifier {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    Scheduler.instance.remove('actualizaciones');
     super.dispose();
   }
 }

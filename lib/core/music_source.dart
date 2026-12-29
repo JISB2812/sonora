@@ -37,6 +37,12 @@ class MusicSource {
     const String.fromEnvironment('API_BASE', defaultValue: '/api/'),
   );
   String? _webQuery;
+
+  /// Las pruebas reemplazan los extractores por un YouTube simulado
+  /// (plan 2 · 08.28).
+  @visibleForTesting
+  static Future<AudioSource> Function(String id, AudioQuality q)? testResolver;
+  static bool get _native => isAndroid && testResolver == null;
   int _webPage = 0;
 
   Future<List<Track>> _getTracks(String path, [Map<String, String>? q]) async {
@@ -137,7 +143,7 @@ class MusicSource {
     }
     _query = query;
     final errors = <String>[];
-    if (isAndroid) {
+    if (_native) {
       try {
         final r = _clean(
           _fromMaps(
@@ -205,7 +211,7 @@ class MusicSource {
     if (kIsWeb) {
       r = await _getTracks('search', {'q': query, 'page': '0'});
     } else {
-      if (isAndroid) {
+      if (_native) {
         try {
           r = _clean(
             _fromMaps(
@@ -299,7 +305,7 @@ class MusicSource {
       final r = _clean(await _ytm.radio(t.id).timeout(_t));
       if (r.isNotEmpty) return r.take(25).toList();
     } catch (_) {}
-    if (isAndroid) {
+    if (_native) {
       try {
         final r = _clean(
           _fromMaps(
@@ -368,6 +374,7 @@ class MusicSource {
           r.url,
           r.headers,
           background: background,
+          tag: skipNative ? null : key,
           renew: () async {
             final n = await _freshUrl(id, quality);
             return (n.url, n.headers);
@@ -496,6 +503,7 @@ class MusicSource {
     required bool skipNative,
     bool useHelper = true,
   }) async {
+    if (testResolver case final fake?) return fake(id, quality);
     final errors = <String>[];
     final sw = Stopwatch()..start();
     if (useHelper && !skipNative && isAndroid && _helperFirst) {

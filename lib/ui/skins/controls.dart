@@ -14,11 +14,15 @@ class SkinSeekTrack extends StatelessWidget {
     required this.value,
     required this.seconds,
     this.seed = 0,
+    this.loaded = 0,
   });
   final SkinLook look;
 
   /// Avance de 0 a 1.
   final double value;
+
+  /// Parte ya cargada, de 0 a 1.
+  final double loaded;
 
   /// Segundo actual: hace girar monedas y engranajes sin otro reloj.
   final double seconds;
@@ -34,6 +38,7 @@ class SkinSeekTrack extends StatelessWidget {
       value.clamp(0, 1),
       context.reduceMotionOrStill(look.opts) ? 0 : seconds,
       seed,
+      loaded.clamp(0, 1),
     ),
     child: const SizedBox.expand(),
   );
@@ -45,7 +50,8 @@ extension on BuildContext {
 }
 
 class _SeekPainter extends CustomPainter {
-  _SeekPainter(this.o, this.cs, this.v, this.t, this.seed);
+  _SeekPainter(this.o, this.cs, this.v, this.t, this.seed, this.loaded);
+  final double loaded;
   final SkinOpts o;
   final ColorScheme cs;
   final double v, t;
@@ -84,6 +90,11 @@ class _SeekPainter extends CustomPainter {
         p.lineTo(i, y + f(i));
       }
       return p..lineTo(to, y + f(to));
+    }
+
+    // Zona ya cargada: una banda gris detrás del riel del estilo.
+    if (loaded > v) {
+      rail(6, cs.onSurface.withValues(alpha: 0.2), x, x0 + w * loaded);
     }
 
     switch (o.skin.fx.seek) {

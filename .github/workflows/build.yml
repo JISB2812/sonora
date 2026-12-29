@@ -3,6 +3,7 @@ name: Build
 on:
   push:
     branches: [main, beta]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -14,19 +15,53 @@ env:
   BUILD: ${{ github.run_number }}
 
 jobs:
+  # Releases agrupadas (plan 2 · 10.22): se publica al fusionar un PR, con una
+  # etiqueta v*, o a mano. Un push suelto a main se prueba, pero no llega a
+  # los equipos.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      publish: ${{ steps.p.outputs.publish }}
+    steps:
+      - id: p
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          publish=false
+          case "${{ github.event_name }}:${{ github.ref }}" in
+            workflow_dispatch:refs/heads/main|workflow_dispatch:refs/heads/beta) publish=true ;;
+            push:refs/tags/v*|push:refs/heads/beta) publish=true ;;
+            push:refs/heads/main)
+              # GitHub tarda unos segundos en unir el commit con su PR.
+              for i in 1 2 3 4; do
+                n=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq '[.[]|select(.merged_at!=null)]|length')
+                if [ "${n:-0}" -gt 0 ]; then publish=true; break; fi
+                sleep 10
+              done ;;
+          esac
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Publicación::${{ github.event_name }} en ${{ github.ref_name }}: publicar=$publish"
+
   # Puerta de calidad (plan 2 · 10.21 y 09.21): análisis, pruebas y
   # búsqueda de secretos. Si falla, no se compila ni se publica nada.
   quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Revisa el árbol actual (lo que se publica); en el historial viejo hay
-      # claves falsas de pruebas ya marcadas en el código.
+        with:
+          fetch-depth: 0
+      # Lo que se publica y todo el historial (plan 2 · 09.21): en un repo
+      # público, un secreto borrado después sigue a la vista. Lo ya revisado
+      # está en .gitleaksignore; antes del commit lo frena .githooks.
       - name: Buscar secretos (gitleaks)
         run: |
           v=8.28.0
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" | tar xz gitleaks
           ./gitleaks dir . --no-banner --redact
+          ./gitleaks git . --no-banner --redact --log-opts="--all"
       # Dependencias con fallas conocidas (plan 2 · 09.27): base OSV.
       # Informativo: avisa en el resumen sin frenar la publicación.
       - name: Vulnerabilidades conocidas (osv-scanner)
@@ -75,6 +110,33 @@ jobs:
           name: diferencias-goldens
           path: test/failures/
           retention-days: 7
+      # Capturas para las notas (plan 2 · 10.24): la app real dibujada en las
+      # pantallas que nombra la línea «Capturas: inicio, sonando» del commit
+      # (hasta 3; ver los nombres en test/vitrina_test.dart).
+      - name: Capturas para las notas
+        run: |
+          want=$(git log -1 --format=%B | sed -nE 's/^Capturas: *//p' | head -1 | tr -d ' ' | cut -d, -f1-3)
+          want=${want:-inicio,sonando,estilos}
+          CAPTURAS="$PWD/capturas" ESTILOS=original EQUIPOS=phone PANTALLAS=$want \
+            FLUTTER_ROOT="${FLUTTER_ROOT:-$(dirname "$(dirname "$(readlink -f "$(which flutter)")")")}" \
+            flutter test test/vitrina_test.dart
+          i=0
+          for s in ${want//,/ }; do
+            i=$((i+1)); mv "capturas/original_${s}_phone.png" "capturas/captura-$i-$s.png"
+          done
+          ls -la capturas
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas-novedades
+          path: capturas/*.png
+          retention-days: 7
+
+  # Prueba de humo (plan 2 · 08.24): en un Android de verdad (emulador) se
+  # instala, abre, busca y suena 30 s contra un YouTube simulado, y se abre la
+  # versión final. Si falla no se publica.
+  emulador:
+    needs: quality
+    uses: ./.github/workflows/motores.yml
 
   # Una versión por tipo de equipo: celular, tablet y TV (cada una se
   # actualiza con la suya), en 64 y 32 bits.
@@ -235,8 +297,8 @@ jobs:
   release:
     # main = estable; beta = versión de prueba (solo la reciben quienes
     # activan "Recibir versiones beta").
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta') && needs.android.outputs.signed == 'true'
-    needs: [android, windows]
+    if: needs.plan.outputs.publish == 'true' && needs.android.outputs.signed == 'true'
+    needs: [plan, android, windows, emulador]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -250,6 +312,10 @@ jobs:
           path: dist
           pattern: sonora-[aw]*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: capturas-novedades
+          path: dist
       # Lista de componentes (plan 2 · 09.39): SBOM CycloneDX desde pubspec.lock.
       - name: SBOM
         run: |
@@ -302,7 +368,11 @@ jobs:
           range=${prev:+$prev..}HEAD
           notes=$(git log --format=%B "$range" | grep -E '^- ' | grep -viE 'co-authored|claude-session' | head -n 40 || true)
           if [ -z "$notes" ]; then notes=$(git log --format='- %s' "$range" | head -n 20); fi
-          { echo "## Novedades"; echo; echo "$notes"; echo; echo "Las apps instaladas se actualizan solas. Huellas SHA-256 en SHA256SUMS.txt."; } > notes.md
+          shots=$(cd dist && for f in captura-*.png; do
+            n=${f#captura-?-}; n=${n%.png}
+            echo "![$n](https://github.com/${{ github.repository }}/releases/download/b${{ github.run_number }}/$f)"
+          done)
+          { echo "## Novedades"; echo; echo "$notes"; echo; echo "$shots"; echo; echo "Las apps instaladas se actualizan solas. Huellas SHA-256 en SHA256SUMS.txt."; } > notes.md
           cat notes.md
       - uses: softprops/action-gh-release@v2
         with:
@@ -310,14 +380,14 @@ jobs:
           name: Sonora v${{ steps.ver.outputs.v }} (build ${{ github.run_number }})${{ github.ref == 'refs/heads/beta' && ' beta' || '' }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.ref == 'refs/heads/beta' }}
-          make_latest: ${{ github.ref == 'refs/heads/main' }}
+          make_latest: ${{ github.ref != 'refs/heads/beta' }}
           body_path: notes.md
           files: dist/*
 
   # Aviso si falla la build de main (plan 2 · 10.33): abre un issue (o
   # comenta el que ya está abierto) para que no pase desapercibido.
   alert:
-    needs: [quality, android, windows, web]
+    needs: [quality, android, windows, web, emulador]
     if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

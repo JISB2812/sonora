@@ -55,14 +55,20 @@ class AudioMath {
 
   /// Factor de volumen del fundido: 0→1 en los primeros [fadeSec] segundos
   /// y 1→0 en los últimos. Curva de potencia igual (suena natural).
-  static double fadeFactor(Duration pos, Duration total, double fadeSec) {
-    if (fadeSec <= 0 || total <= Duration.zero) return 1;
-    final ms = fadeSec * 1000;
+  /// [outSec]: el del final, si es distinto.
+  static double fadeFactor(
+    Duration pos,
+    Duration total,
+    double fadeSec, [
+    double? outSec,
+  ]) {
+    final ms = fadeSec * 1000, out = (outSec ?? fadeSec) * 1000;
+    if ((ms <= 0 && out <= 0) || total <= Duration.zero) return 1;
     final p = pos.inMilliseconds.toDouble();
     final left = (total.inMilliseconds - p).toDouble();
     var f = 1.0;
     if (p < ms) f = math.min(f, p / ms);
-    if (left < ms) f = math.min(f, left / ms);
+    if (left < out) f = math.min(f, left / out);
     f = f.clamp(0.0, 1.0);
     return math.sin(f * math.pi / 2);
   }
@@ -72,6 +78,34 @@ class AudioMath {
   /// silencio, 4 s para cubrir la carga de la siguiente.
   static double tailLead(double crossfadeSec, bool gapless) =>
       crossfadeSec > 0 ? crossfadeSec : (gapless ? 4 : 0);
+
+  /// Fundido inteligente (plan 2 · 05.30) para pasar de una canción a otra.
+  ///
+  /// Dos temas seguidos del mismo disco van pegados, como los grabó el
+  /// artista. Entre estilos muy distintos (o en música tranquila) el fundido
+  /// largo suena a error: se acorta. [a] y [b] son los estilos que deduce el
+  /// ecualizador automático; null = no se sabe.
+  static double smartFade(
+    double base, {
+    required bool sameAlbum,
+    String? a,
+    String? b,
+  }) {
+    if (base <= 0 || sameAlbum) return 0;
+    const calm = {'Clásica', 'Jazz', 'Acústico', 'Voz'};
+    if (a == null || b == null) return base;
+    if (calm.contains(a) || calm.contains(b)) return math.min(base, 3);
+    return a == b ? base : math.min(base, math.max(2, base / 2));
+  }
+
+  /// Volumen de un disco: el promedio de sus canciones (en energía), así la
+  /// balada sigue más suave que el tema fuerte de al lado.
+  static double? albumLoudness(Iterable<double?> dbs) {
+    final l = [for (final d in dbs) ?d];
+    if (l.isEmpty) return null;
+    final e = l.fold(0.0, (s, d) => s + math.pow(10, d / 10)) / l.length;
+    return 10 * math.log(e) / math.ln10;
+  }
 
   /// Fase del relevo según la posición: 0 nada, 1 preparar la cola
   /// (8 s antes), 2 pasar a la siguiente. Solo en canciones de 30 s o más.

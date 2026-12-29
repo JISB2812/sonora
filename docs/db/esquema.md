@@ -1,4 +1,4 @@
-# Esquema de la base local (SQLite) · versión 6
+# Esquema de la base local (SQLite) · versión 7
 
 Archivo: `sonora.db` en la carpeta de soporte de la app (web: `sqlite3.wasm` + IndexedDB).
 Migraciones en `lib/core/db.dart` (`_steps`), una lista por versión; `PRAGMA user_version` marca la aplicada.
@@ -24,6 +24,9 @@ Regla: **nunca** editar un paso ya publicado; agregar uno nuevo y subir `schemaV
 | blocked | profile_id, kind, value | «No recomendar» canción o artista | v5 |
 | plays_by_day (vista) | — | Escuchas, segundos y saltos por día | v5 |
 | co_plays | profile_id, a, b | Grafo de co-escucha: qué canción sigue a cuál; peso con vida media de 30 días | v6 |
+| sync_items | profile_id, coll, item | Fecha (`t`), huella (`h`; NULL = borrado), autor (`updated_by`) y versión local (`rev`) de cada elemento que se sincroniza | v7 |
+| sync_meta | id = 1 | Último `rev` de esta base y su seña (`epoch`; cambia al restaurar un respaldo) | v7 |
+| outbox | id | Envíos pendientes: `coll` (`sync` = equipo, `escucha` = ListenBrainz), `payload`, `tries`, `next` | v7 |
 | cache | key | Respuestas de páginas (`ytm:browse:<id>`) con `fetched` + `ttl` (ms) | v4 |
 
 ## Ciclo de la caché
@@ -33,3 +36,9 @@ Regla: **nunca** editar un paso ya publicado; agregar uno nuevo y subir `schemaV
 
 ## Ajustes por perfil
 `lib/core/profile_settings.dart`: al cambiar de perfil se guarda la foto de ajustes del anterior y se aplica la del nuevo; un perfil sin foto hereda los ajustes actuales.
+
+## Sincronización de solo los cambios (v7)
+- `plays`, `tracks`, `podcast_progress` y `sync_items` tienen `rev`; lo ponen disparadores (`*_new`, `*_mod`), no el código.
+- Cada equipo guarda en `kv` (`'' / sync:peer:<id>`) la seña del otro (`e`), hasta dónde tiene lo suyo (`got`) y hasta dónde tiene el otro lo propio (`sent`). Se envía lo que tenga `rev > sent`.
+- Seña distinta, versión anterior de Sonora o un tramo que falta → se envía todo.
+- Las fechas (`t`) usan la hora común del grupo (`clockOffset`) y siempre superan a la que reemplazan.

@@ -1,11 +1,13 @@
 import 'dart:convert';
-import 'dart:io' show exit;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/audio_cache.dart';
 import '../core/device_form.dart';
+import '../core/power.dart';
+import '../core/shutdown.dart';
 import '../core/backup.dart';
 
 import 'package:flutter/foundation.dart';
@@ -292,7 +294,7 @@ class _QualitySection extends StatelessWidget {
         const _Header('Calidad de audio'),
         ListTile(
           leading: const Icon(Icons.wifi),
-          title: const Text('Al reproducir por internet'),
+          title: Text(isAndroid ? 'Con Wi-Fi' : 'Al reproducir por internet'),
           subtitle: Text(s.quality.label),
           onTap: () async {
             final q = await _pick(
@@ -304,6 +306,23 @@ class _QualitySection extends StatelessWidget {
             if (q != null) s.setQuality(q);
           },
         ),
+        if (isAndroid)
+          ListTile(
+            leading: const Icon(Icons.signal_cellular_alt),
+            title: const Text('Con datos móviles'),
+            subtitle: Text(
+              '${s.mobileQuality.label}. Nunca es mejor que la de Wi-Fi.',
+            ),
+            onTap: () async {
+              final q = await _pick(
+                context,
+                'Calidad con datos móviles',
+                qualities,
+                s.mobileQuality,
+              );
+              if (q != null) s.setMobileQuality(q);
+            },
+          ),
         if (dl.supported) ...[
           ListTile(
             leading: const Icon(Icons.download),
@@ -355,6 +374,7 @@ class _QualitySection extends StatelessWidget {
             ),
           ],
           const _Header('Almacenamiento'),
+          const _CacheTile(),
           ListTile(
             leading: const Icon(Icons.sd_storage_outlined),
             title: const Text('Descargas'),
@@ -397,6 +417,39 @@ class _QualitySection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Canciones ya escuchadas que quedan en el equipo (plan 2 · 05.41).
+class _CacheTile extends StatelessWidget {
+  const _CacheTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AudioCache?>();
+    if (c == null) return const SizedBox.shrink();
+    final s = context.read<Settings>();
+    return ListTile(
+      leading: const Icon(Icons.replay_circle_filled_outlined),
+      title: const Text('Recordar lo escuchado'),
+      subtitle: Text(
+        c.limitMb == 0
+            ? 'Apagado: cada vez se baja de nuevo'
+            : '${c.count} canciones · ${fmtBytes(c.totalBytes)} de '
+                  '${fmtMb(c.limitMb)}. Al repetirlas suenan al instante.',
+      ),
+      onTap: () async {
+        final mb = await _pick(context, 'Espacio para lo ya escuchado', [
+          for (final m in AudioCache.sizes) (m, m == 0 ? 'Apagado' : fmtMb(m)),
+        ], c.limitMb);
+        if (mb == null) return;
+        s.setAudioCacheMb(mb);
+        await c.applyLimit();
+      },
+      trailing: c.count == 0
+          ? null
+          : TextButton(onPressed: c.clear, child: const Text('Vaciar')),
     );
   }
 }
@@ -444,6 +497,31 @@ class _DeviceSection extends StatelessWidget {
           value: c.autoAccept,
           onChanged: c.setAutoAccept,
         ),
+        if (DeviceInfo.form != DeviceForm.tv && !kIsWeb)
+          ValueListenableBuilder<bool>(
+            valueListenable: Power.saving,
+            builder: (_, on, _) => SwitchListTile(
+              secondary: const Icon(Icons.battery_saver),
+              title: const Text('Cuidar la batería'),
+              subtitle: Text(
+                on
+                    ? 'Ahora está ahorrando: menos animaciones y sincroniza '
+                          'más espaciado.'
+                    : 'Con menos de 20 %, menos animaciones y tareas de fondo. '
+                          'La música suena igual.',
+              ),
+              value: context.watch<Settings>().batterySaver,
+              onChanged: context.read<Settings>().setBatterySaver,
+            ),
+          ),
+        if (DeviceInfo.form == DeviceForm.tv)
+          SwitchListTile(
+            secondary: const Icon(Icons.bedtime_outlined),
+            title: const Text('Pausar si nadie toca nada en 3 horas'),
+            subtitle: const Text('Por si la TV quedó sonando sola'),
+            value: context.watch<Settings>().idleStop,
+            onChanged: context.read<Settings>().setIdleStop,
+          ),
         SwitchListTile(
           secondary: const Icon(Icons.pin_outlined),
           title: const Text('Pedir un código a los equipos nuevos'),
@@ -718,6 +796,25 @@ class _ProfilesSection extends StatelessWidget {
   }
 }
 
+/// Guarda el registro completo, un JSON por renglón (plan 2 · 05.47).
+Future<void> _exportLog(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  try {
+    final text = await Diag.exportJsonl();
+    final d = DateTime.now().toIso8601String().substring(0, 10);
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Guardar registro de Sonora',
+      fileName: 'sonora-registro-$d.jsonl',
+      bytes: Uint8List.fromList(utf8.encode(text)),
+      mimeType: 'application/x-ndjson',
+    );
+    if (uri == null) return;
+    m.showSnackBar(const SnackBar(content: Text('Registro guardado')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+  }
+}
+
 Future<void> _exportBackup(BuildContext context) async {
   final m = ScaffoldMessenger.of(context);
   final db = context.read<Library>().db;
@@ -787,9 +884,9 @@ Future<void> _restoreBackup(BuildContext context) async {
           'Se recuperaron $n datos. Abrí Sonora de nuevo para verlos.',
         ),
         actions: [
-          FilledButton(
-            onPressed: () => exit(0),
-            child: const Text('Cerrar Sonora'),
+          const FilledButton(
+            onPressed: Shutdown.exitApp,
+            child: Text('Cerrar Sonora'),
           ),
         ],
       ),
@@ -1207,6 +1304,11 @@ class _DiagPage extends StatelessWidget {
               context,
             ).showSnackBar(const SnackBar(content: Text('Registro copiado')));
           },
+        ),
+        IconButton(
+          tooltip: 'Exportar todo (.jsonl)',
+          icon: const Icon(Icons.save_alt),
+          onPressed: () => _exportLog(context),
         ),
       ],
     ),

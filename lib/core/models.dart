@@ -13,6 +13,9 @@ class Track {
   /// 'song', 'radio' o 'podcast'.
   final String kind;
 
+  /// Álbum de YouTube Music (browseId), si se sabe.
+  final String? album;
+
   const Track({
     required this.id,
     required this.title,
@@ -21,7 +24,19 @@ class Track {
     this.url,
     this.art,
     this.kind = 'song',
+    this.album,
   });
+
+  Track withAlbum(String? id, {String? artist}) => Track(
+    id: this.id,
+    title: title,
+    artist: artist ?? this.artist,
+    durationSec: durationSec,
+    url: url,
+    art: art,
+    kind: kind,
+    album: id ?? album,
+  );
 
   bool get isSong => kind == 'song';
   bool get isRadio => kind == 'radio';
@@ -66,6 +81,7 @@ class Track {
     if (url != null) 'u': url,
     if (art != null) 'a': art,
     if (kind != 'song') 'k': kind,
+    if (album != null) 'al': album,
   };
 
   factory Track.fromJson(Map<String, dynamic> j) => Track(
@@ -76,6 +92,7 @@ class Track {
     url: j['u'] as String?,
     art: j['a'] as String?,
     kind: (j['k'] as String?) ?? 'song',
+    album: j['al'] as String?,
   );
 
   @override

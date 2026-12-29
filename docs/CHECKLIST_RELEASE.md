@@ -20,3 +20,8 @@ Lo automático lo verifica GitHub Actions; lo manual se revisa en un equipo real
 13. Connect: controlar un equipo desde otro (permiso la primera vez).
 14. Revisar Ajustes › Registro técnico: sin errores nuevos.
 15. Escribir el commit con líneas "- " en lenguaje de usuario (son las Novedades).
+
+## Capturas y publicación
+- La Release sale al fusionar el PR (o con una etiqueta `v*`). Un push suelto a `main` no publica.
+- Línea opcional en el commit: `Capturas: inicio, sonando, ajustar` (hasta 3 pantallas de `test/vitrina_test.dart`). Sin ella van inicio, sonando y estilos.
+- No se publica si falla la prueba en Android (`motores.yml`) o en Windows (`tools/windows_smoke.ps1`).

@@ -215,15 +215,74 @@ class TrackFilter {
 /// Clave para comparar canciones aunque sean otra versión del mismo tema:
 /// sin tildes, sin lo que va entre paréntesis/corchetes y solo letras/números.
 String songKey(String title, String artist) {
-  String clean(String s) => TrackFilter._fold(s)
-      .replaceAll(RegExp(r'[\(\[][^\)\]]*[\)\]]'), ' ')
-      .replaceAll(
-        RegExp(r'\b(official|video|audio|lyrics?|letra|hd|4k)\b'),
-        ' ',
-      )
-      .replaceAll(RegExp(r'[^a-z0-9ñ]+'), '');
+  // Un título todo entre paréntesis o en otro alfabeto también cuenta.
+  String clean(String s) {
+    final short = _clean(s.replaceAll(RegExp(r'[\(\[][^\)\]]*[\)\]]'), ' '));
+    return short.isEmpty ? _clean(s) : short;
+  }
+
   final a = clean(artist.split(RegExp(r',|&| feat| ft\.?| x ')).first);
   return '${clean(title)}|$a';
+}
+
+String _clean(String s) => TrackFilter._fold(s)
+    .replaceAll(RegExp(r'\b(official|video|audio|lyrics?|letra|hd|4k)\b'), ' ')
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), '');
+
+final _versionWords = RegExp(
+  r'\b(remix|rmx|live|en vivo|en directo|acustic[oa]|acoustic|unplugged|'
+  r'instrumental|karaoke|cover|demo|slowed|reverb|sped up|nightcore|8d|'
+  r'extended|edit|mix|session|sesion|version)\b',
+);
+
+/// Marcas que hacen de una canción otra grabación («remix», «en vivo»…).
+String _versionOf(String title) {
+  final s = TrackFilter._fold(title).replaceAll(
+    RegExp(r'\b(album|original|single) version\b|\bversion original\b'),
+    '',
+  );
+  final w = {for (final m in _versionWords.allMatches(s)) m[0]!}.toList()
+    ..sort();
+  return w.join(' ');
+}
+
+final Map<String, String> _recordingKeys = {};
+
+/// Clave de la grabación: canción + versión. '' si no se puede saber.
+String recordingKey(Track t) {
+  if (!t.isSong || t.title.isEmpty || t.artist.isEmpty) return '';
+  if (_recordingKeys.length > 5000) _recordingKeys.clear();
+  return _recordingKeys['${t.id}\n${t.title}\n${t.artist}'] ??=
+      '${songKey(t.title, t.artist)}|${_versionOf(t.title)}';
+}
+
+/// ¿Es la misma grabación con otro id? (plan 2 · 05.50): mismo título y
+/// artista, misma versión y una duración que no difiere en más de 3 s.
+bool sameRecording(Track a, Track b) {
+  if (a.id == b.id) return true;
+  final k = recordingKey(a);
+  if (k.isEmpty || k != recordingKey(b)) return false;
+  return a.durationSec == 0 ||
+      b.durationSec == 0 ||
+      (a.durationSec - b.durationSec).abs() <= 3;
+}
+
+/// Quita de [list] las repetidas, dejando la primera de cada una.
+List<Track> withoutRepeated(Iterable<Track> list) {
+  final byKey = <String, List<Track>>{};
+  final ids = <String>{};
+  final out = <Track>[];
+  for (final t in list) {
+    if (!ids.add(t.id)) continue;
+    final k = recordingKey(t);
+    if (k.isNotEmpty) {
+      final same = byKey.putIfAbsent(k, () => []);
+      if (same.any((x) => sameRecording(x, t))) continue;
+      same.add(t);
+    }
+    out.add(t);
+  }
+  return out;
 }
 
 /// ¿[a] y [b] son la misma canción? (mismo id o mismo título y artista).

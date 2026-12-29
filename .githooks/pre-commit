@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Frena un commit con secretos (plan 2 · 09.21): el repo es público y lo que
+# sube queda a la vista para siempre. Se activa una vez por equipo con:
+#   git config core.hooksPath .githooks
+# Con gitleaks instalado usa sus reglas; si no, revisa lo más típico.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+bad=0
+if git diff --cached --name-only --diff-filter=ACMR |
+  grep -iE '(^|/)(key\.properties|\.env(\..+)?|google-services\.json|credentials\.json)$|\.(jks|keystore|p12|pfx|pem)$'; then
+  echo "✗ Esos archivos no van al repo."; bad=1
+fi
+if command -v gitleaks > /dev/null; then
+  gitleaks git --staged --no-banner --redact || bad=1
+elif git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+' |
+  grep -nE 'AIza[0-9A-Za-z_-]{35}|gh[pousr]_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{60}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|(storePassword|keyPassword) *= *[^ %$]'; then
+  echo "✗ Parece un secreto."; bad=1
+fi
+[ $bad = 0 ] || { echo "Commit frenado. Sacá el secreto (y si ya lo compartiste, cambialo)."; exit 1; }

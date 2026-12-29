@@ -11,7 +11,7 @@ import 'haptics.dart';
 import 'models.dart';
 import 'playlist_tools.dart';
 
-export 'db.dart' show LibraryDb, Playlist;
+export 'db.dart' show LibraryDb, OwnSkin, Playlist;
 
 class Profile {
   Profile(this.id, this.name, this.color, [this.pinHash]);
@@ -94,10 +94,6 @@ class Library extends ChangeNotifier {
     YtMusic.cachePut = _db.cachePut;
     try {
       _db.cachePrune();
-    } catch (_) {}
-    // Compactación mensual: con una base de pocos MB tarda milisegundos.
-    try {
-      _db.maintain();
     } catch (_) {}
     if (profiles.isEmpty) {
       profiles.add(Profile(_newId(), 'Yo', profileColors[0]));
@@ -289,7 +285,7 @@ class Library extends ChangeNotifier {
       ..addAll(_db.favorites(p.id));
     history
       ..clear()
-      ..addAll(_db.history(p.id));
+      ..addAll(withoutRepeated(_db.history(p.id)));
     playlists
       ..clear()
       ..addAll(_db.playlists(p.id));
@@ -337,7 +333,7 @@ class Library extends ChangeNotifier {
         ..addAll(_db.favorites(p.id));
       history
         ..clear()
-        ..addAll(_db.history(p.id));
+        ..addAll(withoutRepeated(_db.history(p.id)));
       playlists
         ..clear()
         ..addAll(_db.playlists(p.id));
@@ -385,11 +381,19 @@ class Library extends ChangeNotifier {
   /// no se saltea: queda la pantalla de selección, que lo pide.
   void resumeLast() {
     if (current != null) return;
+    if (quickResume case final p?) selectProfile(p);
+  }
+
+  /// Con quién se puede entrar sin preguntar: la última persona, si no tiene
+  /// PIN y nadie pidió cambiar de perfil.
+  Profile? get quickResume {
+    if (_leaving) return null;
     final id = _db.get('', _lastKey) ?? _db.lastListener();
     final p = profiles.where((x) => x.id == id).firstOrNull;
-    if (p == null || p.hasPin) return;
-    selectProfile(p);
+    return p == null || p.hasPin ? null : p;
   }
+
+  bool _leaving = false;
 
   void selectProfile(Profile p) {
     _select(p);
@@ -398,6 +402,7 @@ class Library extends ChangeNotifier {
 
   /// Vuelve a la pantalla de selección.
   void signOut() {
+    _leaving = true;
     _flushListen();
     _playId = null;
     current = null;
@@ -557,11 +562,29 @@ class Library extends ChangeNotifier {
   List<(Track, int)> topTracks({DateTime? since, int limit = 50}) {
     final p = current;
     if (p == null) return const [];
-    return _db.topTracks(
+    // La misma canción con otro id suma en una sola (05.50).
+    final out = <(Track, int)>[];
+    final at = <String, List<int>>{};
+    for (final (t, n) in _db.topTracks(
       p.id,
-      limit: limit,
+      limit: limit * 2,
       sinceMs: since?.millisecondsSinceEpoch,
-    );
+    )) {
+      final same = at.putIfAbsent(recordingKey(t), () => []);
+      final i = same.where((i) => sameRecording(out[i].$1, t)).firstOrNull;
+      if (i == null) {
+        same.add(out.length);
+        out.add((t, n));
+      } else {
+        out[i] = (out[i].$1, out[i].$2 + n);
+      }
+    }
+    final order = [for (var i = 0; i < out.length; i++) i]
+      ..sort((a, b) {
+        final c = out[b].$2.compareTo(out[a].$2);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    return [for (final i in order.take(limit)) out[i]];
   }
 
   /// Más escuchadas a esta hora en días parecidos (últimos 30 días).
@@ -624,13 +647,50 @@ class Library extends ChangeNotifier {
     return out;
   }
 
-  bool isFavorite(Track t) => favorites.contains(t);
+  Map<String, List<Track>>? _favIndex;
+
+  @override
+  void notifyListeners() {
+    _favIndex = null;
+    super.notifyListeners();
+  }
+
+  /// La favorita que corresponde a [t], aunque se haya guardado con otro id.
+  Track? _favoriteOf(Track t) {
+    if (favorites.isEmpty) return null;
+    var index = _favIndex;
+    if (index == null) {
+      index = _favIndex = {};
+      for (final f in favorites) {
+        index.putIfAbsent(f.id, () => []).add(f);
+        final k = recordingKey(f);
+        if (k.isNotEmpty) index.putIfAbsent('k:$k', () => []).add(f);
+      }
+    }
+    return index[t.id]?.first ??
+        index['k:${recordingKey(t)}']
+            ?.where((f) => sameRecording(f, t))
+            .firstOrNull;
+  }
+
+  bool isFavorite(Track t) => _favoriteOf(t) != null;
+
+  /// Favoritas que están dos veces con distinto id.
+  List<Track> get repeatedFavorites {
+    final keep = {for (final t in withoutRepeated(favorites)) t.id};
+    return [
+      for (final t in favorites)
+        if (!keep.contains(t.id)) t,
+    ];
+  }
 
   void toggleFavorite(Track t) {
     final p = current;
     if (p == null) return;
     Haptics.success();
-    isFavorite(t) ? favorites.remove(t) : favorites.insert(0, t);
+    isFavorite(t)
+        ? favorites.removeWhere((f) => sameRecording(f, t))
+        : favorites.insert(0, t);
     _db.setFavorites(p.id, favorites);
     notifyListeners();
   }
@@ -644,7 +704,7 @@ class Library extends ChangeNotifier {
     if (prev != null && prev.id != t.id && t.isSong && prev.isSong) {
       _db.addCoPlay(p.id, prev.id, t.id);
     }
-    history.remove(t);
+    history.removeWhere((h) => sameRecording(h, t));
     history.insert(0, t);
     if (history.length > _maxHistory) history.removeLast();
     _db.tx(() {
@@ -815,18 +875,47 @@ class Library extends ChangeNotifier {
     return n;
   }
 
-  /// Quita canciones repetidas (mismo id o mismo título y artista).
+  /// Quita canciones repetidas (la misma grabación, aunque el id sea otro).
   int removeDuplicates(Playlist l) {
-    final seen = <String>{};
-    final before = l.tracks.length;
-    l.tracks.retainWhere(
-      (t) =>
-          seen.add(t.id) &&
-          seen.add('k:${Library.fold(t.title)}|${Library.fold(t.artist)}'),
-    );
-    final n = before - l.tracks.length;
-    if (n > 0) _savePlaylists();
+    final keep = withoutRepeated(l.tracks);
+    final n = l.tracks.length - keep.length;
+    if (n > 0) {
+      l.tracks
+        ..clear()
+        ..addAll(keep);
+      _savePlaylists();
+    }
     return n;
+  }
+
+  // --- Estilos propios (plan 2 · 06.22) ---
+
+  List<OwnSkin> get ownSkins {
+    final p = current;
+    return p == null ? const [] : _db.ownSkins(p.id);
+  }
+
+  /// Guarda un estilo propio (nuevo o con cambios) para este perfil.
+  void saveOwnSkin(OwnSkin s) {
+    final p = current;
+    if (p == null) return;
+    _db.putOwnSkin(p.id, s);
+    notifyListeners();
+  }
+
+  OwnSkin newOwnSkin(String name, String base, Map<String, dynamic> opts) {
+    final s = OwnSkin('mio-${_newId()}', name, base, {
+      ...opts,
+    }, DateTime.now().millisecondsSinceEpoch);
+    saveOwnSkin(s);
+    return s;
+  }
+
+  void deleteOwnSkin(String id) {
+    final p = current;
+    if (p == null) return;
+    _db.deleteOwnSkin(p.id, id);
+    notifyListeners();
   }
 
   /// Quita varias canciones; devuelve lo quitado (posición, canción) para

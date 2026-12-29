@@ -163,9 +163,7 @@ class _AppShellState extends State<AppShell> {
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.celebration_outlined),
         title: const Text('Novedades de esta versión'),
-        content: SingleChildScrollView(
-          child: Text(notes.replaceAll(RegExp(r'^#+\s*', multiLine: true), '')),
-        ),
+        content: ReleaseNotes(notes),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
@@ -496,6 +494,54 @@ class _AppShellState extends State<AppShell> {
               scaffold,
             ],
           );
+  }
+}
+
+/// Notas de la versión: el texto y, si trae, sus capturas (plan 2 · 10.24).
+class ReleaseNotes extends StatelessWidget {
+  const ReleaseNotes(this.notes, {super.key});
+  final String notes;
+
+  static final _image = RegExp(r'!\[([^\]]*)\]\((https://[^)\s]+)\)');
+
+  @override
+  Widget build(BuildContext context) {
+    final shots = _image.allMatches(notes).toList();
+    final text = notes
+        .replaceAll(_image, '')
+        .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+    return SizedBox(
+      width: 420,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (shots.isNotEmpty) ...[
+              SizedBox(
+                height: 220,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: shots.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.network(
+                      shots[i][2]!,
+                      semanticLabel: shots[i][1],
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            Text(text),
+          ],
+        ),
+      ),
+    );
   }
 }
 

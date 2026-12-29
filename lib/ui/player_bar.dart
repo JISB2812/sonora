@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/mini_window.dart';
+import '../core/perf_probe.dart';
 import '../core/platform.dart';
+import '../core/power.dart';
+import '../core/settings.dart';
 import 'artist_page.dart' show openArtist;
 import 'controls.dart';
 import 'devices_sheet.dart';
@@ -126,10 +129,7 @@ class PlayerBar extends StatelessWidget {
 
     final sf = context.surface;
     final bar = Material(
-      color: wide && !tv ? sf.low : Colors.transparent,
-      shape: wide
-          ? Border(top: BorderSide(color: context.surface.hairline))
-          : null,
+      color: Colors.transparent,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         verticalDirection: wide ? VerticalDirection.down : VerticalDirection.up,
@@ -218,17 +218,30 @@ class PlayerBar extends StatelessWidget {
         ],
       ),
     );
-    if (wide) return bar;
-    // Celular y tablet angosta: cápsula flotante con margen y sombra
-    // (plan 2 · 02.28); la barra de progreso queda abajo, dentro.
+    // Cápsula flotante con margen, sombra y, si el equipo da para eso, el
+    // fondo del estilo desenfocado detrás (plan 2 · 02.28).
+    final styled = context.select<Settings, bool>(
+      (s) => s.appSkin && s.playerSkin != 'original',
+    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         SonoraTokens.s2,
         SonoraTokens.s1,
         SonoraTokens.s2,
-        SonoraTokens.s2,
+        // La TV ya tiene su margen y le falta alto.
+        tv ? 0 : SonoraTokens.s2,
       ),
-      child: SurfaceCard(raised: true, child: bar),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([PerfProbe.lowEnd, Power.saving]),
+        builder: (_, child) => SurfaceCard(
+          raised: true,
+          // Los estilos de esquina recta conservan la suya.
+          radius: sf.radius >= 12 ? 20 : null,
+          blur: styled && !tv && !PerfProbe.lowEnd.value && !Power.saving.value,
+          child: child!,
+        ),
+        child: bar,
+      ),
     );
   }
 }

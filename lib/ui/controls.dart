@@ -211,6 +211,11 @@ class _SeekBarState extends State<SeekBar> {
       0.0,
       total > 0 ? total : 1.0,
     );
+    // Lo ya cargado, en gris (plan 2 · 03.54).
+    final loaded = p.buffered.inMilliseconds.toDouble().clamp(
+      pos,
+      total > pos ? total : pos,
+    );
     final theme = Theme.of(context);
     final full = widget.chapters;
     // Cifras del mismo ancho: el tiempo no baila al avanzar.
@@ -250,6 +255,7 @@ class _SeekBarState extends State<SeekBar> {
               value: total > 0 ? pos / total : 0,
               seconds: pos / 1000,
               seed: p.current?.id.hashCode ?? 0,
+              loaded: total > 0 ? loaded / total : 0,
             ),
           ),
         SliderTheme(
@@ -260,6 +266,8 @@ class _SeekBarState extends State<SeekBar> {
                   inactiveTrackColor: theme.colorScheme.onSurface.withValues(
                     alpha: 0.22,
                   ),
+                  secondaryActiveTrackColor: theme.colorScheme.onSurface
+                      .withValues(alpha: 0.34),
                   thumbColor: theme.colorScheme.primary,
                   // El Slider dibuja con el mismo margen que los estilos.
                   overlayShape: const RoundSliderOverlayShape(
@@ -272,6 +280,8 @@ class _SeekBarState extends State<SeekBar> {
                   activeTrackColor: Colors.transparent,
                   inactiveTrackColor: Colors.transparent,
                   disabledActiveTrackColor: Colors.transparent,
+                  secondaryActiveTrackColor: Colors.transparent,
+                  disabledSecondaryActiveTrackColor: Colors.transparent,
                   disabledInactiveTrackColor: Colors.transparent,
                   thumbColor: Colors.transparent,
                   disabledThumbColor: Colors.transparent,
@@ -283,6 +293,7 @@ class _SeekBarState extends State<SeekBar> {
                 ),
           child: Slider(
             value: pos,
+            secondaryTrackValue: total > 0 ? loaded : null,
             max: total > 0 ? total : 1,
             semanticFormatterCallback: (v) =>
                 fmtDuration(Duration(milliseconds: v.toInt())),
