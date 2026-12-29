@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -902,10 +903,14 @@ class SurfaceCard extends StatelessWidget {
     this.color,
     this.radius,
     this.padding,
+    this.blur = false,
   });
   final Widget child;
   final VoidCallback? onTap, onLongPress;
   final bool autofocus, raised, selected;
+
+  /// Deja ver, desenfocado, lo que hay detrás.
+  final bool blur;
   final Color? color;
   final double? radius;
   final EdgeInsetsGeometry? padding;
@@ -916,7 +921,9 @@ class SurfaceCard extends StatelessWidget {
     final d = s.card(
       raised: raised,
       selected: selected,
-      color: color,
+      color: blur
+          ? (color ?? (s.light ? s.cardColor : s.high)).withValues(alpha: 0.8)
+          : color,
       r: radius,
     );
     Widget w = padding == null
@@ -932,18 +939,29 @@ class SurfaceCard extends StatelessWidget {
     }
     // El relleno va recortado y el borde encima, para que una portada
     // pegada al canto no lo tape.
+    Widget behind(Widget child) => !blur
+        ? child
+        : ClipPath(
+            clipper: ShapeBorderClipper(shape: s.shape(radius)),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: child,
+            ),
+          );
     return DecoratedBox(
       decoration: ShapeDecoration(shape: s.shape(radius), shadows: d.shadows),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: ShapeDecoration(shape: d.shape),
-        child: Material(
-          type: MaterialType.transparency,
-          shape: s.shape(radius),
-          clipBehavior: Clip.antiAlias,
-          child: Ink(
-            decoration: BoxDecoration(color: d.color, gradient: d.gradient),
-            child: w,
+      child: behind(
+        DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: ShapeDecoration(shape: d.shape),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: s.shape(radius),
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              decoration: BoxDecoration(color: d.color, gradient: d.gradient),
+              child: w,
+            ),
           ),
         ),
       ),

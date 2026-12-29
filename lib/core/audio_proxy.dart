@@ -45,7 +45,13 @@ class AudioProxy {
     (_) => _rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
 
-  static bool shouldProxy(Uri u) => u.host.endsWith('googlevideo.com');
+  static bool shouldProxy(Uri u) =>
+      u.host.endsWith('googlevideo.com') ||
+      (testHost != null && u.authority == testHost);
+
+  /// Servidor de audio simulado de las pruebas (máquina:puerto).
+  @visibleForTesting
+  static String? testHost;
 
   static bool isLocal(Uri u) =>
       u.host == '127.0.0.1' && u.pathSegments.firstOrNull == 'a';

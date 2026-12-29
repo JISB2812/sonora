@@ -381,11 +381,19 @@ class Library extends ChangeNotifier {
   /// no se saltea: queda la pantalla de selección, que lo pide.
   void resumeLast() {
     if (current != null) return;
+    if (quickResume case final p?) selectProfile(p);
+  }
+
+  /// Con quién se puede entrar sin preguntar: la última persona, si no tiene
+  /// PIN y nadie pidió cambiar de perfil.
+  Profile? get quickResume {
+    if (_leaving) return null;
     final id = _db.get('', _lastKey) ?? _db.lastListener();
     final p = profiles.where((x) => x.id == id).firstOrNull;
-    if (p == null || p.hasPin) return;
-    selectProfile(p);
+    return p == null || p.hasPin ? null : p;
   }
+
+  bool _leaving = false;
 
   void selectProfile(Profile p) {
     _select(p);
@@ -394,6 +402,7 @@ class Library extends ChangeNotifier {
 
   /// Vuelve a la pantalla de selección.
   void signOut() {
+    _leaving = true;
     _flushListen();
     _playId = null;
     current = null;

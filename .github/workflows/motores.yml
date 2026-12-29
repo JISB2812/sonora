@@ -1,15 +1,10 @@
-name: Motores de audio
+name: Prueba en Android
 
-# Los dos motores de Android sonando de verdad en un emulador (plan 2 · 05.21
-# y 05.22). Tarda, así que corre solo cuando cambia algo del audio.
+# Sonora en un emulador (lo llama build.yml en cada versión): los dos motores
+# de audio (plan 2 · 05.21 y 05.22), las descargas con la app cerrada (05.27) y
+# la prueba de humo de punta a punta (08.24).
 on:
-  pull_request:
-    paths:
-      - lib/core/engine.dart
-      - android/app/src/main/kotlin/**
-      - android/app/build.gradle.kts
-      - integration_test/**
-      - .github/workflows/motores.yml
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -41,10 +36,16 @@ jobs:
       - name: Compilar
         run: |
           for i in 1 2 3; do
-            flutter build apk --debug --target-platform android-x64 -t integration_test/motores_test.dart && exit 0
+            flutter build apk --debug --target-platform android-x64 -t integration_test/todas_test.dart && break
+            [ $i = 3 ] && exit 1
             sleep $((i * 30))
           done
-          exit 1
+          # La versión final (achicada y ofuscada), para comprobar que abre.
+          cp build/app/outputs/flutter-apk/app-debug.apk /tmp/prueba.apk
+          flutter build apk --release --target-platform android-x64 --obfuscate --split-debug-info=/tmp/simbolos --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=ENV=prod
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/final.apk
+          # Deja lista la de prueba: la siguiente compilación es incremental.
+          flutter build apk --debug --target-platform android-x64 -t integration_test/todas_test.dart
       - name: Aceleración del emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -62,12 +63,40 @@ jobs:
           nohup emulator -avd sonora -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > /tmp/emu.log 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -20 /tmp/emu.log; exit 1; }
           adb shell settings put global window_animation_scale 0
-      - name: Probar los motores
+      # La versión final se instala, abre y sigue viva; primera y segunda vez.
+      - name: Abrir la versión final
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"; app=com.jisb.sonora
+          mkdir -p capturas-android
+          $adb install -r /tmp/final.apk
+          for vez in 1 2; do
+            $adb logcat -c
+            $adb shell am start -W -n $app/.MainActivity
+            sleep 25
+            $adb exec-out screencap -p > capturas-android/abre-$vez.png
+            $adb logcat -d > /tmp/log.txt
+            if grep -E "FATAL EXCEPTION|ANR in $app|Fatal signal" /tmp/log.txt || [ -z "$($adb shell pidof $app)" ]; then
+              grep -A25 -E 'FATAL EXCEPTION|Fatal signal' /tmp/log.txt | head -40
+              echo "::error title=Android::la versión final se cierra al abrir (vez $vez)"; exit 1
+            fi
+            $adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -q $app || { echo "::error title=Android::no quedó en pantalla (vez $vez)"; exit 1; }
+            $adb shell am force-stop $app
+          done
+          $adb uninstall $app
+          echo "::notice title=Android::la versión final abre bien dos veces"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-android
+          path: capturas-android
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Motores, descargas y prueba de humo
         run: |
           set -o pipefail
-          timeout 1200 flutter test integration_test/motores_test.dart -d emulator-5554 2>&1 | tee /tmp/m.txt || {
-            grep -E '\[E\]|no pasó|Expected|Actual|Exception|rror:' /tmp/m.txt | head -8 | while read -r l; do echo "::error title=Motores::$l"; done
-            "$ANDROID_HOME/platform-tools/adb" logcat -d | grep -iE 'exo|sonora|flutter|FATAL' | tail -60
+          timeout 1200 flutter test integration_test/todas_test.dart -d emulator-5554 2>&1 | tee /tmp/m.txt || {
+            grep -E '\[E\]|no pasó|Expected|Actual|Exception|rror:' /tmp/m.txt | head -8 | while read -r l; do echo "::error title=Android::$l"; done
+            "$ANDROID_HOME/platform-tools/adb" logcat -d | grep -iE 'exo|sonora|flutter|FATAL' | tail -120
             exit 1
           }
-          echo "::notice title=Motores::$(grep -oE '\+[0-9]+: All tests passed!' /tmp/m.txt | tail -1)"
+          echo "::notice title=Android::$(grep -oE '\+[0-9]+: All tests passed!' /tmp/m.txt | tail -1)"

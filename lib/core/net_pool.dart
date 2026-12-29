@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Tope de pedidos simultáneos (plan 2 · 05.54). Una TV con poca memoria y
@@ -76,7 +77,11 @@ class PooledClient extends http.BaseClient {
   PooledClient(this._inner, [NetPool? pool]) : _pool = pool ?? NetPool.instance;
 
   /// Para `runWithClient`: el cliente de verdad se crea fuera de la zona.
-  static http.Client create() => PooledClient(Zone.root.run(http.Client.new));
+  static http.Client create() => PooledClient(Zone.root.run(() => base()));
+
+  /// Las pruebas ponen acá un cliente que habla con un YouTube simulado.
+  @visibleForTesting
+  static http.Client Function() base = http.Client.new;
 
   final http.Client _inner;
   final NetPool _pool;
