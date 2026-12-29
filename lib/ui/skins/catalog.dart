@@ -1099,7 +1099,7 @@ class SkinOpts {
 
   factory SkinOpts.of(Settings s) {
     final skin = PlayerSkin.byId(s.playerSkin);
-    return SkinOpts(skin, s.skinOpts[skin.id]);
+    return SkinOpts(skin, s.skinOpts[s.optsKey]);
   }
 
   final PlayerSkin skin;

@@ -22,6 +22,7 @@ import 'package:sonora/core/player_controller.dart';
 import 'package:sonora/core/settings.dart';
 import 'package:sonora/ui/now_playing.dart';
 import 'package:sonora/ui/personalization_page.dart';
+import 'package:sonora/ui/kit/undo.dart';
 import 'package:sonora/ui/player_skins.dart';
 import 'package:sonora/ui/theme.dart';
 import 'package:sonora/ui/track_list_editor.dart';
@@ -291,6 +292,58 @@ void main() {
     await t.tap(find.text('Restablecer'));
     await t.pump(const Duration(milliseconds: 400));
     expect(SkinOpts.of(settings), SkinOpts(PlayerSkin.byId('bosque'), null));
+    await finish(t);
+  });
+
+  testWidgets('guardar, cambiar, renombrar y borrar un estilo propio', (
+    t,
+  ) async {
+    await t.runAsync(() => setUpApp('bosque'));
+    size(t, const Size(1280, 800));
+    await t.pumpWidget(app(const Scaffold(body: SkinPicker(full: true))));
+    Future<void> tap(Finder f) async {
+      await t.ensureVisible(f);
+      await t.pump();
+      await t.tap(f);
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    await tap(find.text('Ajustar'));
+    await tap(find.text('Lluvia'));
+    await tap(find.text('Guardar como estilo mío'));
+    expect(find.text('Mi Bosque acuarela'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'Siesta');
+    await tap(find.widgetWithText(FilledButton, 'Guardar'));
+    final own = lib.ownSkins.single;
+    expect((own.name, own.base, own.opts['variant']), ('Siesta', 'bosque', 1));
+    expect(settings.ownSkin, own.id);
+    expect(find.text('Personalizar Siesta'), findsOneWidget);
+    // Cambiarlo no toca el original ni lo guardado hasta «Guardar cambios».
+    await tap(find.text('Mucho').first);
+    expect(SkinOpts.of(settings).motion, 2);
+    expect(lib.ownSkins.single.opts['motion'], isNull);
+    expect(settings.skinOpts['bosque']!['motion'], isNull);
+    await tap(find.text('Guardar cambios'));
+    expect(lib.ownSkins.single.opts['motion'], 2);
+    // En la galería aparece primero, con su filtro.
+    await tap(find.text('Estilos'));
+    await tap(find.widgetWithText(ChoiceChip, 'Míos'));
+    expect(find.widgetWithText(SkinPick, 'Siesta'), findsOneWidget);
+    expect(find.byType(SkinTile), findsNothing);
+    // Sigue puesto al volver a abrir.
+    final again = Settings();
+    await t.runAsync(again.load);
+    expect(SkinOpts.of(again), SkinOpts.of(settings));
+    // Borrar y deshacer.
+    await tap(find.text('Ajustar'));
+    await tap(find.byTooltip('Más opciones'));
+    await tap(find.text('Borrar'));
+    expect(lib.ownSkins, isEmpty);
+    expect((settings.playerSkin, settings.ownSkin), ('bosque', ''));
+    Undo.undoLast();
+    expect(lib.ownSkins.single.name, 'Siesta');
+    expect(settings.ownSkin, own.id);
     await finish(t);
   });
 

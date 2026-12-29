@@ -239,6 +239,11 @@ class Settings extends ChangeNotifier {
   /// Personalización de cada estilo: {skin: {color, motion, viz, variant}}.
   Map<String, Map<String, dynamic>> skinOpts = {};
 
+  /// Estilo propio en uso (id de la tabla skins; '' = uno de Sonora). Sus
+  /// opciones van en [skinOpts] con ese id, sin tocar las del original.
+  String ownSkin = '';
+  String get optsKey => ownSkin.isEmpty ? playerSkin : ownSkin;
+
   /// Modo inmersivo: fondo animado con los colores de la portada.
   bool immersive = false;
 
@@ -317,6 +322,7 @@ class Settings extends ChangeNotifier {
         : null;
     betaChannel = _p.getBool('betaChannel') ?? false;
     playerSkin = _p.getString('playerSkin') ?? 'original';
+    ownSkin = _p.getString('ownSkin') ?? '';
     deviceForm = _p.getString('deviceForm') ?? 'auto';
     appSkin = _p.getBool('appSkin') ?? true;
     skinDim = _p.getDouble('skinDim') ?? 0.5;
@@ -349,6 +355,7 @@ class Settings extends ChangeNotifier {
   /// diseño del reproductor, color, ecualizador y tamaño de letra.
   static const perProfileKeys = [
     'playerSkin',
+    'ownSkin',
     'skinOpts',
     'playerLayout',
     'lyrics',
@@ -487,7 +494,28 @@ class Settings extends ChangeNotifier {
   });
   void setPlayerSkin(String v) => _set(() {
     playerSkin = v;
+    ownSkin = '';
     _p.setString('playerSkin', v);
+    _p.setString('ownSkin', '');
+  });
+
+  /// Pone un estilo guardado por el usuario.
+  void useOwnSkin(String id, String base, Map<String, dynamic> opts) =>
+      _set(() {
+        playerSkin = base;
+        ownSkin = id;
+        skinOpts[id] = {...opts};
+        _p.setString('playerSkin', base);
+        _p.setString('ownSkin', id);
+        _p.setString('skinOpts', jsonEncode(skinOpts));
+      });
+
+  /// Olvida las opciones de un estilo propio borrado.
+  void forgetOwnSkin(String id) => _set(() {
+    skinOpts.remove(id);
+    if (ownSkin == id) ownSkin = '';
+    _p.setString('ownSkin', ownSkin);
+    _p.setString('skinOpts', jsonEncode(skinOpts));
   });
 
   void setSkinDim(double v) => _set(() {
