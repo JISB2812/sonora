@@ -38,6 +38,10 @@ class RemoteDevice {
   String group = '';
   int rev = 0;
 
+  /// Cuánto adelanta su reloj respecto del de este equipo, en ms (05.57).
+  /// null = versión anterior, no lo dice.
+  int? clock;
+
   /// Pide un código la primera vez (v1.49).
   bool code = false;
 
@@ -364,6 +368,7 @@ class ConnectService extends ChangeNotifier {
     'kind': Platform.operatingSystem,
     'b': kBuild,
     'f': DeviceInfo.form.name,
+    'ts': DateTime.now().millisecondsSinceEpoch,
     if (requireCode) 'c': 1,
     ...?_nowPlaying(),
     ...?announceExtra?.call(),
@@ -463,6 +468,9 @@ class ConnectService extends ChangeNotifier {
       ..build = (m['b'] as num?)?.toInt() ?? 0
       ..code = m['c'] == 1
       ..form = m['f'] as String? ?? '';
+    if (m['ts'] case final num ts) {
+      existing.clock = ts.toInt() - DateTime.now().millisecondsSinceEpoch;
+    }
     final np = m['np'];
     if (np is Map) {
       try {

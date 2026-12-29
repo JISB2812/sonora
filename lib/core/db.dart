@@ -37,7 +37,7 @@ class LibraryDb {
   final CommonDatabase db;
 
   /// Versión del esquema. Cada cambio suma un paso en [_steps].
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   /// Abre la base del equipo. Si el archivo está dañado lo aparta y crea
   /// uno nuevo (los datos se vuelven a importar de la copia anterior).
@@ -172,7 +172,84 @@ class LibraryDb {
         PRIMARY KEY(profile_id, a, b))''',
       'CREATE INDEX IF NOT EXISTS co_plays_a ON co_plays(profile_id, a)',
     ],
+    // v7 (plan 2 · 05.36, 05.48, 06.31, 06.32): versión por elemento para
+    // enviar solo lo que cambió, y cola de envíos pendientes. Los números
+    // de versión los ponen los disparadores: ningún guardado los olvida.
+    [
+      'ALTER TABLE plays ADD COLUMN rev INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE tracks ADD COLUMN rev INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE podcast_progress ADD COLUMN rev INTEGER NOT NULL DEFAULT 0',
+      '''CREATE TABLE IF NOT EXISTS sync_meta(
+        id INTEGER PRIMARY KEY CHECK(id = 1),
+        rev INTEGER NOT NULL, epoch TEXT NOT NULL)''',
+      'INSERT OR IGNORE INTO sync_meta VALUES(1, 0, hex(randomblob(8)))',
+      '''CREATE TABLE IF NOT EXISTS sync_items(
+        profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        coll TEXT NOT NULL, item TEXT NOT NULL,
+        t INTEGER NOT NULL, h TEXT,
+        updated_by TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(profile_id, coll, item))''',
+      ..._kvToItems,
+      '''CREATE TABLE IF NOT EXISTS outbox(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        coll TEXT NOT NULL, payload TEXT NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0,
+        created INTEGER NOT NULL, UNIQUE(coll, payload))''',
+      'CREATE INDEX IF NOT EXISTS plays_rev ON plays(rev)',
+      'CREATE INDEX IF NOT EXISTS tracks_rev ON tracks(rev)',
+      'CREATE INDEX IF NOT EXISTS sync_items_rev ON sync_items(rev)',
+      for (final (table, cols) in const [
+        ('plays', ['listened', 'skipped']),
+        ('tracks', ['json']),
+        ('podcast_progress', ['position', 'played']),
+        ('sync_items', ['t', 'h', 'updated_by']),
+      ]) ...[
+        'CREATE TRIGGER IF NOT EXISTS ${table}_new AFTER INSERT ON $table '
+            'BEGIN $_bump UPDATE $table SET rev = (SELECT rev FROM sync_meta) '
+            'WHERE rowid = NEW.rowid; END',
+        'CREATE TRIGGER IF NOT EXISTS ${table}_mod AFTER UPDATE OF '
+            '${cols.join(', ')} ON $table WHEN '
+            '${[for (final c in cols) 'OLD.$c IS NOT NEW.$c'].join(' OR ')} '
+            'BEGIN $_bump UPDATE $table SET rev = (SELECT rev FROM sync_meta) '
+            'WHERE rowid = NEW.rowid; END',
+      ],
+    ],
   ];
+
+  static const _bump = 'UPDATE sync_meta SET rev = rev + 1;';
+
+  /// Hasta v1.52 las fechas de sincronización eran un JSON por colección en
+  /// kv. También sirve para restaurar un respaldo viejo.
+  static const _kvToItems = [
+    '''INSERT OR REPLACE INTO sync_items(profile_id, coll, item, t, h)
+      SELECT k.profile_id, substr(k.key, 6), e.key,
+        json_extract(e.value, '\$.t'), json_extract(e.value, '\$.h')
+      FROM kv k, json_each(k.value) e
+      WHERE k.key IN ('sync:favorites', 'sync:lists', 'sync:styles',
+        'sync:pods', 'sync:follow') AND json_valid(k.value)
+        AND k.profile_id IN (SELECT id FROM profiles)''',
+    '''INSERT OR REPLACE INTO kv(profile_id, key, value)
+      SELECT profile_id, 'syncv:' || substr(key, 6), '1' FROM kv
+      WHERE key IN ('sync:favorites', 'sync:lists', 'sync:styles',
+        'sync:pods', 'sync:follow')''',
+    '''DELETE FROM kv WHERE key IN ('sync:favorites', 'sync:lists',
+      'sync:styles', 'sync:pods', 'sync:follow')''',
+  ];
+
+  /// Identificador de este equipo (quién hizo cada cambio).
+  String deviceId = '';
+
+  /// Diferencia con el reloj de los otros equipos vinculados, en ms
+  /// (plan 2 · 05.57). Una TV con la hora corrida guarda bien las fechas.
+  int clockOffset = 0;
+  int now() => DateTime.now().millisecondsSinceEpoch + clockOffset;
+
+  /// Número del último cambio y seña de esta base: si se restaura un
+  /// respaldo la seña cambia y los otros equipos vuelven a pedir todo.
+  ({int rev, String epoch}) get syncMeta {
+    final r = db.select('SELECT rev, epoch FROM sync_meta').first;
+    return (rev: r['rev'] as int, epoch: r['epoch'] as String);
+  }
 
   int get userVersion =>
       db.select('PRAGMA user_version').first.values.first as int;
@@ -223,7 +300,8 @@ class LibraryDb {
 
   void putTrack(Track t) => db.execute(
     'INSERT INTO tracks(id, json) VALUES(?, ?) '
-    'ON CONFLICT(id) DO UPDATE SET json = excluded.json',
+    'ON CONFLICT(id) DO UPDATE SET json = excluded.json '
+    'WHERE json <> excluded.json',
     [t.id, jsonEncode(t.toJson())],
   );
 
@@ -296,6 +374,7 @@ class LibraryDb {
       'podcast_subs',
       'podcast_progress',
       'track_styles',
+      'sync_items',
     ]) {
       db.execute('DELETE FROM $t WHERE profile_id = ?', [pid]);
     }
@@ -321,7 +400,7 @@ class LibraryDb {
       putTrack(t);
       db.execute(
         'INSERT INTO plays(profile_id, track_id, artist, at) VALUES(?,?,?,?)',
-        [pid, t.id, t.artist, (at ?? DateTime.now()).millisecondsSinceEpoch],
+        [pid, t.id, t.artist, at?.millisecondsSinceEpoch ?? now()],
       );
       final id = db.lastInsertRowId;
       onChange?.call();
@@ -868,6 +947,10 @@ class LibraryDb {
     'podcast_subs',
     'podcast_progress',
     'track_styles',
+    'ratings',
+    'blocked',
+    'skins',
+    'sync_items',
   ];
 
   /// Todas las filas, tabla por tabla (para exportar).
@@ -897,10 +980,80 @@ class LibraryDb {
         n++;
       }
     }
+    // Respaldos de antes de v1.53, y que los otros equipos manden todo.
+    for (final sql in _kvToItems) {
+      db.execute(sql);
+    }
+    db.execute(
+      "DELETE FROM kv WHERE profile_id = '' AND key LIKE 'sync:peer:%'",
+    );
+    db.execute(
+      'UPDATE sync_meta SET rev = rev + 1, epoch = hex(randomblob(8))',
+    );
     return n;
   });
 
+  // --- Estilos propios (plan 2 · 06.22) ---
+
+  List<OwnSkin> ownSkins(String pid) => [
+    for (final r in db.select(
+      'SELECT * FROM skins WHERE profile_id = ? ORDER BY created',
+      [pid],
+    ))
+      OwnSkin.fromRow(r),
+  ];
+
+  void putOwnSkin(String pid, OwnSkin s) => _tracked(
+    pid,
+    'skins',
+    () => db.execute(
+      'INSERT INTO skins(id, name, spec, profile_id, created) '
+      'VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET '
+      'name = excluded.name, spec = excluded.spec',
+      [s.id, s.name, s.spec, pid, s.created],
+    ),
+  );
+
+  void deleteOwnSkin(String pid, String id) => _tracked(
+    pid,
+    'skins',
+    () => db.execute('DELETE FROM skins WHERE id = ? AND profile_id = ?', [
+      id,
+      pid,
+    ]),
+  );
+
   void close() => db.dispose();
+}
+
+/// Estilo guardado por el usuario: uno de los de Sonora con sus opciones.
+class OwnSkin {
+  const OwnSkin(this.id, this.name, this.base, this.opts, this.created);
+  final String id, name;
+
+  /// Estilo del que parte.
+  final String base;
+  final Map<String, dynamic> opts;
+  final int created;
+
+  String get spec => jsonEncode({'v': 1, 'base': base, 'opts': opts});
+
+  factory OwnSkin.fromRow(Row r) {
+    var m = const <String, dynamic>{};
+    try {
+      m = jsonDecode(r['spec'] as String) as Map<String, dynamic>;
+    } catch (_) {}
+    return OwnSkin(
+      r['id'] as String,
+      r['name'] as String,
+      m['base'] as String? ?? 'original',
+      (m['opts'] as Map?)?.cast<String, dynamic>() ?? {},
+      r['created'] as int,
+    );
+  }
+
+  OwnSkin copyWith({String? name, Map<String, dynamic>? opts}) =>
+      OwnSkin(id, name ?? this.name, base, opts ?? this.opts, created);
 }
 
 /// Lista de reproducción del usuario.

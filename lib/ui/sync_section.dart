@@ -100,7 +100,8 @@ class SyncSection extends StatelessWidget {
               title: Text(p.name),
               subtitle: Text(
                 '${online.contains(p.id) ? 'En tu Wi-Fi' : 'No está en tu Wi-Fi ahora'}'
-                ' · última vez ${_ago(p.last)}',
+                ' · última vez ${_ago(p.last)}'
+                '${sync.outbox.has('sync', p.id) ? '. Tiene cambios por recibir: le llegan solos cuando aparezca' : ''}',
               ),
               trailing: IconButton(
                 tooltip: 'Desvincular',

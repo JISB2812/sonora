@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
+import 'package:sqlite3/common.dart' show Row;
 
 import 'db.dart';
 
@@ -14,7 +16,14 @@ import 'db.dart';
 /// El historial y las reproducciones se suman (nunca se borran).
 extension SyncDb on LibraryDb {
   /// Colecciones con fecha por elemento.
-  static const sets = ['favorites', 'lists', 'styles', 'pods', 'follow'];
+  static const sets = [
+    'favorites',
+    'lists',
+    'styles',
+    'pods',
+    'follow',
+    'skins',
+  ];
 
   /// Valores que se copian enteros (gana el más nuevo).
   static const whole = ['radios', 'searches'];
@@ -90,18 +99,41 @@ extension SyncDb on LibraryDb {
           for (final a in (getJson(pid, 'follow') as List? ?? const []))
             '$a': '',
         };
+      case 'skins':
+        return {
+          for (final r in db.select(
+            'SELECT id, name, spec FROM skins WHERE profile_id = ?',
+            [pid],
+          ))
+            r['id'] as String: _h([r['name'], r['spec']]),
+        };
     }
     return const {};
   }
 
-  Map<String, Map<String, dynamic>> syncState(String pid, String coll) {
-    final m = getJson(pid, 'sync:$coll');
-    if (m is! Map) return {};
-    return {
-      for (final e in m.entries)
-        '${e.key}': (e.value as Map).cast<String, dynamic>(),
-    };
-  }
+  /// Fecha (t), huella (h; null = borrado) y autor (b) de cada elemento.
+  /// Con [since], solo lo que cambió desde esa versión y no hizo [notBy].
+  Map<String, Map<String, dynamic>> syncState(
+    String pid,
+    String coll, {
+    int since = -1,
+    String? notBy,
+  }) => {
+    for (final r in db.select(
+      'SELECT item, t, h, updated_by b FROM sync_items '
+      'WHERE profile_id = ? AND coll = ? AND rev > ?',
+      [pid, coll, since],
+    ))
+      if (notBy == null || r['b'] != notBy)
+        r['item'] as String: {
+          't': r['t'],
+          'h': r['h'],
+          if (r['b'] != '') 'b': r['b'],
+        },
+  };
+
+  /// ¿Ya se llevaba la cuenta de [coll]?
+  bool _tracking(String pid, String coll) => get(pid, 'syncv:$coll') != null;
 
   void _saveState(
     String pid,
@@ -115,7 +147,24 @@ extension SyncDb on LibraryDb {
         st.remove(e.key);
       }
     }
-    set(pid, 'sync:$coll', jsonEncode(st));
+    if (!_tracking(pid, coll)) set(pid, 'syncv:$coll', '1');
+    final old = syncState(pid, coll);
+    for (final e in st.entries) {
+      final o = old.remove(e.key), v = e.value;
+      if (o != null && o['t'] == v['t'] && o['h'] == v['h']) continue;
+      db.execute(
+        'INSERT INTO sync_items(profile_id, coll, item, t, h, updated_by) '
+        'VALUES(?,?,?,?,?,?) ON CONFLICT(profile_id, coll, item) DO UPDATE '
+        'SET t = excluded.t, h = excluded.h, updated_by = excluded.updated_by',
+        [pid, coll, e.key, (v['t'] as num).toInt(), v['h'], v['b'] ?? ''],
+      );
+    }
+    for (final id in old.keys) {
+      db.execute(
+        'DELETE FROM sync_items WHERE profile_id = ? AND coll = ? AND item = ?',
+        [pid, coll, id],
+      );
+    }
   }
 
   /// Registra qué cambió en [coll] entre [before] y [after]. Lo que ya
@@ -129,25 +178,32 @@ extension SyncDb on LibraryDb {
     int? now,
   }) {
     if (pid.isEmpty) return;
-    final fresh = get(pid, 'sync:$coll') == null;
+    final fresh = !_tracking(pid, coll);
     final st = syncState(pid, coll);
     if (fresh) {
       for (final e in before.entries) {
         st[e.key] = {'t': 1, 'h': e.value};
       }
     }
-    final ts = now ?? DateTime.now().millisecondsSinceEpoch;
+    final ts = now ?? this.now();
+    // Un cambio siempre es más nuevo que lo que reemplaza, aunque el reloj
+    // de este equipo atrase.
+    Map<String, dynamic> stamp(Map<String, dynamic>? old, String? h) => {
+      't': math.max(ts, ((old?['t'] as num?)?.toInt() ?? 0) + 1),
+      'h': h,
+      'b': deviceId,
+    };
     var changed = fresh;
     for (final e in after.entries) {
       final s = st[e.key];
       if (s == null || s['h'] != e.value) {
-        st[e.key] = {'t': ts, 'h': e.value};
+        st[e.key] = stamp(s, e.value);
         changed = true;
       }
     }
     for (final e in st.entries.toList()) {
       if (e.value['h'] != null && !after.containsKey(e.key)) {
-        st[e.key] = {'t': ts, 'h': null};
+        st[e.key] = stamp(e.value, null);
         changed = true;
       }
     }
@@ -160,29 +216,58 @@ extension SyncDb on LibraryDb {
   /// Guardado de un valor entero ([whole]): recuerda cuándo cambió.
   void syncTouch(String pid, String key, {int? now}) {
     if (pid.isEmpty) return;
-    set(
-      pid,
-      'sync:mod:$key',
-      '${now ?? DateTime.now().millisecondsSinceEpoch}',
-    );
+    final old = int.tryParse(get(pid, 'sync:mod:$key') ?? '') ?? 0;
+    set(pid, 'sync:mod:$key', '${math.max(now ?? this.now(), old + 1)}');
     onChange?.call();
   }
 
-  /// Todo lo que se comparte, listo para enviar al otro equipo.
-  Map<String, dynamic> syncSnapshot() {
+  /// Lo que se comparte, listo para enviar al otro equipo: todo o, con
+  /// [since] (plan 2 · 05.36), solo lo que cambió después de esa versión.
+  /// Lo que hizo el propio equipo [to] no se le devuelve.
+  Map<String, dynamic> syncSnapshot({int since = -1, String? to}) => tx(() {
     // Que cada colección tenga su estado aunque nunca se haya tocado.
     for (final p in db.select('SELECT id FROM profiles')) {
       final pid = p['id'] as String;
       for (final c in sets) {
-        if (get(pid, 'sync:$c') == null) {
+        if (!_tracking(pid, c)) {
           final h = syncHashes(pid, c);
           syncTrack(pid, c, h, h);
         }
       }
     }
-    List<Map<String, Object?>> rows(String sql) => [
-      for (final r in db.select(sql)) {for (final c in r.keys) c: r[c]},
+    final all = since < 0;
+    List<Map<String, Object?>> rows(String sql, [bool Function(Row)? keep]) => [
+      for (final r in db.select(sql))
+        if (keep == null || keep(r))
+          {
+            for (final c in r.keys)
+              if (c != 'rev') c: r[c],
+          },
     ];
+    // Fechas de los elementos que van, con el formato de siempre: un equipo
+    // con una versión anterior también las entiende.
+    final state = <(String, String), Map<String, Map<String, dynamic>>>{
+      for (final p in db.select('SELECT id FROM profiles'))
+        for (final c in sets)
+          (p['id'] as String, c): syncState(
+            p['id'] as String,
+            c,
+            since: since,
+            notBy: all ? null : to,
+          ),
+    };
+    bool Function(Row) of(String coll, String col) =>
+        (r) =>
+            all ||
+            (state[(r['profile_id'], coll)]?.containsKey(r[col]) ?? false);
+    final lists = {
+      for (final e in state.entries)
+        if (e.key.$2 == 'lists') ...e.value.keys,
+    };
+    final plays = rows(
+      'SELECT profile_id, track_id, artist, at, listened, skipped FROM plays '
+      'WHERE rev > $since',
+    );
     // El modo invitado no se comparte con otros equipos (plan 2 · 09.31).
     final guests = {
       for (final r in db.select(
@@ -193,21 +278,42 @@ extension SyncDb on LibraryDb {
     final snap = <String, dynamic>{
       'v': 1,
       'profiles': rows('SELECT id, name, color, pos FROM profiles'),
-      'tracks': rows('SELECT * FROM tracks'),
-      'favorites': rows('SELECT * FROM favorites'),
-      'history': rows('SELECT * FROM history'),
-      'plays': rows(
-        'SELECT profile_id, track_id, artist, at, listened, skipped FROM plays',
+      'tracks': rows('SELECT * FROM tracks WHERE rev > $since'),
+      'favorites': rows('SELECT * FROM favorites', of('favorites', 'track_id')),
+      'history': all || plays.isNotEmpty
+          ? rows('SELECT * FROM history')
+          : const <Map<String, Object?>>[],
+      'plays': plays,
+      'playlists': rows('SELECT * FROM playlists', of('lists', 'id')),
+      'playlist_items': rows(
+        'SELECT * FROM playlist_items',
+        (r) => all || lists.contains(r['playlist_id']),
       ),
-      'playlists': rows('SELECT * FROM playlists'),
-      'playlist_items': rows('SELECT * FROM playlist_items'),
-      'track_styles': rows('SELECT * FROM track_styles'),
-      'podcast_subs': rows('SELECT * FROM podcast_subs'),
-      'podcast_progress': rows('SELECT * FROM podcast_progress'),
-      'kv': rows(
-        "SELECT * FROM kv WHERE profile_id <> '' AND (key LIKE 'sync:%' "
-        "OR key IN ('follow', 'radios', 'searches'))",
+      'track_styles': rows(
+        'SELECT * FROM track_styles',
+        of('styles', 'track_id'),
       ),
+      'podcast_subs': rows('SELECT * FROM podcast_subs', of('pods', 'feed')),
+      'podcast_progress': rows(
+        'SELECT * FROM podcast_progress WHERE rev > $since',
+      ),
+      'skins': rows(
+        'SELECT * FROM skins WHERE profile_id IS NOT NULL',
+        of('skins', 'id'),
+      ),
+      'kv': [
+        ...rows(
+          "SELECT * FROM kv WHERE profile_id <> '' AND "
+          "(key LIKE 'sync:mod:%' OR key IN ('follow', 'radios', 'searches'))",
+        ),
+        for (final e in state.entries)
+          if (all || e.value.isNotEmpty)
+            {
+              'profile_id': e.key.$1,
+              'key': 'sync:${e.key.$2}',
+              'value': jsonEncode(e.value),
+            },
+      ],
     };
     if (guests.isEmpty) return snap;
     return {
@@ -223,7 +329,7 @@ extension SyncDb on LibraryDb {
               ]
             : e.value,
     };
-  }
+  });
 
   /// Junta los datos de otro equipo ([r], de [syncSnapshot]) con los de
   /// este. Los perfiles se emparejan por nombre ("Yo" con "Yo"); los que
@@ -288,7 +394,7 @@ extension SyncDb on LibraryDb {
       // --- Conjuntos con fecha ---
       for (final coll in sets) {
         final mine = syncState(pid, coll);
-        if (get(pid, 'sync:$coll') == null) {
+        if (!_tracking(pid, coll)) {
           final h = syncHashes(pid, coll);
           for (final e in h.entries) {
             mine[e.key] = {'t': 1, 'h': e.value};
@@ -548,6 +654,21 @@ extension SyncDb on LibraryDb {
           ...cur.where((a) => !wins.contains(a) || alive(a)),
         ];
         set(pid, 'follow', jsonEncode(out));
+      case 'skins':
+        final rem = {for (final s in of('skins', rpid)) s['id']: s};
+        for (final id in wins) {
+          final s = rem[id];
+          if (s == null || !alive(id)) {
+            db.execute('DELETE FROM skins WHERE id = ?', [id]);
+            continue;
+          }
+          db.execute(
+            'INSERT INTO skins(id, name, spec, profile_id, created) '
+            'VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET '
+            'name = excluded.name, spec = excluded.spec',
+            [id, s['name'], s['spec'], pid, s['created']],
+          );
+        }
     }
   }
 }

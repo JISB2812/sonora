@@ -4,11 +4,37 @@ import 'package:http/http.dart' as http;
 
 import 'diag.dart';
 import 'models.dart';
+import 'outbox.dart';
 
 /// Envío opcional de escuchas a ListenBrainz (gratis, abierto, solo token).
 class ListenBrainz {
+  /// Cola para lo que no se pudo enviar (se pone en main).
+  static Outbox? outbox;
+
+  /// Anota la escucha; si no hay red, queda pendiente y sale después con la
+  /// hora en que sonó de verdad.
   static Future<void> submit(String token, Track t, DateTime startedAt) async {
     if (token.isEmpty || !t.isSong) return;
+    if (await _send(token, t, startedAt) == Sent.retry) {
+      outbox?.failed(
+        'escucha',
+        jsonEncode({'t': t.toJson(), 'at': startedAt.millisecondsSinceEpoch}),
+      );
+    }
+  }
+
+  /// Envía una escucha guardada en la cola.
+  static Future<Sent> resend(String token, String payload) async {
+    if (token.isEmpty) return Sent.drop; // desconectó la cuenta
+    final j = jsonDecode(payload) as Map;
+    return _send(
+      token,
+      Track.fromJson((j['t'] as Map).cast<String, dynamic>()),
+      DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+    );
+  }
+
+  static Future<Sent> _send(String token, Track t, DateTime startedAt) async {
     try {
       final res = await http
           .post(
@@ -36,11 +62,14 @@ class ListenBrainz {
             }),
           )
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) {
-        Diag.log('ListenBrainz: HTTP ${res.statusCode}');
-      }
+      if (res.statusCode == 200) return Sent.done;
+      Diag.log('ListenBrainz: HTTP ${res.statusCode}');
+      return res.statusCode >= 500 || res.statusCode == 429
+          ? Sent.retry
+          : Sent.drop;
     } catch (e) {
       Diag.log('ListenBrainz: $e');
+      return Sent.retry;
     }
   }
 

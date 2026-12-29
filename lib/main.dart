@@ -37,7 +37,9 @@ import 'core/shutdown.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
 import 'core/net_status.dart';
+import 'core/listenbrainz.dart';
 import 'core/lyrics.dart';
+import 'core/outbox.dart';
 import 'core/settings.dart';
 import 'core/startup_guard.dart';
 import 'core/sync_service.dart';
@@ -161,7 +163,11 @@ Future<void> _start(Stopwatch launch) async {
   final cast = CastService(player);
   source.helper = connect.resolveViaController;
   source.preferHelper = tv;
-  final sync = SyncService(connect, library);
+  final outbox = Outbox(library.db);
+  ListenBrainz.outbox = outbox;
+  outbox.handlers['escucha'] = (p) =>
+      ListenBrainz.resend(settings.listenBrainzToken, p);
+  final sync = SyncService(connect, library, outbox: outbox);
   if (!kIsWeb) {
     // Arranque diferido (plan 2 · 04.27): la red local (Connect y
     // sincronización) empieza después del primer cuadro, no lo demora.
@@ -197,6 +203,7 @@ Future<void> _start(Stopwatch launch) async {
   }
   if (!kIsWeb) {
     // Todo lo periódico pasa por el planificador (05.31).
+    outbox.schedule();
     Scheduler.instance
       ..add(
         'batería',
