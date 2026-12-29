@@ -145,7 +145,11 @@ void main() {
     test('una página de error no se guarda como canción', () async {
       expect(await dl.download(tr('html'), auto: true), isFalse);
       expect(dl.isDownloaded(tr('html')), isFalse);
-      expect(Directory('${dir.path}/downloads').listSync(), isEmpty);
+      // Solo queda la lista de pendientes (05.27): ningún audio a medias.
+      expect([
+        for (final f in Directory('${dir.path}/downloads').listSync())
+          if (!f.path.endsWith('queue.json')) f.path,
+      ], isEmpty);
     });
 
     test('un archivo dañado deja de usarse', () async {
