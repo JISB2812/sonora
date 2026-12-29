@@ -80,6 +80,13 @@ jobs:
               echo "::error title=Android::la versión final se cierra al abrir (vez $vez)"; exit 1
             fi
             $adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -q $app || { echo "::error title=Android::no quedó en pantalla (vez $vez)"; exit 1; }
+            if [ $vez = 2 ]; then
+              # El planificador de Android corre un trabajo en la versión final.
+              $adb shell am broadcast -a androidx.work.diagnostics.REQUEST_DIAGNOSTICS -p $app
+              sleep 8
+              $adb logcat -d | grep -E 'WM-|FATAL' | tail -20 | tee /tmp/wm.txt
+              grep -q 'Worker result SUCCESS' /tmp/wm.txt || { echo "::error title=Android::los trabajos en segundo plano no corren en la versión final"; exit 1; }
+            fi
             $adb shell am force-stop $app
           done
           $adb uninstall $app
