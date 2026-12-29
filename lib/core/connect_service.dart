@@ -11,6 +11,7 @@ import 'diag.dart';
 import 'updater.dart' show kBuild;
 import 'models.dart';
 import 'music_source.dart' show AudioSource;
+import 'scheduler.dart';
 import 'settings.dart' show AudioQuality;
 import 'net_retry.dart';
 import 'pair_code.dart';
@@ -83,8 +84,8 @@ class ConnectService extends ChangeNotifier {
   late SharedPreferences _prefs;
   HttpServer? _server;
   RawDatagramSocket? _udp;
-  Timer? _announce;
-  Timer? _keep;
+  String get _announceTask => 'avisos de $deviceId';
+  String get _keepTask => 'equipos de $deviceId';
 
   /// IPs donde alguna vez hubo Sonora: se prueban directo (HTTP) para no
   /// depender solo de los avisos UDP, que muchos routers bloquean.
@@ -268,13 +269,22 @@ class ConnectService extends ChangeNotifier {
       }
       _server!.listen(_onRequest);
       _known.addAll(_prefs.getStringList('connectKnownIps') ?? const []);
-      _keep = Timer.periodic(const Duration(seconds: 8), (_) => _keepAlive());
+      Scheduler.instance.add(
+        _keepTask,
+        const Duration(seconds: 8),
+        _keepAlive,
+        light: true,
+        savingFactor: 3,
+      );
       unawaited(Future.delayed(const Duration(seconds: 2), _keepAlive));
 
       await _openUdp();
-      _announce = Timer.periodic(
+      Scheduler.instance.add(
+        _announceTask,
         const Duration(seconds: 3),
-        (_) => _sendAnnounce(),
+        _sendAnnounce,
+        light: true,
+        savingFactor: 3,
       );
       _sendAnnounce();
     } catch (e) {
@@ -1126,8 +1136,9 @@ class ConnectService extends ChangeNotifier {
   Future<void> close() async {
     if (_disposed) return;
     player.removeListener(_pushStateIfChanged);
-    _announce?.cancel();
-    _keep?.cancel();
+    Scheduler.instance
+      ..remove(_announceTask)
+      ..remove(_keepTask);
     _codeTimer?.cancel();
     _stateTimer?.cancel();
     _disposed = true;

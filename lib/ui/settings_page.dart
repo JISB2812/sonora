@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/audio_cache.dart';
 import '../core/device_form.dart';
+import '../core/power.dart';
 import '../core/shutdown.dart';
 import '../core/backup.dart';
 
@@ -496,6 +497,23 @@ class _DeviceSection extends StatelessWidget {
           value: c.autoAccept,
           onChanged: c.setAutoAccept,
         ),
+        if (DeviceInfo.form != DeviceForm.tv && !kIsWeb)
+          ValueListenableBuilder<bool>(
+            valueListenable: Power.saving,
+            builder: (_, on, _) => SwitchListTile(
+              secondary: const Icon(Icons.battery_saver),
+              title: const Text('Cuidar la batería'),
+              subtitle: Text(
+                on
+                    ? 'Ahora está ahorrando: menos animaciones y sincroniza '
+                          'más espaciado.'
+                    : 'Con menos de 20 %, menos animaciones y tareas de fondo. '
+                          'La música suena igual.',
+              ),
+              value: context.watch<Settings>().batterySaver,
+              onChanged: context.read<Settings>().setBatterySaver,
+            ),
+          ),
         if (DeviceInfo.form == DeviceForm.tv)
           SwitchListTile(
             secondary: const Icon(Icons.bedtime_outlined),
@@ -775,6 +793,25 @@ class _ProfilesSection extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+/// Guarda el registro completo, un JSON por renglón (plan 2 · 05.47).
+Future<void> _exportLog(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  try {
+    final text = await Diag.exportJsonl();
+    final d = DateTime.now().toIso8601String().substring(0, 10);
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Guardar registro de Sonora',
+      fileName: 'sonora-registro-$d.jsonl',
+      bytes: Uint8List.fromList(utf8.encode(text)),
+      mimeType: 'application/x-ndjson',
+    );
+    if (uri == null) return;
+    m.showSnackBar(const SnackBar(content: Text('Registro guardado')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
   }
 }
 
@@ -1267,6 +1304,11 @@ class _DiagPage extends StatelessWidget {
               context,
             ).showSnackBar(const SnackBar(content: Text('Registro copiado')));
           },
+        ),
+        IconButton(
+          tooltip: 'Exportar todo (.jsonl)',
+          icon: const Icon(Icons.save_alt),
+          onPressed: () => _exportLog(context),
         ),
       ],
     ),

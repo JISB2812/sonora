@@ -11,3 +11,5 @@
 -dontwarn okhttp3.**
 -dontwarn org.joda.**
 -dontwarn org.slf4j.**
+# WorkManager crea el trabajo por su nombre.
+-keep class com.jisb.sonora.DownloadWorker { *; }

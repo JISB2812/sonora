@@ -10,6 +10,7 @@ import 'models.dart';
 import 'net_status.dart';
 import 'platform.dart';
 import 'player_controller.dart';
+import 'scheduler.dart';
 import 'settings.dart';
 
 /// Guarda solas las canciones más escuchadas para que suenen sin depender
@@ -38,16 +39,26 @@ class AutoDownloads {
   /// Espacio que siempre se le deja libre al equipo.
   static const minFreeMb = 1024;
 
-  Timer? _soon;
-  Timer? _every;
+  static const _task = 'guardado automático';
+
+  /// Canciones por tanda: entre tanda y tanda pasan las otras tareas.
+  static const perRun = 5;
+
   bool _running = false;
   String? _lastPlayed;
   final Map<String, int> _fails = {};
 
   void start() {
     if (!downloads.supported) return;
-    _every = Timer.periodic(const Duration(minutes: 30), (_) => run());
-    schedule(const Duration(minutes: 1));
+    Scheduler.instance.add(
+      _task,
+      const Duration(minutes: 30),
+      run,
+      first: const Duration(minutes: 1),
+      priority: TaskPriority.low,
+      needsNet: true,
+      pauseWhenSaving: true,
+    );
     // Cada canción nueva puede cambiar cuáles son las más escuchadas.
     library.addListener(() {
       final last = library.history.firstOrNull?.id;
@@ -70,15 +81,7 @@ class AutoDownloads {
     });
   }
 
-  void schedule(Duration d) {
-    _soon?.cancel();
-    _soon = Timer(d, run);
-  }
-
-  void dispose() {
-    _soon?.cancel();
-    _every?.cancel();
-  }
+  void schedule(Duration d) => Scheduler.instance.soon(_task, d);
 
   static int estimate(Track t) =>
       // AAC de 128 kbps ≈ 16,2 KB por segundo.
@@ -163,6 +166,7 @@ class AutoDownloads {
   Future<void> run() async {
     if (_running) return;
     _running = true;
+    await downloads.importFinished();
     var ok = 0, streak = 0;
     try {
       final all = {for (final t in downloads.tracks) t.id: t};
@@ -179,7 +183,13 @@ class AutoDownloads {
       for (final id in p.drop) {
         if (id != playing && all[id] != null) await downloads.remove(all[id]!);
       }
+      // Quedan anotadas: si la app se cierra, siguen en segundo plano.
+      await downloads.planAuto(p.get);
       for (final t in p.get) {
+        if (ok >= perRun) {
+          schedule(const Duration(seconds: 10));
+          break;
+        }
         if ((_fails[t.id] ?? 0) >= 3) continue;
         final why = await _blocked();
         if (why != null) {

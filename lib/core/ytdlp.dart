@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import 'diag.dart';
+import 'downloads.dart' show PendingDownload;
 import 'settings.dart';
 
 /// Windows: usa yt-dlp (muy mantenido) + deno para resolver el audio.
@@ -223,18 +225,94 @@ class YtDlp {
     return out;
   }
 
+  static String _format(AudioQuality q) => switch (q) {
+    AudioQuality.high => 'bestaudio[ext=m4a]/bestaudio',
+    AudioQuality.normal =>
+      'bestaudio[abr<=140][ext=m4a]/bestaudio[abr<=140]/worstaudio',
+    AudioQuality.low => 'worstaudio[ext=m4a]/worstaudio',
+  };
+
+  // --- Descargas con Sonora cerrada (plan 2 · 05.27) ---
+
+  /// Argumentos de yt-dlp para bajar [items] a [dir]. Escribe `.part` y
+  /// renombra al terminar: si se corta, no queda una canción a medias.
+  @visibleForTesting
+  static List<String> backgroundArgs(
+    String dir,
+    String bin,
+    List<PendingDownload> items,
+  ) => [
+    '--js-runtimes',
+    'deno:$bin\\deno.exe',
+    '-f',
+    _format(items.first.quality),
+    '-o',
+    '$dir\\%(id)s.%(ext)s',
+    '--no-playlist',
+    '--no-mtime',
+    '--no-warnings',
+    '--ignore-errors',
+    '--retries',
+    '5',
+    '--sleep-interval',
+    '3',
+    '--max-sleep-interval',
+    '8',
+    for (final p in items) 'https://www.youtube.com/watch?v=${p.track.id}',
+  ];
+
+  static File _pid(Directory d) => File('${d.path}\\segundo-plano.pid');
+
+  /// Deja un proceso aparte bajando lo pendiente (hasta 20 canciones).
+  static Future<void> downloadInBackground(
+    Directory dir,
+    List<PendingDownload> items,
+  ) async {
+    final exe = '${_dir.path}\\yt-dlp.exe';
+    if (items.isEmpty || !File(exe).existsSync()) return;
+    // Primero las que pidió la persona.
+    final list = [
+      ...items.where((p) => !p.auto),
+      ...items.where((p) => p.auto),
+    ].take(20).toList();
+    final p = await Process.start(
+      exe,
+      backgroundArgs(dir.path, _dir.path, list),
+      mode: ProcessStartMode.detached,
+    );
+    await _pid(dir).writeAsString('${p.pid}');
+    Diag.log('descargas: siguen ${list.length} con Sonora cerrada');
+  }
+
+  /// Sonora volvió: el proceso aparte se detiene y sigue ella.
+  static Future<void> stopBackground(Directory dir) async {
+    final f = _pid(dir);
+    try {
+      if (!f.existsSync()) return;
+      final pid = int.tryParse(f.readAsStringSync().trim());
+      f.deleteSync();
+      if (pid == null) return;
+      // El número puede ser ya de otro programa: se confirma el nombre.
+      await Process.run('taskkill', [
+        '/F',
+        '/T',
+        '/FI',
+        'PID eq $pid',
+        '/FI',
+        'IMAGENAME eq yt-dlp.exe',
+      ]).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      Diag.log('descargas: no se pudo detener el proceso aparte ($e)');
+    }
+  }
+
   static Future<String> audioUrl(String id, AudioQuality quality) async {
     await _ready();
     final r = await _run([
       '--js-runtimes',
       'deno:${_dir.path}\\deno.exe',
       '-f',
-      switch (quality) {
-        AudioQuality.high => 'bestaudio[ext=m4a]/bestaudio',
-        AudioQuality.normal =>
-          'bestaudio[abr<=140][ext=m4a]/bestaudio[abr<=140]/worstaudio',
-        AudioQuality.low => 'worstaudio[ext=m4a]/worstaudio',
-      },
+      _format(quality),
       '-g',
       '--no-playlist',
       '--no-warnings',

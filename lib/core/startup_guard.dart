@@ -64,7 +64,7 @@ class StartupGuard {
     await to.create(recursive: true);
     await for (final e in dir.list()) {
       final name = e.path.split(sep).last;
-      if (e is! File || name.startsWith('sonora.log')) continue;
+      if (e is! File || name.endsWith('.jsonl')) continue;
       try {
         await e.rename('${to.path}$sep$name');
       } catch (_) {}

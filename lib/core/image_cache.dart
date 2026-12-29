@@ -15,6 +15,17 @@ class ImageDiskCache {
   static const _maxBytes = 150 * 1024 * 1024;
   static final _client = http.Client();
 
+  /// TV en segundo plano (plan 2 · 05.51): suelta las portadas de la memoria.
+  /// Al volver se leen del disco. Devuelve los bytes liberados.
+  static int release() {
+    final c = PaintingBinding.instance.imageCache;
+    final n = c.currentSizeBytes;
+    c
+      ..clear()
+      ..clearLiveImages();
+    return n;
+  }
+
   static Future<void> init() async {
     if (kIsWeb) return;
     try {

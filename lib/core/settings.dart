@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -8,6 +9,7 @@ import 'device_form.dart';
 
 import 'haptics.dart';
 import 'net_status.dart';
+import 'power.dart';
 import 'secrets.dart';
 import 'updater.dart' show kBuild;
 
@@ -128,6 +130,9 @@ class Settings extends ChangeNotifier {
   /// Fundido según la canción, saltar el silencio del final y volumen parejo
   /// por disco.
   bool smartFade = true, skipSilence = true, albumGain = true;
+
+  /// Ahorrar cuando queda poca batería (05.40).
+  bool batterySaver = true;
 
   /// TV: pausar si nadie toca nada en 3 horas.
   bool idleStop = true;
@@ -259,6 +264,8 @@ class Settings extends ChangeNotifier {
     skipSilence = _p.getBool('skipSilence') ?? true;
     albumGain = _p.getBool('albumGain') ?? true;
     idleStop = _p.getBool('idleStop') ?? true;
+    batterySaver = _p.getBool('batterySaver') ?? true;
+    Power.enabled = batterySaver;
     downloadQuality = AudioQuality.values[_p.getInt('dlQuality') ?? 0];
     autoDownload = _p.getBool('autoDl') ?? true;
     autoDownloadWifi = _p.getBool('autoDlWifi') ?? true;
@@ -632,6 +639,12 @@ class Settings extends ChangeNotifier {
   void setAlbumGain(bool v) => _set(() {
     albumGain = v;
     _p.setBool('albumGain', v);
+  });
+  void setBatterySaver(bool v) => _set(() {
+    batterySaver = v;
+    Power.enabled = v;
+    _p.setBool('batterySaver', v);
+    unawaited(Power.check());
   });
   void setIdleStop(bool v) => _set(() {
     idleStop = v;

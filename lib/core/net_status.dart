@@ -16,6 +16,9 @@ class NetStatus extends ChangeNotifier with WidgetsBindingObserver {
   final Future<bool> Function() _probe;
   bool online = true;
 
+  /// Último resultado, para quien no tiene la instancia (el planificador).
+  static bool last = true;
+
   /// La red de ahora cobra por uso (datos móviles o Wi-Fi compartido).
   static bool metered = false;
   static DateTime? _meteredAt;
@@ -68,7 +71,7 @@ class NetStatus extends ChangeNotifier with WidgetsBindingObserver {
         await Future<void>.delayed(confirmDelay);
         ok = await _probe();
       }
-      online = ok;
+      last = online = ok;
     } finally {
       checking = false;
     }

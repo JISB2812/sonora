@@ -95,10 +95,6 @@ class Library extends ChangeNotifier {
     try {
       _db.cachePrune();
     } catch (_) {}
-    // Compactación mensual: con una base de pocos MB tarda milisegundos.
-    try {
-      _db.maintain();
-    } catch (_) {}
     if (profiles.isEmpty) {
       profiles.add(Profile(_newId(), 'Yo', profileColors[0]));
       _saveProfiles();

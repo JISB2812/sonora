@@ -63,10 +63,26 @@ function Probar($nombre) {
   } else {
     Write-Output "::notice title=Windows $nombre::ventana visible en $visible s; memoria $([int]($p.WorkingSet64/1MB)) MB"
   }
-  $log = "$datos\sonora.log"
+  # Cerrar la ventana como una persona: tiene que apagarse en orden, soltar el
+  # puerto y anotar que terminó bien.
+  if (-not $p.HasExited) {
+    [void]$p.CloseMainWindow()
+    if (-not $p.WaitForExit(15000)) {
+      $script:fallas++
+      Write-Output "::error title=Windows $nombre::no se cerró en 15 s"
+    } elseif (Get-NetTCPConnection -LocalPort 47813 -State Listen -ErrorAction SilentlyContinue) {
+      $script:fallas++
+      Write-Output "::error title=Windows $nombre::el puerto 47813 quedó tomado"
+    }
+  }
+  $log = "$datos\sonora.jsonl"
   if (Test-Path $log) {
     $fs = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite')
     $txt = (New-Object IO.StreamReader $fs).ReadToEnd(); $fs.Close()
+    if ($txt -notmatch 'cierre ordenado') {
+      $script:fallas++
+      Write-Output "::error title=Windows $nombre::no hubo cierre ordenado"
+    }
     $fin = ($txt -split "`n" | Select-Object -Last 14) -join '%0A'
     Write-Output "::notice title=Registro $nombre::$fin"
   }

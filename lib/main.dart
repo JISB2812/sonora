@@ -22,6 +22,8 @@ import 'core/device_form.dart';
 import 'core/diag.dart';
 import 'core/metrics.dart';
 import 'core/perf_probe.dart';
+import 'core/power.dart';
+import 'core/scheduler.dart';
 import 'core/profile_settings.dart';
 import 'core/android_extras.dart';
 import 'core/cleanup.dart';
@@ -109,7 +111,6 @@ Future<void> _start(Stopwatch launch) async {
   await StartupGuard.repairPrefs();
   await QualityMetrics.load();
   await ImageDiskCache.init();
-  unawaited(Cleanup.run(kBuild));
   await MiniWindow.init();
   try {
     appVersion = (await PackageInfo.fromPlatform()).version;
@@ -178,7 +179,9 @@ Future<void> _start(Stopwatch launch) async {
   }
   if (!kIsWeb) {
     Shutdown.reset();
+    Shutdown.add('tareas', Scheduler.instance.stop);
     Shutdown.add('reproductor', player.pause);
+    Shutdown.add('descargas', downloads.handOver);
     Shutdown.add('Connect', connect.close);
     Shutdown.add('proxy de audio', AudioProxy.instance.close);
     Shutdown.add('base de datos', library.db.close);
@@ -190,6 +193,58 @@ Future<void> _start(Stopwatch launch) async {
       },
       // Android: la música puede seguir sin pantalla, no se cierra nada.
       onDetach: Diag.flush,
+    );
+  }
+  if (!kIsWeb) {
+    // Todo lo periódico pasa por el planificador (05.31).
+    Scheduler.instance
+      ..add(
+        'batería',
+        const Duration(minutes: 2),
+        Power.check,
+        first: Duration.zero,
+        light: true,
+        priority: TaskPriority.high,
+      )
+      ..add(
+        'descargas pendientes',
+        const Duration(minutes: 10),
+        downloads.resumePending,
+        first: const Duration(seconds: 40),
+        needsNet: true,
+      )
+      ..add(
+        'limpieza',
+        const Duration(days: 1),
+        () => Cleanup.run(kBuild),
+        first: const Duration(seconds: 30),
+        priority: TaskPriority.low,
+      )
+      ..add(
+        'base de datos',
+        const Duration(days: 1),
+        library.db.maintain,
+        first: const Duration(minutes: 3),
+        priority: TaskPriority.low,
+        pauseWhenSaving: true,
+      )
+      // Respaldo semanal: la función mira si ya toca.
+      ..add(
+        'respaldo',
+        const Duration(hours: 12),
+        () async =>
+            AutoBackup.run(await SharedPreferences.getInstance(), library.db),
+        first: const Duration(seconds: 20),
+        priority: TaskPriority.low,
+      );
+    AppLifecycleListener(
+      onResume: Power.check,
+      onPause: () {
+        if (tv) {
+          final mb = ImageDiskCache.release() >> 20;
+          Diag.log('segundo plano: $mb MB de portadas liberados');
+        }
+      },
     );
   }
   final updater = Updater()
@@ -242,12 +297,6 @@ Future<void> _start(Stopwatch launch) async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     QualityMetrics.recordLaunch(launch.elapsed);
     if (DeviceInfo.form == DeviceForm.tv) PerfProbe.start();
-    // Respaldo semanal, después del primer cuadro (no demora el arranque).
-    if (!kIsWeb) {
-      Future<void>.delayed(const Duration(seconds: 20), () async {
-        await AutoBackup.run(await SharedPreferences.getInstance(), library.db);
-      });
-    }
   });
 }
 
@@ -290,9 +339,10 @@ class SonoraApp extends StatelessWidget {
             settings.textScale *
             (DeviceInfo.form == DeviceForm.tv ? 1.15 : 1.0);
         // Equipo lento (TV de gama baja): menos animación (plan 2 · 03.60).
-        return ValueListenableBuilder<bool>(
-          valueListenable: PerfProbe.lowEnd,
-          builder: (context, slow, _) {
+        return ListenableBuilder(
+          listenable: Listenable.merge([PerfProbe.lowEnd, Power.saving]),
+          builder: (context, _) {
+            final slow = PerfProbe.lowEnd.value || Power.saving.value;
             if (k == 1.0 && !slow) return child!;
             final mq = MediaQuery.of(context);
             return MediaQuery(

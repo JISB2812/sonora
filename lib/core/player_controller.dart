@@ -22,6 +22,7 @@ import 'engine.dart';
 import 'metrics.dart';
 import 'net_status.dart';
 import 'player_phase.dart';
+import 'power.dart';
 import 'haptics.dart';
 import 'image_cache.dart';
 import 'listenbrainz.dart';
@@ -534,6 +535,7 @@ class PlayerController extends ChangeNotifier {
     _engineBuffer = Duration.zero;
     _fade = _fadeIn > 0 && song && startAt == Duration.zero ? 0 : 1;
     index = i;
+    Diag.track = queue[i].id;
     final loud = settings.normalize && song && !settings.pureMode
         ? _loudnessOf(queue[i])
         : null;
@@ -655,7 +657,9 @@ class PlayerController extends ChangeNotifier {
       }
       // Precarga la URL de la siguiente para que el cambio sea inmediato.
       // Las 2 siguientes entran a la cola de resolución (05.24).
-      for (var k = i + 1; k < queue.length && k <= i + 2; k++) {
+      // Con poca batería, solo la próxima.
+      final ahead = Power.saving.value ? 1 : 2;
+      for (var k = i + 1; k < queue.length && k <= i + ahead; k++) {
         final t2 = queue[k];
         if (t2.isSong && _savedPath(t2.id) == null) {
           source.prefetch(t2.id, settings.playQuality);
@@ -665,7 +669,7 @@ class PlayerController extends ChangeNotifier {
         final nx = queue[i + 1];
         if (nx.isSong && settings.normalize) source.loudness(nx.id);
         // Portada de la siguiente lista antes de que suene.
-        ImageDiskCache.prefetch(nx.thumbHigh);
+        if (!Power.saving.value) ImageDiskCache.prefetch(nx.thumbHigh);
         ImageDiskCache.prefetch(nx.thumb);
       }
     } catch (e) {
@@ -1856,6 +1860,7 @@ class PlayerController extends ChangeNotifier {
     position = duration = Duration.zero;
     await _player.stop();
     index = -1;
+    Diag.track = null;
     queue.clear();
     notifyListeners();
   }

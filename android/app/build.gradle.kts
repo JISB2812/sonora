@@ -75,6 +75,8 @@ dependencies {
     // Extractor de YouTube mantenido por NewPipe (descifra firmas y evita el 403).
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Descargas con la app cerrada.
+    implementation("androidx.work:work-runtime:2.9.1")
     // Motor de audio opcional (Ajustes › Sonido › Motor de audio): ExoPlayer.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
 }
