@@ -80,6 +80,7 @@ class EngineSwitch implements AudioEngine {
   final _buffering = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
   final _error = StreamController<String>.broadcast();
+  final _buffer = StreamController<Duration>.broadcast();
 
   // Lo ya configurado, para dejar al otro motor igual.
   final _props = <String, String>{};
@@ -94,6 +95,7 @@ class EngineSwitch implements AudioEngine {
       s.buffering.listen(_buffering.add),
       s.completed.listen(_completed.add),
       s.error.listen(_error.add),
+      s.buffer.listen(_buffer.add),
     ]);
   }
 
@@ -132,6 +134,7 @@ class EngineSwitch implements AudioEngine {
     buffering: _buffering.stream,
     completed: _completed.stream,
     error: _error.stream,
+    buffer: _buffer.stream,
   );
 
   @override
@@ -180,6 +183,7 @@ class EngineSwitch implements AudioEngine {
     await _buffering.close();
     await _completed.close();
     await _error.close();
+    await _buffer.close();
   }
 }
 
@@ -191,6 +195,7 @@ class EngineStreams {
     required this.buffering,
     required this.completed,
     required this.error,
+    this.buffer = const Stream.empty(),
   });
   final Stream<bool> playing;
   final Stream<Duration> position;
@@ -198,6 +203,9 @@ class EngineStreams {
   final Stream<bool> buffering;
   final Stream<bool> completed;
   final Stream<String> error;
+
+  /// Hasta dónde está cargado el audio (los motores que lo informan).
+  final Stream<Duration> buffer;
 }
 
 /// mpv vía media_kit (motor de siempre).
@@ -222,6 +230,7 @@ class MpvEngine implements AudioEngine {
     buffering: player.stream.buffering,
     completed: player.stream.completed,
     error: player.stream.error,
+    buffer: player.stream.buffer,
   );
 
   @override
@@ -293,6 +302,7 @@ class ExoEngine implements AudioEngine {
   final _buffering = StreamController<bool>.broadcast();
   final _completed = StreamController<bool>.broadcast();
   final _error = StreamController<String>.broadcast();
+  final _buffer = StreamController<Duration>.broadcast();
 
   bool _isPlaying = false;
   Duration _dur = Duration.zero;
@@ -313,6 +323,7 @@ class ExoEngine implements AudioEngine {
     buffering: _buffering.stream,
     completed: _completed.stream,
     error: _error.stream,
+    buffer: _buffer.stream,
   );
 
   @override
@@ -326,6 +337,8 @@ class ExoEngine implements AudioEngine {
         _playing.add(_isPlaying);
       case 'pos':
         _position.add(Duration(milliseconds: (e['v'] as num).toInt()));
+      case 'buf':
+        _buffer.add(Duration(milliseconds: (e['v'] as num).toInt()));
       case 'dur':
         final d = Duration(milliseconds: (e['v'] as num).toInt());
         if (d != _dur) {
@@ -405,6 +418,7 @@ class ExoEngine implements AudioEngine {
     for (final c in [_playing, _position, _duration, _buffering, _completed]) {
       await c.close();
     }
+    await _buffer.close();
     await _error.close();
   }
 }

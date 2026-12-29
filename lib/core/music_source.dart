@@ -368,6 +368,7 @@ class MusicSource {
           r.url,
           r.headers,
           background: background,
+          tag: skipNative ? null : key,
           renew: () async {
             final n = await _freshUrl(id, quality);
             return (n.url, n.headers);

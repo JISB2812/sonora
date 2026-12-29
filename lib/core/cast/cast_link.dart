@@ -437,7 +437,7 @@ class CastLink implements RemoteLink {
       if (_index + 1 < _queue.length) {
         final n = _queue[_index + 1];
         if (n.isSong && player.downloads.localPath(n.id) == null) {
-          player.source.prefetch(n.id, player.settings.quality);
+          player.source.prefetch(n.id, player.settings.playQuality);
         }
       }
     } catch (e) {
@@ -470,7 +470,7 @@ class CastLink implements RemoteLink {
     if (local != null) return _server.file(host, local);
     final src = await player.source.audioUrl(
       t.id,
-      quality: player.settings.quality,
+      quality: player.settings.playQuality,
       skipNative: _tries >= 2,
     );
     return _server.remote(host, src.url, src.headers);

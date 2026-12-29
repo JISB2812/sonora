@@ -11,6 +11,7 @@ import 'package:ota_update/ota_update.dart';
 import 'device_form.dart';
 import 'diag.dart';
 import 'platform.dart';
+import 'shutdown.dart';
 
 /// Número de compilación inyectado por CI con --dart-define=BUILD=N.
 const int kBuild = int.fromEnvironment('BUILD', defaultValue: 0);
@@ -313,7 +314,7 @@ class Updater extends ChangeNotifier {
       '/NORESTART',
       '/CLOSEAPPLICATIONS',
     ], mode: ProcessStartMode.detached);
-    exit(0);
+    await Shutdown.exitApp();
   }
 
   void _install(String url, String? sha256) {

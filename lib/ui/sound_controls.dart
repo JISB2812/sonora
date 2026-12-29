@@ -271,6 +271,38 @@ class SoundControls extends StatelessWidget {
                         value: s.gapless,
                         onChanged: s.setGapless,
                       ),
+                      if (s.crossfadeSec > 0)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Fundido según la canción'),
+                          subtitle: const Text(
+                            'Sin fundido dentro del mismo disco, y más corto '
+                            'entre estilos distintos.',
+                          ),
+                          value: s.smartFade,
+                          onChanged: s.setSmartFade,
+                        ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Saltar el silencio del final'),
+                        subtitle: const Text(
+                          'Si una canción termina con más de 4 segundos en '
+                          'silencio, pasa a la siguiente.',
+                        ),
+                        value: s.skipSilence,
+                        onChanged: s.setSkipSilence,
+                      ),
+                      if (s.normalize)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Volumen parejo por disco'),
+                          subtitle: const Text(
+                            'En un disco entero se respeta la diferencia entre '
+                            'los temas suaves y los fuertes.',
+                          ),
+                          value: s.albumGain,
+                          onChanged: s.setAlbumGain,
+                        ),
                       if (isAndroid)
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,

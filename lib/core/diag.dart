@@ -29,6 +29,13 @@ class Diag {
     } catch (_) {}
   }
 
+  /// Termina de escribir lo pendiente (al cerrar la app).
+  static Future<void> flush() async {
+    try {
+      await _sink?.flush();
+    } catch (_) {}
+  }
+
   static void _rotate() {
     final f = _file;
     if (f == null) return;

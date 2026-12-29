@@ -250,6 +250,7 @@ class YtMusic {
           durationSec: _parseDuration(
             _runs(r['lengthText']).map((x) => x.text).join(),
           ),
+          album: _albumOf(r),
         ),
       );
     }
@@ -377,14 +378,12 @@ class YtMusic {
       if (t == null) continue;
       // En los álbumes la fila suele no traer el artista: va el del álbum.
       tracks.add(
-        t.artist.isEmpty || RegExp(r'^[\d.,]+ ').hasMatch(t.artist)
-            ? Track(
-                id: t.id,
-                title: t.title,
-                artist: artist,
-                durationSec: t.durationSec,
-              )
-            : t,
+        t.withAlbum(
+          a.id,
+          artist: t.artist.isEmpty || RegExp(r'^[\d.,]+ ').hasMatch(t.artist)
+              ? artist
+              : null,
+        ),
       );
     }
     return (a, tracks);
@@ -461,16 +460,7 @@ class YtMusic {
     for (final r in _all(shelf, 'musicResponsiveListItemRenderer')) {
       final t = _songFromListItemStatic(r);
       if (t == null || songs.any((x) => x.id == t.id)) continue;
-      songs.add(
-        t.artist.isEmpty
-            ? Track(
-                id: t.id,
-                title: t.title,
-                artist: name,
-                durationSec: t.durationSec,
-              )
-            : t,
-      );
+      songs.add(t.artist.isEmpty ? t.withAlbum(null, artist: name) : t);
     }
     String? songsId;
     for (final b in _all(shelf, 'browseEndpoint')) {
@@ -554,16 +544,7 @@ class YtMusic {
     for (final r in _all(data['contents'], 'musicResponsiveListItemRenderer')) {
       final t = _songFromListItemStatic(r);
       if (t == null || out.any((x) => x.id == t.id)) continue;
-      out.add(
-        t.artist.isEmpty
-            ? Track(
-                id: t.id,
-                title: t.title,
-                artist: artist,
-                durationSec: t.durationSec,
-              )
-            : t,
-      );
+      out.add(t.artist.isEmpty ? t.withAlbum(null, artist: artist) : t);
     }
     return out;
   }
@@ -797,7 +778,17 @@ class YtMusic {
       title: colText(0),
       artist: _beforeDot(meta),
       durationSec: duration,
+      album: _albumOf(r),
     );
+  }
+
+  /// Álbum de la fila: está en la columna del álbum o en el menú.
+  static String? _albumOf(Object? row) {
+    for (final b in _all(row, 'browseEndpoint')) {
+      final id = b['browseId'];
+      if (id is String && id.startsWith('MPREb_')) return id;
+    }
+    return null;
   }
 
   /// Texto hasta el primer separador " • " (artistas).

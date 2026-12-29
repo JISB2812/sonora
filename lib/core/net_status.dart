@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// Detecta si hay internet. En web siempre "en línea".
@@ -14,6 +15,28 @@ class NetStatus extends ChangeNotifier with WidgetsBindingObserver {
 
   final Future<bool> Function() _probe;
   bool online = true;
+
+  /// La red de ahora cobra por uso (datos móviles o Wi-Fi compartido).
+  static bool metered = false;
+  static DateTime? _meteredAt;
+
+  /// Actualiza [metered] si el dato tiene más de [maxAge]. Con la app cerrada
+  /// Android no contesta: vale lo último que se supo.
+  static Future<void> checkMetered({
+    Duration maxAge = const Duration(seconds: 15),
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    final at = _meteredAt, now = DateTime.now();
+    if (at != null && now.difference(at) < maxAge) return;
+    _meteredAt = now;
+    try {
+      final m = await const MethodChannel('sonora/platform')
+          .invokeMapMethod<String, dynamic>('netInfo')
+          .timeout(const Duration(milliseconds: 400));
+      if (m?['metered'] case final bool v) metered = v;
+    } catch (_) {}
+  }
+
   bool checking = false;
   Timer? _t;
 
@@ -38,6 +61,7 @@ class NetStatus extends ChangeNotifier with WidgetsBindingObserver {
   Future<bool> check() async {
     if (kIsWeb || checking) return online;
     checking = true;
+    unawaited(checkMetered());
     try {
       var ok = await _probe();
       if (!ok && online) {

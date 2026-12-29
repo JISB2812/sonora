@@ -1122,8 +1122,9 @@ class ConnectService extends ChangeNotifier {
     await ws.close();
   }
 
-  @override
-  void dispose() {
+  /// Cierra los puertos y avisa a los equipos conectados.
+  Future<void> close() async {
+    if (_disposed) return;
     player.removeListener(_pushStateIfChanged);
     _announce?.cancel();
     _keep?.cancel();
@@ -1131,7 +1132,17 @@ class ConnectService extends ChangeNotifier {
     _stateTimer?.cancel();
     _disposed = true;
     _udp?.close();
-    _server?.close(force: true);
+    for (final ws in _clientIds.keys.toList()) {
+      unawaited(ws.close(WebSocketStatus.goingAway).catchError((_) {}));
+    }
+    final s = _server;
+    _server = null;
+    await s?.close(force: true);
+  }
+
+  @override
+  void dispose() {
+    unawaited(close());
     super.dispose();
   }
 }

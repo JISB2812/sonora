@@ -59,7 +59,10 @@ class ExoEngine(private val context: Context, messenger: BinaryMessenger) :
     private val ticker = object : Runnable {
         override fun run() {
             val p = player ?: return
-            if (p.isPlaying) send("pos", p.currentPosition)
+            if (p.isPlaying) {
+                send("pos", p.currentPosition)
+                send("buf", p.bufferedPosition)
+            }
             main.postDelayed(this, 250)
         }
     }

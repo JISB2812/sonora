@@ -172,16 +172,18 @@ class AutoEq {
     _ => 'salida general',
   };
 
+  /// Estilo que se deduce del título y el artista, o null.
+  static String? styleOf(Track t) {
+    final text = ' ${t.title} ${t.artist} '.toLowerCase();
+    for (final (words, p) in _rules) {
+      if (words.any(text.contains)) return p;
+    }
+    return null;
+  }
+
   /// Curva por reglas (instantánea, sin internet).
   static (String, List<double>) byRules(Track t, Settings s, String output) {
-    final text = ' ${t.title} ${t.artist} '.toLowerCase();
-    String? preset;
-    for (final (words, p) in _rules) {
-      if (words.any(text.contains)) {
-        preset = p;
-        break;
-      }
-    }
+    String? preset = styleOf(t);
     preset ??= s.genres
         .map((g) => _genreToPreset[g])
         .whereType<String>()

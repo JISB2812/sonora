@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'device_form.dart';
 
 import 'haptics.dart';
+import 'net_status.dart';
 import 'secrets.dart';
 import 'updater.dart' show kBuild;
 
@@ -110,6 +111,26 @@ class Settings extends ChangeNotifier {
   late SharedPreferences _p;
 
   AudioQuality quality = AudioQuality.high;
+
+  /// Calidad con datos móviles (plan 2 · 05.42).
+  AudioQuality mobileQuality = AudioQuality.normal;
+
+  /// La que corresponde a la red de ahora.
+  AudioQuality get playQuality =>
+      NetStatus.metered && mobileQuality.index > quality.index
+      ? mobileQuality
+      : quality;
+
+  /// Espacio para las canciones ya escuchadas, en MB (0 = apagado, -1 = lo
+  /// que convenga al equipo).
+  int audioCacheMb = -1;
+
+  /// Fundido según la canción, saltar el silencio del final y volumen parejo
+  /// por disco.
+  bool smartFade = true, skipSilence = true, albumGain = true;
+
+  /// TV: pausar si nadie toca nada en 3 horas.
+  bool idleStop = true;
   AudioQuality downloadQuality = AudioQuality.high;
 
   /// Guardar solas las canciones más escuchadas (de este equipo).
@@ -232,6 +253,12 @@ class Settings extends ChangeNotifier {
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     quality = AudioQuality.values[_p.getInt('quality') ?? 0];
+    mobileQuality = AudioQuality.values[_p.getInt('mobileQuality') ?? 1];
+    audioCacheMb = _p.getInt('audioCacheMb') ?? -1;
+    smartFade = _p.getBool('smartFade') ?? true;
+    skipSilence = _p.getBool('skipSilence') ?? true;
+    albumGain = _p.getBool('albumGain') ?? true;
+    idleStop = _p.getBool('idleStop') ?? true;
     downloadQuality = AudioQuality.values[_p.getInt('dlQuality') ?? 0];
     autoDownload = _p.getBool('autoDl') ?? true;
     autoDownloadWifi = _p.getBool('autoDlWifi') ?? true;
@@ -585,6 +612,31 @@ class Settings extends ChangeNotifier {
     _p.setInt('quality', q.index);
     notifyListeners();
   }
+
+  void setMobileQuality(AudioQuality q) => _set(() {
+    mobileQuality = q;
+    _p.setInt('mobileQuality', q.index);
+  });
+  void setAudioCacheMb(int mb) => _set(() {
+    audioCacheMb = mb;
+    _p.setInt('audioCacheMb', mb);
+  });
+  void setSmartFade(bool v) => _set(() {
+    smartFade = v;
+    _p.setBool('smartFade', v);
+  });
+  void setSkipSilence(bool v) => _set(() {
+    skipSilence = v;
+    _p.setBool('skipSilence', v);
+  });
+  void setAlbumGain(bool v) => _set(() {
+    albumGain = v;
+    _p.setBool('albumGain', v);
+  });
+  void setIdleStop(bool v) => _set(() {
+    idleStop = v;
+    _p.setBool('idleStop', v);
+  });
 
   void setDownloadQuality(AudioQuality q) {
     downloadQuality = q;

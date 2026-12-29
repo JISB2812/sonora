@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -23,7 +27,11 @@ import 'core/android_extras.dart';
 import 'core/cleanup.dart';
 import 'core/test_hook.dart'
     if (dart.library.js_interop) 'core/test_hook_web.dart';
+import 'core/audio_cache.dart';
+import 'core/audio_proxy.dart';
 import 'core/auto_downloads.dart';
+import 'core/net_pool.dart';
+import 'core/shutdown.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
 import 'core/net_status.dart';
@@ -48,7 +56,10 @@ import 'ui/startup_error.dart';
 import 'ui/theme.dart';
 import 'ui/welcome_page.dart';
 
-Future<void> main() async {
+// Todos los pedidos http de la app pasan por el tope de NetPool (05.54).
+void main() => unawaited(http.runWithClient(_main, PooledClient.create));
+
+Future<void> _main() async {
   final launch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   await Diag.attachFile();
@@ -122,14 +133,33 @@ Future<void> _start(Stopwatch launch) async {
   final source = MusicSource()..stats = library.db;
   final downloads = Downloads(source, settings, library.db);
   await downloads.load();
-  final player = PlayerController(source, library, settings, downloads);
+  final cache = AudioCache(settings);
+  await cache.load();
+  final player = PlayerController(
+    source,
+    library,
+    settings,
+    downloads,
+    cache: cache,
+  );
+  final tv = DeviceInfo.form == DeviceForm.tv;
+  if (tv) {
+    NetPool.instance.limit = 6;
+    // Nadie toca nada en 3 horas: se pausa (05.56).
+    player.idleLimit = const Duration(hours: 3);
+    HardwareKeyboard.instance.addHandler((_) {
+      player.touch();
+      return false;
+    });
+    GestureBinding.instance.pointerRouter.addGlobalRoute((_) => player.touch());
+  }
   attachNotices(player);
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
   final cast = CastService(player);
   source.helper = connect.resolveViaController;
-  source.preferHelper = DeviceInfo.form == DeviceForm.tv;
+  source.preferHelper = tv;
   final sync = SyncService(connect, library);
   if (!kIsWeb) {
     // Arranque diferido (plan 2 · 04.27): la red local (Connect y
@@ -145,6 +175,22 @@ Future<void> _start(Stopwatch launch) async {
       await sync.start();
       await connect.start();
     });
+  }
+  if (!kIsWeb) {
+    Shutdown.reset();
+    Shutdown.add('reproductor', player.pause);
+    Shutdown.add('Connect', connect.close);
+    Shutdown.add('proxy de audio', AudioProxy.instance.close);
+    Shutdown.add('base de datos', library.db.close);
+    AppLifecycleListener(
+      // Windows: la ventana espera a que se cierre todo.
+      onExitRequested: () async {
+        await Shutdown.run();
+        return AppExitResponse.exit;
+      },
+      // Android: la música puede seguir sin pantalla, no se cierra nada.
+      onDetach: Diag.flush,
+    );
   }
   final updater = Updater()
     ..beta = settings.betaChannel
@@ -179,6 +225,7 @@ Future<void> _start(Stopwatch launch) async {
         Provider(create: (_) => LyricsService(fallback: source.lyrics)),
         ChangeNotifierProvider.value(value: settings),
         ChangeNotifierProvider.value(value: downloads),
+        ChangeNotifierProvider<AudioCache?>.value(value: cache),
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),

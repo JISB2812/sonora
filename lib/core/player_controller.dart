@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart'
@@ -11,12 +12,16 @@ import 'library.dart';
 import 'models.dart';
 import 'net_retry.dart';
 import 'music_source.dart';
+import 'audio_cache.dart';
 import 'audio_math.dart';
 import 'audio_proxy.dart';
+import 'audio_tail.dart';
 import 'auto_eq.dart';
 import 'diag.dart';
 import 'engine.dart';
 import 'metrics.dart';
+import 'net_status.dart';
+import 'player_phase.dart';
 import 'haptics.dart';
 import 'image_cache.dart';
 import 'listenbrainz.dart';
@@ -42,7 +47,9 @@ class PlayerController extends ChangeNotifier {
     this.settings,
     this.downloads, {
     this.engine,
+    this.cache,
   }) {
+    AudioProxy.instance.onComplete = _onAudioComplete;
     Diag.log('motor de audio: ${_player.name}');
     settings
       ..addListener(_applyFilters)
@@ -62,6 +69,9 @@ class PlayerController extends ChangeNotifier {
           }
         }
         playing = v || _tailPlaying;
+        if (phase == PlayerPhase.playing || phase == PlayerPhase.paused) {
+          _go(playing ? PlayerPhase.playing : PlayerPhase.paused);
+        }
         notifyListeners();
       }),
       _player.stream.position.listen((v) {
@@ -80,6 +90,8 @@ class PlayerController extends ChangeNotifier {
         position = v;
         _updateFade(v);
         _checkHandoff(v);
+        _checkSilence(v);
+        _checkIdle();
         // Guardar por dónde va el episodio de podcast (cada ~10 s).
         final c = current;
         if (c != null &&
@@ -109,10 +121,15 @@ class PlayerController extends ChangeNotifier {
         buffering = v;
         notifyListeners();
       }),
+      _player.stream.buffer.listen((v) {
+        if (!isRemote && _opened) _engineBuffer = v;
+      }),
       _player.stream.completed.listen((done) {
         // Durante una recuperación el reproductor "termina" el audio viejo:
         // no es el final de la canción.
         if (!done || isRemote || !_opened || _recovering || loading) return;
+        // Ya se dio por terminada en el silencio del final.
+        if (_endedToken == _loadToken) return;
         if (_premature()) {
           _resumeAfterDrop('fin prematuro');
           return;
@@ -151,6 +168,15 @@ class PlayerController extends ChangeNotifier {
   final Settings settings;
   final Downloads downloads;
 
+  /// Canciones ya escuchadas, guardadas en el equipo (05.41).
+  final AudioCache? cache;
+
+  /// Archivo de [id]: descargado, o de la caché si está con la calidad que
+  /// toca ([any]: con la que sea).
+  String? _savedPath(String id, {bool any = false}) =>
+      downloads.localPath(id) ??
+      cache?.pathOf(id, settings.playQuality, any: any);
+
   /// Lo abierto es un archivo descargado.
   bool _localFile = false;
   String? _appliedFilters;
@@ -179,7 +205,18 @@ class PlayerController extends ChangeNotifier {
   int index = -1;
   bool playing = false;
   bool buffering = false;
-  bool loading = false;
+
+  /// En qué anda el reproductor (plan 2 · 05.39).
+  final machine = PlayerMachine();
+  PlayerPhase get phase => machine.phase;
+  void _go(PlayerPhase p) => machine.go(p);
+
+  bool _remoteLoading = false;
+  bool get loading => isRemote ? _remoteLoading : phase.isLoading;
+
+  @visibleForTesting
+  set loading(bool v) => _go(v ? PlayerPhase.loading : PlayerPhase.playing);
+
   bool shuffle = false;
   bool autoRadio = true;
   LoopMode repeat = LoopMode.off;
@@ -221,7 +258,7 @@ class PlayerController extends ChangeNotifier {
       (!isRemote &&
           _intent &&
           current != null &&
-          (loading || buffering || _recovering || _between));
+          (phase.isBusy || buffering || _recovering || _between));
 
   /// Canciones seguidas que no se pudieron cargar.
   int _failStreak = 0;
@@ -250,6 +287,7 @@ class PlayerController extends ChangeNotifier {
     bool autoplay = true,
     String? from,
   }) async {
+    touch();
     queueSource = from;
     queue
       ..clear()
@@ -310,7 +348,7 @@ class PlayerController extends ChangeNotifier {
       _watchdog?.cancel();
       _stopTail();
       _between = false;
-      loading = false;
+      _go(PlayerPhase.idle);
       await _player.pause();
     }
     remote = link;
@@ -338,7 +376,7 @@ class PlayerController extends ChangeNotifier {
     if (!resumeHere) {
       // El motor de aquí tiene (si acaso) otra canción: al tocar
       // «Reproducir» se carga la que se ve, no la de antes.
-      _intent = _opened = playing = loading = false;
+      _intent = _opened = playing = false;
       _needsLoad = current != null;
     }
     notifyListeners();
@@ -357,7 +395,8 @@ class PlayerController extends ChangeNotifier {
     }
     index = (m['index'] as num).toInt();
     playing = m['playing'] as bool;
-    loading = m['loading'] as bool? ?? false;
+    _remoteLoading = m['loading'] as bool? ?? false;
+    _remoteBuffer = Duration(milliseconds: (m['buf'] as num?)?.toInt() ?? 0);
     buffering = false;
     position = Duration(milliseconds: (m['pos'] as num).toInt());
     duration = Duration(milliseconds: (m['dur'] as num).toInt());
@@ -376,6 +415,7 @@ class PlayerController extends ChangeNotifier {
     'loading': loading || buffering,
     'pos': position.inMilliseconds,
     'dur': duration.inMilliseconds,
+    'buf': buffered.inMilliseconds,
     'vol': volume,
     'shuffle': shuffle,
     'repeat': repeat.index,
@@ -437,6 +477,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> jumpTo(int i) async {
+    touch();
     if (_cmd('jump', i)) return;
     await _playAt(i);
   }
@@ -445,8 +486,8 @@ class PlayerController extends ChangeNotifier {
   /// control remoto…): al tocarla ya está lista la dirección.
   void warm(Track t) {
     if (!t.isSong || t.url != null || isRemote || current == t) return;
-    if (downloads.localPath(t.id) != null) return;
-    source.prefetch(t.id, settings.quality);
+    if (_savedPath(t.id) != null) return;
+    source.prefetch(t.id, settings.playQuality);
   }
 
   Future<void> _playAt(
@@ -482,15 +523,22 @@ class PlayerController extends ChangeNotifier {
     final song = queue[i].isSong;
     // Normalización: el dato de volumen se pide en paralelo a la URL.
     _norm = 1;
-    final loud = settings.normalize && song && !settings.pureMode
-        ? source.loudness(queue[i].id)
-        : null;
-    _fade = settings.crossfadeSec > 0 && song && startAt == Duration.zero
-        ? 0
-        : 1;
+    if (!retry) {
+      final prev = current;
+      _fadeIn = prev != null && i == index + 1
+          ? _crossBetween(prev, queue[i])
+          : settings.crossfadeSec;
+      _silentAt = null;
+    }
+    _endedToken = -1;
+    _engineBuffer = Duration.zero;
+    _fade = _fadeIn > 0 && song && startAt == Duration.zero ? 0 : 1;
     index = i;
+    final loud = settings.normalize && song && !settings.pureMode
+        ? _loudnessOf(queue[i])
+        : null;
     error = null;
-    loading = true;
+    _go(PlayerPhase.resolving);
     if (!retry) {
       _startWatch
         ..reset()
@@ -515,11 +563,21 @@ class PlayerController extends ChangeNotifier {
         if (token != _loadToken) return;
       }
       final t = queue[i];
-      final local = downloads.localPath(t.id);
+      unawaited(NetStatus.checkMetered());
+      // Sin red o con YouTube frenando, lo guardado sirve en cualquier calidad.
+      final local = _savedPath(t.id, any: source.blocked || _offlineTries > 0);
       _localFile = local != null;
       final Media media;
       if (local != null) {
         media = Media(Uri.file(local).toString());
+        cache?.touch(t.id);
+        if (settings.skipSilence && t.isSong) {
+          unawaited(
+            AudioTail.ofFile(local).then((d) {
+              if (token == _loadToken) _setSilence(d);
+            }, onError: (_) {}),
+          );
+        }
       } else if (t.url != null) {
         // Radio en vivo o podcast: URL directa.
         try {
@@ -532,7 +590,7 @@ class PlayerController extends ChangeNotifier {
       } else {
         final src = await source.audioUrl(
           queue[i].id,
-          quality: settings.quality,
+          quality: settings.playQuality,
           skipNative: altSource,
         );
         final ua = src.headers['User-Agent'];
@@ -546,6 +604,7 @@ class PlayerController extends ChangeNotifier {
       await _autoEq(queue[i]);
       await _applyFilters();
       if (token != _loadToken) return;
+      _go(PlayerPhase.loading);
       _opened = true;
       _media = media;
       AudioProxy.instance.focus(_proxyUrl);
@@ -598,8 +657,8 @@ class PlayerController extends ChangeNotifier {
       // Las 2 siguientes entran a la cola de resolución (05.24).
       for (var k = i + 1; k < queue.length && k <= i + 2; k++) {
         final t2 = queue[k];
-        if (t2.isSong && downloads.localPath(t2.id) == null) {
-          source.prefetch(t2.id, settings.quality);
+        if (t2.isSong && _savedPath(t2.id) == null) {
+          source.prefetch(t2.id, settings.playQuality);
         }
       }
       if (i + 1 < queue.length) {
@@ -615,8 +674,8 @@ class PlayerController extends ChangeNotifier {
         Future.microtask(() => _onLoadFailure(e, token));
       }
     } finally {
-      if (token == _loadToken) {
-        loading = false;
+      if (token == _loadToken && phase == PlayerPhase.loading) {
+        _go(_intent ? PlayerPhase.playing : PlayerPhase.paused);
         notifyListeners();
       }
     }
@@ -676,11 +735,11 @@ class PlayerController extends ChangeNotifier {
   Future<void> _onCompleted() async {
     if (sleepAfterTrack) {
       sleepAfterTrack = false;
-      _intent = false;
-      notifyListeners();
+      _finish();
       return;
     }
     if (repeat == LoopMode.one) {
+      _endedToken = -1;
       await _player.seek(Duration.zero);
       await _player.play();
     } else if (hasNext) {
@@ -690,6 +749,7 @@ class PlayerController extends ChangeNotifier {
     } else if (autoRadio && current != null && current!.isSong) {
       final token = _loadToken;
       _between = true;
+      _go(PlayerPhase.waiting);
       List<Track> more;
       try {
         more = await source.related(current!);
@@ -706,12 +766,21 @@ class PlayerController extends ChangeNotifier {
         queue.addAll(fresh);
         if (_intent) return _playAt(index + 1);
       }
-      _intent = false;
-      notifyListeners();
+      _finish();
     } else {
-      _intent = false;
-      notifyListeners();
+      _finish();
     }
+  }
+
+  /// Terminó y no sigue nada.
+  void _finish() {
+    _intent = false;
+    if (phase != PlayerPhase.idle && phase != PlayerPhase.failed) {
+      _go(PlayerPhase.paused);
+    }
+    // Con el silencio del final salteado el motor sigue andando.
+    if (_endedToken == _loadToken) unawaited(_player.pause());
+    notifyListeners();
   }
 
   /// ListenBrainz: se envía si la canción sigue sonando tras 30 s
@@ -763,6 +832,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    touch();
     if (_tailPlaying && !isRemote) return pause();
     if (current == null) return;
     if (_cmd('toggle')) return;
@@ -771,6 +841,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> play() async {
+    touch();
     if (_cmd('play')) return;
     if (await _loadIfNeeded()) return;
     _intent = true;
@@ -787,6 +858,9 @@ class PlayerController extends ChangeNotifier {
     _intent = false;
     _between = false;
     if (!_opened) playing = false;
+    if (phase == PlayerPhase.waiting || phase == PlayerPhase.dropped) {
+      _go(PlayerPhase.paused);
+    }
     notifyListeners();
     if (_tailPlaying) {
       _stopTail();
@@ -797,6 +871,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> next() async {
+    touch();
     if (_cmd('next')) return;
     // Saltada: se pasó antes de los 30 s de una canción de más de 1 min.
     final c = current;
@@ -818,6 +893,7 @@ class PlayerController extends ChangeNotifier {
   /// capítulo anterior; pasados 3 s vuelve al inicio, salvo que se pulse dos
   /// veces seguidas (en 2 s), que va a la canción anterior.
   Future<void> previous() async {
+    touch();
     if (_cmd('prev')) return;
     final now = DateTime.now();
     final double =
@@ -840,7 +916,9 @@ class PlayerController extends ChangeNotifier {
   static const _doublePrev = Duration(seconds: 2);
 
   Future<void> seek(Duration d) async {
+    touch();
     if (_cmd('seek', d.inMilliseconds)) return;
+    _endedToken = -1;
     if (_needsLoad) {
       // Sesión recuperada y sin abrir: empezará desde aquí.
       position = d;
@@ -893,6 +971,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> setVolume(double v) async {
+    touch();
     volume = v.clamp(0, 100);
     if (_cmd('volume', volume)) {
       notifyListeners();
@@ -923,16 +1002,16 @@ class PlayerController extends ChangeNotifier {
 
   /// Fundido de entrada y salida entre canciones (Ajustes › Sonido).
   void _updateFade(Duration pos) {
-    final sec = settings.crossfadeSec;
     final c = current;
-    if (sec <= 0 || c == null || !c.isSong) {
+    final out = _cross;
+    if ((_fadeIn <= 0 && out <= 0) || c == null || !c.isSong) {
       if (_fade != 1) {
         _fade = 1;
         _applyVolume();
       }
       return;
     }
-    final f = AudioMath.fadeFactor(pos, duration, sec);
+    final f = AudioMath.fadeFactor(pos, _end, _fadeIn, out);
     if ((f - _fade).abs() >= 0.03 || (f == 1 && _fade != 1)) {
       _fade = f;
       _applyVolume();
@@ -958,6 +1037,160 @@ class PlayerController extends ChangeNotifier {
   Duration _realDur = Duration.zero;
   int _drops = 0;
 
+  // --- Final de verdad, fundido según la canción y volumen por disco ---
+
+  /// Segundos de fundido con que entró la actual.
+  double _fadeIn = 0;
+
+  /// Donde empieza el silencio largo del final (05.29), si lo hay.
+  Duration? _silentAt;
+  int _endedToken = -1;
+
+  /// Final útil de la canción.
+  Duration get _end =>
+      _silentAt ?? (_realDur > Duration.zero ? _realDur : duration);
+
+  void _onAudioComplete(String tag, String mime, List<Uint8List> blocks) {
+    final cut = tag.lastIndexOf(':');
+    final id = tag.substring(0, cut);
+    final q = AudioQuality.values.asNameMap()[tag.substring(cut + 1)];
+    if (q != null) unawaited(cache?.store(id, q, mime, blocks));
+    if (settings.skipSilence && current?.id == id) {
+      final b = BytesBuilder(copy: false);
+      blocks.forEach(b.add);
+      final token = _loadToken;
+      compute(AudioTail.endOf, b.takeBytes()).then((d) {
+        if (token == _loadToken) _setSilence(d);
+      }, onError: (_) {});
+    }
+  }
+
+  void _setSilence(Duration? d) {
+    if (d == null || current?.isSong != true) return;
+    _silentAt = d;
+    // El relevo ya estaba listo para el final viejo: se prepara otra vez.
+    if (!_tailPlaying && _tailToken == _loadToken) _stopTail();
+    Diag.log('silencio al final desde ${fmtDuration(d)}: se saltea');
+  }
+
+  /// Llegó al silencio del final: sigue la próxima. Con relevo ya preparado
+  /// no hace falta, lo resuelve la cola.
+  void _checkSilence(Duration pos) {
+    final at = _silentAt;
+    if (at == null ||
+        !settings.skipSilence ||
+        pos < at ||
+        !playing ||
+        loading ||
+        _tailPlaying ||
+        _endedToken == _loadToken) {
+      return;
+    }
+    _endedToken = _loadToken;
+    unawaited(_onCompleted());
+  }
+
+  /// Segundos de fundido entre [a] y [b].
+  double _crossBetween(Track a, Track b) {
+    final base = settings.crossfadeSec;
+    if (!settings.smartFade || base <= 0) return base;
+    return AudioMath.smartFade(
+      base,
+      sameAlbum: !shuffle && a.album != null && a.album == b.album,
+      a: AutoEq.styleOf(a),
+      b: AutoEq.styleOf(b),
+    );
+  }
+
+  /// Fundido con la que sigue.
+  double get _cross {
+    final c = current;
+    if (c == null || !hasNext) return settings.crossfadeSec;
+    return _crossBetween(c, queue[index + 1]);
+  }
+
+  /// Volumen de cada disco ya medido (05.28).
+  final Map<String, double> _albumDb = {};
+  final Set<String> _measuring = {};
+
+  /// Volumen con que se empareja [t]: el del disco si la cola lo está
+  /// recorriendo (3 temas o más), o el de la canción.
+  Future<double?> _loudnessOf(Track t) async {
+    final al = t.album;
+    if (!settings.albumGain || al == null) return source.loudness(t.id);
+    final known = _albumDb[al];
+    if (known != null) return known;
+    final mates = [
+      for (final x in queue)
+        if (x.album == al) x,
+    ];
+    if (mates.length < 3) return source.loudness(t.id);
+    final own = await source.loudness(t.id);
+    unawaited(_measureAlbum(al, mates));
+    return own;
+  }
+
+  /// Mide el disco de a poco, sin apurar a YouTube. Se usa desde la próxima
+  /// canción: a mitad de un tema el volumen no cambia.
+  Future<void> _measureAlbum(String album, List<Track> mates) async {
+    if (!_measuring.add(album)) return;
+    try {
+      final got = <double?>[];
+      for (final t in mates.take(25)) {
+        if (source.blocked || current?.album != album) return;
+        got.add(await source.loudness(t.id));
+        await Future<void>.delayed(albumPace);
+      }
+      final db = AudioMath.albumLoudness(got);
+      if (db == null) return;
+      _albumDb[album] = db;
+      Diag.log('volumen del disco: ${db.toStringAsFixed(1)} dB');
+    } finally {
+      _measuring.remove(album);
+    }
+  }
+
+  @visibleForTesting
+  Duration albumPace = const Duration(seconds: 1);
+
+  // --- Zona ya cargada, para la barra de progreso (03.54) ---
+
+  Duration _engineBuffer = Duration.zero, _remoteBuffer = Duration.zero;
+
+  /// Hasta dónde está cargada la canción.
+  Duration get buffered {
+    if (isRemote) return _remoteBuffer;
+    if (!_opened || current == null || current!.isRadio) return Duration.zero;
+    if (_localFile) return duration;
+    final ms = duration.inMilliseconds;
+    if (ms > 0) {
+      final f = AudioProxy.instance.loadedTo(
+        _proxyUrl,
+        position.inMilliseconds / ms,
+      );
+      if (f != null) return Duration(milliseconds: (ms * f).round());
+    }
+    return _engineBuffer;
+  }
+
+  // --- Pausa si nadie toca nada (TV, 05.56) ---
+
+  /// Tiempo sin tocar nada antes de pausar; null = nunca.
+  Duration? idleLimit;
+  DateTime _lastTouch = DateTime.now();
+
+  /// Alguien usó la app (control remoto, celular, toque).
+  void touch() => _lastTouch = DateTime.now();
+
+  void _checkIdle() {
+    final limit = idleLimit;
+    if (limit == null || !settings.idleStop || !playing) return;
+    if (DateTime.now().difference(_lastTouch) < limit) return;
+    Diag.log('pausa: nadie tocó nada en ${limit.inHours} h');
+    _notice('¿Seguís ahí? Pausamos la música. Tocá reproducir para seguir.');
+    pause();
+  }
+
   /// Hasta dónde llegó de verdad la canción: al retomar, [position] vuelve
   /// a 0 mientras carga, pero el punto bueno es [_resumeAt].
   Duration _resumeAt = Duration.zero, _lastDropPos = Duration.zero;
@@ -981,6 +1214,7 @@ class PlayerController extends ChangeNotifier {
   Future<void> _resumeAfterDrop(String why) async {
     if (_recovering) return;
     _recovering = true;
+    _go(PlayerPhase.dropped);
     final token = _loadToken;
     // Sin internet: no gastar reintentos, esperar a que vuelva.
     if (AudioProxy.instance.isOffline(_proxyUrl)) {
@@ -1064,8 +1298,7 @@ class PlayerController extends ChangeNotifier {
         !_tailPlaying;
   }
 
-  double get _lead =>
-      AudioMath.tailLead(settings.crossfadeSec, settings.gapless);
+  double get _lead => AudioMath.tailLead(_cross, settings.gapless);
 
   void _checkHandoff(Duration pos) {
     // Solo con la duración real que informa el reproductor (la de la
@@ -1075,7 +1308,7 @@ class PlayerController extends ChangeNotifier {
     // medido), no se hace relevo: se espera al final real.
     final meta = current?.durationSec ?? 0;
     if (meta > 0 && (_realDur.inSeconds - meta).abs() > 10) return;
-    final phase = AudioMath.handoffPhase(pos, _realDur, _lead);
+    final phase = AudioMath.handoffPhase(pos, _end, _lead);
     if (phase == 0 || !_canHandoff) return;
     if (_tailToken != _loadToken) {
       _prepareTail();
@@ -1090,7 +1323,7 @@ class PlayerController extends ChangeNotifier {
     final token = _loadToken;
     _tailToken = token;
     _tailReady = false;
-    final start = _realDur - Duration(milliseconds: (_lead * 1000).round());
+    final start = _end - Duration(milliseconds: (_lead * 1000).round());
     try {
       final t = _tail ??= Player(
         configuration: const PlayerConfiguration(title: 'Sonora'),
@@ -1135,7 +1368,7 @@ class PlayerController extends ChangeNotifier {
     final t = _tail;
     if (t == null) return;
     final lead = _lead;
-    final cross = settings.crossfadeSec > 0;
+    final cross = _cross > 0;
     final vol = kIsWeb ? volume : _baseVolume;
     _tailPlaying = true;
     _handoffOpened = false;
@@ -1149,8 +1382,14 @@ class PlayerController extends ChangeNotifier {
       _stopTail();
       return;
     }
-    final end = _realDur;
+    final end = _end;
+    final trimmed = _silentAt != null;
     _tailSubs.addAll([
+      // Lo que queda es silencio: la próxima no lo espera.
+      if (trimmed)
+        t.stream.position.listen((p) {
+          if (p >= end) _endTail();
+        }),
       t.stream.completed.listen((done) {
         if (done) _endTail();
       }),
@@ -1251,6 +1490,7 @@ class PlayerController extends ChangeNotifier {
       // El archivo guardado no abre: seguir por internet, no insistir con él.
       Diag.log('descarga dañada "${t.title}": $e');
       _localFile = false;
+      await cache?.remove(t.id);
       await downloads.reportBroken(t);
       if (token != _loadToken) return;
     }
@@ -1261,7 +1501,7 @@ class PlayerController extends ChangeNotifier {
         _fileTried.add(t.id)) {
       Diag.log('fallo con proxy "${t.title}": $e → descargo a archivo');
       error = 'Preparando la canción…';
-      loading = true;
+      _go(PlayerPhase.loading);
       notifyListeners();
       try {
         final path = await AudioProxy.instance.toFile(pu);
@@ -1275,7 +1515,7 @@ class PlayerController extends ChangeNotifier {
         _media = media;
         error = null;
         // Ya abrió: sin esto quedaba «cargando» y al terminar no seguía.
-        loading = false;
+        _go(_intent ? PlayerPhase.playing : PlayerPhase.paused);
         notifyListeners();
         if (at > Duration.zero) {
           await _player.stream.duration
@@ -1321,7 +1561,7 @@ class PlayerController extends ChangeNotifier {
         return _retryIn(const Duration(seconds: 6), token);
       }
       final j = queue.indexWhere(
-        (x) => downloads.localPath(x.id) != null,
+        (x) => _savedPath(x.id, any: true) != null,
         index + 1,
       );
       if (j > 0) {
@@ -1344,7 +1584,7 @@ class PlayerController extends ChangeNotifier {
     }
     if (n == 2 && t.isSong) {
       error = 'Buscando otra versión…';
-      loading = true;
+      _go(PlayerPhase.resolving);
       notifyListeners();
       try {
         final alts = await source
@@ -1399,7 +1639,7 @@ class PlayerController extends ChangeNotifier {
   /// Deja la canción fallida lista para reintentar con «Reproducir».
   void _parkFailed() {
     final at = _goodPos;
-    loading = false;
+    _go(_between ? PlayerPhase.waiting : PlayerPhase.failed);
     playing = false;
     _opened = false;
     _needsLoad = true;
@@ -1543,7 +1783,8 @@ class PlayerController extends ChangeNotifier {
     _opened = false;
     await eng.use(want);
     // En pausa: queda lista para seguir desde el mismo segundo.
-    loading = playing = false;
+    _go(PlayerPhase.idle);
+    playing = false;
     _needsLoad = true;
     position = at;
     notifyListeners();
@@ -1609,7 +1850,8 @@ class PlayerController extends ChangeNotifier {
     _loadToken++;
     _watchdog?.cancel();
     _intent = _between = _needsLoad = _opened = false;
-    loading = playing = false;
+    _go(PlayerPhase.idle);
+    playing = false;
     error = null;
     position = duration = Duration.zero;
     await _player.stop();
