@@ -94,4 +94,23 @@ void main() {
     await lib.load(db: LibraryDb.memory());
     expect(await WeeklyDiscovery.of(lib, RadioSource()), isEmpty);
   });
+
+  test('se arma sola en segundo plano y una vez por semana (05.44)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final lib = Library();
+    await lib.load(db: LibraryDb.memory());
+    final src = RadioSource();
+    expect(
+      await WeeklyDiscovery.prepare(lib, src),
+      isFalse,
+      reason: 'sin escuchas no hay de dónde armarla',
+    );
+    lib.addToHistory(t('s1', 'X'));
+    src.radios['s1'] = [for (var i = 0; i < 12; i++) t('n$i', 'Y$i')];
+    expect(WeeklyDiscovery.ready(lib), isFalse);
+    expect(await WeeklyDiscovery.prepare(lib, src), isTrue);
+    expect(WeeklyDiscovery.ready(lib), isTrue);
+    expect(await WeeklyDiscovery.prepare(lib, src), isFalse);
+    expect(src.calls, 1);
+  });
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'library.dart';
+import 'scheduler.dart';
 import 'models.dart';
 import 'music_source.dart';
 
@@ -67,6 +68,40 @@ class WeeklyDiscovery {
     }
     return out;
   }
+
+  /// ¿Ya está armada la de esta semana para la persona actual?
+  static bool ready(Library lib, {DateTime? now}) {
+    final p = lib.current;
+    if (p == null) return false;
+    try {
+      final raw = lib.db.get(p.id, _key);
+      if (raw == null) return false;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      return j['w'] == weekKey(now ?? DateTime.now());
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Tarea de fondo (plan 2 · 05.44): arma la de la semana antes de que
+  /// alguien la abra, con internet y sin ahorro de batería, para que al
+  /// tocarla ya esté. Devuelve true si la armó.
+  static Future<bool> prepare(Library lib, MusicSource source) async {
+    if (lib.totalPlays == 0 || ready(lib)) return false;
+    final l = await of(lib, source);
+    return l.isNotEmpty;
+  }
+
+  static void schedule(Library lib, MusicSource source) =>
+      Scheduler.instance.add(
+        'descubrimiento',
+        const Duration(hours: 6),
+        () => prepare(lib, source),
+        first: const Duration(minutes: 3),
+        priority: TaskPriority.low,
+        needsNet: true,
+        pauseWhenSaving: true,
+      );
 
   /// La de esta semana: la guardada, o una nueva si cambió la semana.
   static Future<List<Track>> of(

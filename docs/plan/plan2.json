@@ -2314,7 +2314,8 @@
   "q": "Generar mixes de mañana cuando carga de noche.",
   "w": "Inicio instantáneo al abrir.",
   "h": "Scheduler + condición cargando.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.56"
  },
  {
   "c": 4,
