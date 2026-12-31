@@ -452,7 +452,8 @@
   "q": "Al pausar >30 min, guardar «Sesión de hoy: 42 min, 12 canciones».",
   "w": "Refuerza el hábito y alimenta estadísticas.",
   "h": "Evento sessionEnd en Library.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
