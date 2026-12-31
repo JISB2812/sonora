@@ -9,7 +9,7 @@ import re
 import sys
 
 SKIP = re.compile(
-    r'co-authored|claude-session|^v\d+\.\d+\.\d+ en el plan|^plan:|^ci:|^guía y plan',
+    r'co-authored|claude-session|^v\d+\.\d+\.\d+ en el plan|^plan:|^plan de versiones|^ci:|^guía y plan',
     re.I,
 )
 
