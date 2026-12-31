@@ -9,10 +9,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sonora/core/audio_cache.dart';
 import 'package:sonora/core/audio_proxy.dart';
+import 'package:sonora/core/auto_backup.dart';
+import 'package:sonora/core/backup.dart';
 import 'package:sonora/core/diag.dart';
 import 'package:sonora/core/connect_service.dart';
 import 'package:sonora/core/downloads.dart';
 import 'package:sonora/core/library.dart';
+import 'package:sonora/core/models.dart';
 import 'package:sonora/core/player_controller.dart';
 import 'package:sonora/core/scheduler.dart';
 import 'package:sonora/core/settings.dart';
@@ -276,6 +279,83 @@ void main() {
       expect(sync.peers, isEmpty);
       expect(sync.paired, isFalse);
       p.dispose();
+    });
+  });
+
+  group('respaldos con huella (06.47)', () {
+    const song = Track(id: 'a', title: 'A', artist: 'X', durationSec: 100);
+
+    Future<(SharedPreferences, LibraryDb)> setup() async {
+      SharedPreferences.setMockInitialValues({'accent': 3, 'vol': 0.5});
+      final db = LibraryDb.memory();
+      final lib = Library();
+      await lib.load(db: db);
+      lib.toggleFavorite(song);
+      lib.createPlaylist('Viaje', tracks: [song]);
+      return (await SharedPreferences.getInstance(), db);
+    }
+
+    test('una copia sana se restaura', () async {
+      final (prefs, db) = await setup();
+      final text = Backup.export(prefs, db: db);
+      final j = jsonDecode(text) as Map;
+      expect(j['sha256'], hasLength(64));
+      final other = LibraryDb.memory();
+      expect(await Backup.restore(prefs, text, db: other), greaterThan(0));
+    });
+
+    test('una copia cambiada o cortada no pisa nada', () async {
+      final (prefs, db) = await setup();
+      final j = jsonDecode(Backup.export(prefs, db: db)) as Map;
+      (j['data'] as Map)['accent'] = 9;
+      final other = LibraryDb.memory();
+      await expectLater(
+        Backup.restore(prefs, jsonEncode(j), db: other),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'mensaje',
+            contains('dañada'),
+          ),
+        ),
+      );
+      expect(prefs.getInt('accent'), 3, reason: 'no se cambió nada');
+    });
+
+    test('las copias viejas, sin huella, se aceptan', () async {
+      final (prefs, db) = await setup();
+      final j = jsonDecode(Backup.export(prefs, db: db)) as Map
+        ..remove('sha256');
+      expect(
+        await Backup.restore(prefs, jsonEncode(j), db: LibraryDb.memory()),
+        greaterThan(0),
+      );
+    });
+
+    test('el respaldo automático no deja archivos a medias', () async {
+      final dir = Directory.systemTemp.createTempSync('sonora_bk');
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (c) async => dir.path,
+      );
+      final (prefs, db) = await setup();
+      final folder = Directory('${dir.path}/respaldos')..createSync();
+      File('${folder.path}/sonora-auto-20200101.json.part')
+          .writeAsStringSync('{');
+      await AutoBackup.run(prefs, db);
+      final names = [for (final f in folder.listSync()) f.path.split('/').last];
+      expect(names, hasLength(1));
+      expect(names.single, matches(r'^sonora-auto-\d{8}\.json$'));
+      final text = File('${folder.path}/${names.single}').readAsStringSync();
+      expect(
+        await Backup.restore(prefs, text, db: LibraryDb.memory()),
+        greaterThan(0),
+      );
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        null,
+      );
+      dir.deleteSync(recursive: true);
     });
   });
 }

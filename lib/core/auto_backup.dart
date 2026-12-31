@@ -41,12 +41,25 @@ class AutoBackup {
       final dir = await folder();
       await dir.create(recursive: true);
       final stamp = now.toIso8601String().substring(0, 10).replaceAll('-', '');
-      await File(_join(dir.path, 'sonora-auto-$stamp.json'))
-          .writeAsString(Backup.export(prefs, db: db, now: now));
-      final names = [
-        for (final f in dir.listSync().whereType<File>())
-          if (_base(f.path).startsWith('sonora-auto-')) _base(f.path),
-      ];
+      // Se escribe aparte y se renombra al terminar: un corte a la mitad no
+      // deja una copia rota entre las buenas.
+      final name = 'sonora-auto-$stamp.json';
+      final part = File(_join(dir.path, '$name.part'));
+      await part.writeAsString(
+        Backup.export(prefs, db: db, now: now),
+        flush: true,
+      );
+      await part.rename(_join(dir.path, name));
+      final names = <String>[];
+      for (final f in dir.listSync().whereType<File>()) {
+        final n = _base(f.path);
+        if (!n.startsWith('sonora-auto-')) continue;
+        if (n.endsWith('.json')) {
+          names.add(n);
+        } else if (n.endsWith('.part')) {
+          await f.delete();
+        }
+      }
       for (final n in toPrune(names)) {
         await File(_join(dir.path, n)).delete();
       }

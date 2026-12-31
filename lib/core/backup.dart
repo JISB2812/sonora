@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'db.dart';
@@ -18,14 +19,23 @@ class Backup {
       final v = p.get(k);
       if (v != null) data[k] = v;
     }
+    final dump = db?.dump();
     return const JsonEncoder.withIndent(' ').convert({
       'app': 'sonora',
       'version': db == null ? 1 : 2,
       'created': (now ?? DateTime.now()).toIso8601String(),
+      // Huella del contenido (plan 2 · 06.47): una copia cortada o cambiada
+      // por error se reconoce antes de pisar los datos de este equipo.
+      'sha256': checksum(data, dump),
       'data': data,
-      if (db != null) 'db': db.dump(),
+      'db': ?dump,
     });
   }
+
+  /// Huella de los datos de una copia.
+  static String checksum(Object? data, Object? db) => sha256
+      .convert(utf8.encode(jsonEncode({'data': data, 'db': db})))
+      .toString();
 
   /// Restaura una copia. Devuelve cuántos datos se escribieron.
   /// Lanza [FormatException] si el archivo no es una copia de Sonora.
@@ -44,6 +54,13 @@ class Backup {
     }
     if (j is! Map || j['app'] != 'sonora' || j['data'] is! Map) {
       throw const FormatException('El archivo no es una copia de Sonora.');
+    }
+    // Las copias de antes de v1.54 no traen huella: se aceptan igual.
+    final sum = j['sha256'];
+    if (sum is String && sum != checksum(j['data'], j['db'])) {
+      throw const FormatException(
+        'La copia está dañada o incompleta. No se cambió nada.',
+      );
     }
     final data = (j['data'] as Map).cast<String, Object?>();
     var n = 0;
