@@ -38,3 +38,4 @@
 
 ## Si algo falla
 Ajustes › Actualizaciones y acerca de › Registro técnico › copiar y enviar.
+Si te piden más detalle, en el mismo lugar está «Exportar la base de datos»: guarda una copia de tu biblioteca (sin claves) para revisar la falla.

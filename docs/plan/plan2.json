@@ -2748,7 +2748,8 @@
   "q": "Tope configurable (MB) para caché de páginas y audio.",
   "w": "Equipos con poco espacio.",
   "h": "Medición y poda LRU.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2968,7 +2969,8 @@
   "q": "Exportar DB desde Ajustes › Avanzado.",
   "w": "Diagnóstico remoto.",
   "h": "Compartir archivo .db.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
