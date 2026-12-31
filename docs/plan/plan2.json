@@ -1951,7 +1951,8 @@
   "q": "cacheWidth/cacheHeight en todas las Image.",
   "w": "Memoria en TV 32 bits (1–1,5 GB).",
   "h": "Helper SonoraImage.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 3,

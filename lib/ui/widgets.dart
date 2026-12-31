@@ -75,8 +75,9 @@ class Artwork extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.75),
       ),
     );
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
     Widget img(String url, Widget onError) => Image(
-      image: CachedNetImage.of(url),
+      image: CachedNetImage.of(url, px: high ? null : px),
       fit: BoxFit.cover,
       gaplessPlayback: true,
       // Aparece con un fundido sobre el color de fondo.
@@ -102,12 +103,7 @@ class Artwork extends StatelessWidget {
         color: bg,
         child: high
             ? img(track.thumbHigh, img(track.thumb, fallback))
-            : img(
-                track.thumbFor(
-                  (size * MediaQuery.devicePixelRatioOf(context)).round(),
-                ),
-                img(track.thumb, fallback),
-              ),
+            : img(track.thumbFor(px), img(track.thumb, fallback)),
       ),
     );
     if (heroTag != null) art = Hero(tag: heroTag!, child: art);
@@ -162,22 +158,23 @@ class _Square extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    color: placeholderColor(
-      track.artist.isEmpty ? track.title : track.artist,
-      Theme.of(context).brightness,
-    ),
-    child: Image(
-      image: CachedNetImage.of(
-        track.thumbFor((size * MediaQuery.devicePixelRatioOf(context)).round()),
+  Widget build(BuildContext context) {
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return Container(
+      width: size,
+      height: size,
+      color: placeholderColor(
+        track.artist.isEmpty ? track.title : track.artist,
+        Theme.of(context).brightness,
       ),
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-    ),
-  );
+      child: Image(
+        image: CachedNetImage.of(track.thumbFor(px), px: px),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    );
+  }
 }
 
 /// Portada que viaja entre pantallas. Sin [tag] se muestra quieta.
