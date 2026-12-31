@@ -2,11 +2,11 @@
 
 ## Instalar
 - **Android / TV:** descarga `sonora-arm64-v8a.apk` (teléfonos modernos) o `sonora-armeabi-v7a.apk` (TV y equipos antiguos) desde la [última versión](https://github.com/JISB2812/sonora/releases/latest) y ábrelo. Acepta "instalar apps desconocidas".
-- **Windows:** descarga `sonora-windows-x64.zip`, descomprime y abre `sonora.exe`.
+- **Windows:** descarga `sonora-windows-setup.exe` y ábrelo (o `sonora-windows-x64.zip`, descomprime y abre `sonora.exe`).
 
 ## Actualizar
 - Android se actualiza solo (cada 6 h) o en Ajustes › Actualizaciones › Buscar ahora.
-- Windows: reemplaza la carpeta con el ZIP nuevo (tus datos se conservan).
+- Windows: Sonora avisa cuando hay versión nueva y se instala con «Instalar y reiniciar» (tus datos se conservan).
 
 ## Primeros pasos
 1. Elige quién escucha (perfil). Cada familiar tiene su música.
@@ -20,12 +20,15 @@
 - **Radio y podcasts:** pestaña Radio.
 - **Controlar otro equipo:** Ajustes › Dispositivo y conexión (misma Wi-Fi).
 - **Chromecast y Google TV:** botón de dispositivos del reproductor › elegí la TV (misma Wi-Fi, sin instalar nada allí). Este equipo tiene que seguir encendido.
-- **Teclado (PC):** pulsa F1 para ver los atajos.
+- **Teclado (PC):** pulsa F1 para ver los atajos. Las teclas multimedia del teclado (reproducir, siguiente, anterior) funcionan aunque Sonora esté minimizada, y la miniatura de la barra de tareas tiene esos mismos botones.
+- **Ventana (PC):** Sonora abre con el tamaño y el lugar que tenía al cerrarla.
 - **Gestos:** desliza la portada para cambiar de canción; desliza hacia abajo para cerrar el reproductor.
 - **Artistas:** toca un artista (o ⋮ › Ir al artista) para ver sus populares, su radio y seguirlo.
 - **Volumen uniforme y fundido:** en el panel de sonido.
 - **PIN por perfil:** ¿Quién escucha? › Administrar perfiles › Poner PIN.
-- **Copia de seguridad:** Ajustes › Perfiles › Guardar copia / Restaurar una copia.
+- **Copia de seguridad:** Ajustes › Perfiles › Guardar copia / Restaurar una copia. Si la copia está dañada, Sonora lo avisa y no cambia nada.
+- **Planilla:** Ajustes › Perfiles › «Exportar a planilla (CSV)» guarda historial, favoritas y listas para Excel o para pasarlas a otra app.
+- **Importar listas:** Listas › Importar: pegá el enlace de una lista pública de Spotify, Deezer o YouTube Music, o el texto de una planilla.
 - **Permiso de Connect:** la primera vez que otro equipo quiere controlar este, Sonora pregunta. Si querés más seguridad, activá Ajustes › Dispositivo y conexión › «Pedir un código a los equipos nuevos»: cada equipo escribe una vez el código que aparece en pantalla.
 
 ## Si algo falla

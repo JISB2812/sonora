@@ -1724,7 +1724,8 @@
   "q": "Play/pausa/siguiente del teclado funcionan con la app minimizada.",
   "w": "Uso de escritorio esperado.",
   "h": "SMTC vía plugin o hotkey_manager.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1761,7 +1762,8 @@
   "q": "Barra de título propia, recordar tamaño/posición, modo compacto.",
   "w": "Calidad de app de escritorio.",
   "h": "window_manager + bitsdojo-like title bar.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1870,7 +1872,8 @@
   "q": "Miniaturas en barra de tareas con botones.",
   "w": "Integración nativa.",
   "h": "ITaskbarList3 thumb buttons vía plugin.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -2825,7 +2828,8 @@
   "q": "Exportar historial y listas.",
   "w": "Propiedad de los datos.",
   "h": "Exportador por tabla.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2837,7 +2841,8 @@
   "q": "Verificar integridad de archivos de respaldo.",
   "w": "Restauraciones fallidas silenciosas.",
   "h": "SHA-256 dentro del respaldo.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -3081,7 +3086,8 @@
   "q": "Cierra 07.11: overlay de medios de Windows.",
   "w": "Controles nativos de teclado y bandeja.",
   "h": "smtc_windows plugin.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 6,
@@ -3118,7 +3124,8 @@
   "q": "Listas públicas de otros servicios.",
   "w": "Cierra 07.05.",
   "h": "Parsers de páginas públicas; buscar en YTM.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 6,
@@ -3806,7 +3813,8 @@
   "q": "Verificar manifest esperado por tipo.",
   "w": "Permisos de más por error.",
   "h": "aapt2 dump permissions en CI.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 7,
@@ -3975,7 +3983,8 @@
   "q": "Instalar en silencio y abrir.",
   "w": "Instalador roto.",
   "h": "Paso en CI windows.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.43"
  },
  {
   "c": 8,
@@ -5287,7 +5296,8 @@
   "q": "Explicar el control remoto (OK, atrás, menú).",
   "w": "Usuarios de TV no saben atajos.",
   "h": "Pantalla de 1 paso en TV.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 10,
@@ -5335,7 +5345,8 @@
   "q": "«TV del living» en vez de modelo.",
   "w": "Identificar equipos.",
   "h": "Renombrar en Dispositivos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 10,
