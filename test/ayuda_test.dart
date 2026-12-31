@@ -11,7 +11,9 @@ void main() {
 
   testWidgets('el botón ? abre la ayuda y se cierra', (t) async {
     await t.pumpWidget(
-      const MaterialApp(home: Scaffold(body: Center(child: Helps.party))),
+      const MaterialApp(
+        home: Scaffold(body: Center(child: Helps.party)),
+      ),
     );
     expect(find.byTooltip('Ayuda: Modo fiesta'), findsOneWidget);
     await t.tap(find.byIcon(Icons.help_outline));

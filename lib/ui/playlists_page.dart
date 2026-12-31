@@ -136,7 +136,7 @@ class PlaylistsPage extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'Creá una lista o importá tus playlists de Spotify con su enlace.',
+              'Creá una lista o importá las tuyas de Spotify con su enlace.',
             ),
           ),
         if (lib.trashedPlaylists() case final trash when trash.isNotEmpty)

@@ -109,7 +109,7 @@ Future<String?> askPin(
             ),
             FilledButton(
               onPressed: () => submit(ctrl.text),
-              child: const Text('Aceptar'),
+              child: const Text('Confirmar'),
             ),
           ],
         );

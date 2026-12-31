@@ -14,7 +14,9 @@ class _Src extends FakeSource {
   @override
   Future<ArtistData> artist(String browseId) async {
     calls++;
-    return ArtistData(info: ArtistInfo(id: browseId, name: 'X'));
+    return ArtistData(
+      info: ArtistInfo(id: browseId, name: 'X'),
+    );
   }
 }
 

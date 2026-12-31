@@ -3663,7 +3663,8 @@
   "q": "Detectar textos sin traducir o demasiado largos.",
   "w": "Calidad del copy.",
   "h": "Test que recorre ARB y mide longitud.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 7,
