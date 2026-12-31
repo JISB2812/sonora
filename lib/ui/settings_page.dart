@@ -1340,7 +1340,7 @@ class _AssistantSettingsState extends State<AssistantSettings> {
           child: Text(
             'Escribí lo que querés escuchar ("rock para manejar de noche", '
             '"lo que escuchaba en 2010") y Gemini arma la lista con tus gustos.\n\n'
-            'Necesitas una clave gratuita de Google AI Studio:\n'
+            'Necesitás una clave gratuita de Google AI Studio:\n'
             '1. Abre $_url e inicia sesión con tu cuenta de Google.\n'
             '2. Pulsá "Create API key" y copiala.\n'
             '3. Pégala aquí abajo.\n\n'

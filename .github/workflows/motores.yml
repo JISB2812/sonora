@@ -71,7 +71,13 @@ jobs:
           $adb install -r /tmp/final.apk
           for vez in 1 2; do
             $adb logcat -c
-            $adb shell am start -W -n $app/.MainActivity
+            # Arranque en frío (plan 2 · 08.36): tiempo hasta la primera
+            # pantalla, en el resumen de cada build para ver si empeora.
+            start=$($adb shell am start -W -n $app/.MainActivity | tr -d '\r')
+            echo "$start"
+            ms=$(echo "$start" | sed -nE 's/^TotalTime: ([0-9]+)/\1/p')
+            echo "Arranque en frío $vez: ${ms:-?} ms (emulador sin aceleración)" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$ms" ] && [ "$ms" -gt 20000 ]; then echo "::warning title=Android::arranque en frío lento: $ms ms (vez $vez)"; fi
             sleep 25
             $adb exec-out screencap -p > capturas-android/abre-$vez.png
             $adb logcat -d > /tmp/log.txt

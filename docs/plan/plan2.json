@@ -1468,7 +1468,8 @@
   "q": "Patrones distintos para éxito, error y selección.",
   "w": "Feedback no visual.",
   "h": "haptics.dart con 3 patrones.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 2,
@@ -2313,7 +2314,8 @@
   "q": "Generar mixes de mañana cuando carga de noche.",
   "w": "Inicio instantáneo al abrir.",
   "h": "Scheduler + condición cargando.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.56"
  },
  {
   "c": 4,
@@ -3663,7 +3665,8 @@
   "q": "Detectar textos sin traducir o demasiado largos.",
   "w": "Calidad del copy.",
   "h": "Test que recorre ARB y mide longitud.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 7,
@@ -3711,7 +3714,8 @@
   "q": "Medir arranque en frío por build.",
   "w": "Evitar regresiones en TV.",
   "h": "Macrobenchmark o medición en emulador.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 7,
@@ -5156,7 +5160,8 @@
   "q": "Qué cambia para mí, no qué se programó.",
   "w": "Cierra parte de 11.09.",
   "h": "Plantilla commit «- » orientada a usuario.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 10,

@@ -34,6 +34,7 @@ import 'core/audio_proxy.dart';
 import 'core/auto_downloads.dart';
 import 'core/net_pool.dart';
 import 'core/jank.dart';
+import 'core/weekly_discovery.dart';
 import 'core/shutdown.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
@@ -331,6 +332,7 @@ Future<void> _start(Stopwatch launch, int gen) async {
   connect.onUpdateRequest = updater.check;
   final net = NetStatus()..start();
   AutoDownloads(downloads, library, settings, player, net).start();
+  WeeklyDiscovery.schedule(library, source);
   // Al volver internet, reintentar la canción que había fallado.
   var wasOnline = true;
   net.addListener(() {

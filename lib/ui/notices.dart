@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/haptics.dart';
 import '../core/player_controller.dart';
 
 /// Llaves globales para mostrar avisos desde cualquier pantalla.
@@ -12,6 +13,7 @@ void attachNotices(PlayerController p) {
     final n = p.lastNotice.value;
     final m = messengerKey.currentState;
     if (n == null || m == null) return;
+    Haptics.warning();
     m.hideCurrentSnackBar();
     m.showSnackBar(
       noticeBar(

@@ -310,7 +310,7 @@ class SoundControls extends StatelessWidget {
                           title: const Text('Volumen parejo por disco'),
                           subtitle: const Text(
                             'En un disco entero se respeta la diferencia entre '
-                            'los temas suaves y los fuertes.',
+                            'las canciones suaves y las fuertes.',
                           ),
                           value: s.albumGain,
                           onChanged: s.setAlbumGain,
@@ -414,7 +414,7 @@ class SoundControls extends StatelessWidget {
               title: const Text('Ajuste fino (10 bandas)'),
               subtitle: Text(
                 auto
-                    ? 'Muestra la curva automática; si mueves una banda pasa a Personalizado'
+                    ? 'Muestra la curva automática; si movés una banda pasa a Personalizado'
                     : s.eqPreset,
               ),
               children: [
