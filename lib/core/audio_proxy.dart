@@ -34,9 +34,22 @@ class AudioProxy {
     ..autoUncompress = false;
   int _seq = 0;
 
-  Future<void> _ensure() async {
-    _server ??= await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
-      ..listen(_handle);
+  Future<HttpServer>? _opening;
+
+  /// Abre el puerto una sola vez aunque lleguen varios pedidos juntos (antes
+  /// cada uno abría el suyo y quedaban puertos sueltos sin cerrar).
+  Future<HttpServer> _ensure() {
+    final cur = _server;
+    if (cur != null) return Future.value(cur);
+    return _opening ??= () async {
+      try {
+        final s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        _server = s..listen(_handle);
+        return s;
+      } finally {
+        _opening = null;
+      }
+    }();
   }
 
   static final _rnd = Random.secure();
@@ -72,7 +85,7 @@ class AudioProxy {
     RenewUrl? renew,
     String? tag,
   }) async {
-    await _ensure();
+    final server = await _ensure();
     // Misma URL que una pista reciente (p. ej. al retomar tras un corte):
     // se reutiliza, con el audio que ya está en memoria.
     final orig = url.toString();
@@ -86,7 +99,7 @@ class AudioProxy {
         en.value
           ..renew = renew ?? en.value.renew
           ..rejected = false;
-        return Uri.parse('http://127.0.0.1:${_server!.port}/a/${en.key}');
+        return Uri.parse('http://127.0.0.1:${server.port}/a/${en.key}');
       }
     }
     // Clave aleatoria por pista: otra app del equipo no puede adivinarla.
@@ -106,7 +119,7 @@ class AudioProxy {
       o.dropped = true;
       o.blocks.clear();
     }
-    return Uri.parse('http://127.0.0.1:${_server!.port}/a/$key');
+    return Uri.parse('http://127.0.0.1:${server.port}/a/$key');
   }
 
   /// Libera la memoria de una descarga terminada (salvo que la pista ya la

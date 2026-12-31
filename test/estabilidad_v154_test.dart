@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sonora/core/audio_cache.dart';
+import 'package:sonora/core/audio_proxy.dart';
 import 'package:sonora/core/diag.dart';
 import 'package:sonora/core/downloads.dart';
 import 'package:sonora/core/library.dart';
@@ -226,6 +227,26 @@ void main() {
       final wait = lib.db.db.select('PRAGMA busy_timeout').first.values.first;
       expect(wait, 3000);
       lib.db.close();
+    });
+  });
+
+  group('proxy de audio', () {
+    test('varios pedidos juntos abren un solo puerto', () async {
+      final p = AudioProxy.instance;
+      await p.close();
+      final urls = await Future.wait([
+        for (var i = 0; i < 5; i++)
+          p.wrap(Uri.parse('https://x$i.googlevideo.com/v?id=$i'), const {}),
+      ]);
+      final ports = {for (final u in urls) u.port};
+      expect(ports, hasLength(1));
+      expect(ports.single, p.port);
+      await p.close();
+      expect(p.port, isNull);
+      // Se vuelve a abrir solo.
+      final again = await p.wrap(Uri.parse('https://y.googlevideo.com/v'), {});
+      expect(again.port, p.port);
+      await p.close();
     });
   });
 }
