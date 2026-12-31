@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sonora/core/csv_export.dart';
 import 'package:sonora/core/library.dart';
 import 'package:sonora/core/models.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('nota por canción y por perfil (06.41)', () async {
     SharedPreferences.setMockInitialValues({});
     final lib = Library();
@@ -56,5 +59,29 @@ void main() {
     expect(lib.searchLocal('correr').map((t) => t.id), ['b1']);
     expect(lib.searchLocal('cumpleanos').map((t) => t.id), ['b2']);
     expect(lib.searchLocal('dos').map((t) => t.id), ['b2']);
+  });
+
+  test('la planilla lleva etiquetas y notas', () async {
+    SharedPreferences.setMockInitialValues({});
+    final lib = Library();
+    await lib.load(db: LibraryDb.memory());
+    const a = Track(id: 'c1', title: 'Uno', artist: 'X');
+    lib
+      ..toggleFavorite(a)
+      ..setTags(a, ['para correr', 'mañanas'])
+      ..setNote(a, 'la de la playa');
+    final tags = lib.tagsById, notes = lib.notesById;
+    final csv = CsvExport.build(
+      plays: const [],
+      favorites: lib.favorites,
+      playlists: const [],
+      tagsOf: (t) => tags[t.id] ?? const {},
+      noteOf: (t) => notes[t.id],
+    );
+    final lines = csv.trim().split('\r\n');
+    expect(lines.first, contains('Etiquetas,Nota,Enlace'));
+    expect(lines[1], contains('la de la playa'));
+    expect(lines[1], contains('para correr'));
+    expect(lines[1], contains('mañanas'));
   });
 }

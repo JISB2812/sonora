@@ -16,6 +16,8 @@ class CsvExport {
     'Álbum',
     'Duración (s)',
     'Fecha',
+    'Etiquetas',
+    'Nota',
     'Enlace',
   ];
 
@@ -24,6 +26,8 @@ class CsvExport {
     required List<(DateTime, Track)> plays,
     required List<Track> favorites,
     required List<Playlist> playlists,
+    Set<String> Function(Track)? tagsOf,
+    String? Function(Track)? noteOf,
   }) {
     final rows = <List<String>>[header];
     String date(DateTime d) => d.toIso8601String().substring(0, 19);
@@ -35,6 +39,8 @@ class CsvExport {
       t.album ?? '',
       t.durationSec > 0 ? '${t.durationSec}' : '',
       at == null ? '' : date(at),
+      (tagsOf?.call(t).toList() ?? const <String>[]).join('; '),
+      noteOf?.call(t) ?? '',
       link(t),
     ];
     for (final t in favorites) {

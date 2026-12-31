@@ -730,6 +730,23 @@ class Library extends ChangeNotifier {
     return {for (final k in keys) k: m[k]!.length};
   }
 
+  /// Etiquetas de cada canción (id → etiquetas), leídas una vez.
+  Map<String, Set<String>> get tagsById {
+    final out = <String, Set<String>>{};
+    for (final e in _tagMap().entries) {
+      for (final t in e.value) {
+        (out[t.id] ??= {}).add(e.key);
+      }
+    }
+    return out;
+  }
+
+  /// Notas de la persona actual (id → nota), leídas una vez.
+  Map<String, String> get notesById {
+    final p = current;
+    return p == null ? const {} : _db.getPrefixed(p.id, 'note:');
+  }
+
   Set<String> tagsOf(Track t) => {
     for (final e in _tagMap().entries)
       if (e.value.any((x) => x.id == t.id)) e.key,
