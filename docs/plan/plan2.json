@@ -5157,7 +5157,8 @@
   "q": "Qué cambia para mí, no qué se programó.",
   "w": "Cierra parte de 11.09.",
   "h": "Plantilla commit «- » orientada a usuario.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 10,

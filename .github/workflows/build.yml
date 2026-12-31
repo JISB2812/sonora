@@ -376,7 +376,9 @@ jobs:
         run: |
           prev=$(git tag --list 'b*' --sort=-v:refname | head -n1)
           range=${prev:+$prev..}HEAD
-          notes=$(git log --format=%B "$range" | grep -E '^- ' | grep -viE 'co-authored|claude-session' | head -n 40 || true)
+          # En palabras de quien la usa (plan 2 · 11.33): la fila del plan de
+          # versiones y un renglón entero por cambio.
+          notes=$(git log --format=%B "$range" | python3 tools/release_notes.py "${{ steps.ver.outputs.v }}" || true)
           if [ -z "$notes" ]; then notes=$(git log --format='- %s' "$range" | head -n 20); fi
           shots=$(cd dist && for f in captura-*.png; do
             n=${f#captura-?-}; n=${n%.png}
