@@ -14,6 +14,7 @@ import 'package:sonora/core/device_form.dart';
 import 'package:sonora/core/library.dart';
 import 'package:sonora/core/models.dart';
 import 'package:sonora/core/spotify_import.dart';
+import 'package:sonora/ui/playlists_page.dart' show TrashPage;
 import 'package:sonora/core/settings.dart';
 import 'package:sonora/ui/welcome_page.dart';
 
@@ -344,6 +345,93 @@ void main() {
     test('vacío: solo los títulos', () {
       final csv = CsvExport.build(plays: [], favorites: [], playlists: []);
       expect(csv.trim().split('\r\n'), hasLength(1));
+    });
+  });
+  group('papelera de listas (06.44)', () {
+    const a = Track(id: 'a1', title: 'A', artist: 'X', durationSec: 100);
+    const b = Track(id: 'b1', title: 'B', artist: 'X', durationSec: 100);
+
+    Future<Library> lib0() async {
+      SharedPreferences.setMockInitialValues({});
+      final lib = Library();
+      await lib.load(db: LibraryDb.memory());
+      return lib;
+    }
+
+    test('lo borrado se recupera con sus canciones', () async {
+      final lib = await lib0();
+      final l = lib.createPlaylist('Viaje', tracks: [a, b])..pinned = true;
+      lib.deletePlaylist(l);
+      expect(lib.playlists, isEmpty);
+      final trash = lib.trashedPlaylists();
+      expect(trash.single.$2.name, 'Viaje');
+      final back = lib.restorePlaylist(l.id)!;
+      expect(lib.playlists.single.name, 'Viaje');
+      expect(back.tracks, [a, b]);
+      expect(back.pinned, isTrue);
+      expect(lib.trashedPlaylists(), isEmpty);
+      // Sobrevive a volver a abrir.
+      final again = Library();
+      await again.load(db: lib.db);
+      expect(again.playlists.single.tracks, hasLength(2));
+    });
+
+    test('pasados 30 días ya no está', () async {
+      final lib = await lib0();
+      lib.deletePlaylist(lib.createPlaylist('Vieja', tracks: [a]));
+      final later = DateTime.now().add(const Duration(days: 31));
+      expect(lib.trashedPlaylists(now: later), isEmpty);
+      expect(lib.trashedPlaylists(), hasLength(1));
+    });
+
+    test('si volvió otra con el mismo id, entra como copia', () async {
+      final lib = await lib0();
+      final l = lib.createPlaylist('Doble', tracks: [a]);
+      lib.deletePlaylist(l);
+      lib.playlists.add(Playlist(l.id, 'De otro equipo', [b]));
+      final back = lib.restorePlaylist(l.id)!;
+      expect(back.id, isNot(l.id));
+      expect(lib.playlists.map((x) => x.name), ['De otro equipo', 'Doble']);
+    });
+
+    test('vaciar: una o todas', () async {
+      final lib = await lib0();
+      final x = lib.createPlaylist('X');
+      final y = lib.createPlaylist('Y');
+      lib
+        ..deletePlaylist(x)
+        ..deletePlaylist(y);
+      expect(lib.trashedPlaylists().map((e) => e.$2.name), ['Y', 'X']);
+      lib.emptyTrash(x.id);
+      expect(lib.trashedPlaylists().map((e) => e.$2.name), ['Y']);
+      lib.emptyTrash();
+      expect(lib.trashedPlaylists(), isEmpty);
+      expect(lib.restorePlaylist(y.id), isNull);
+    });
+
+    test('una papelera ilegible no frena nada', () async {
+      final lib = await lib0();
+      lib.db.set(lib.current!.id, 'trash:playlists', '[{"at": 1, "list"');
+      expect(lib.trashedPlaylists(), isEmpty);
+      lib.deletePlaylist(lib.createPlaylist('Z'));
+      expect(lib.trashedPlaylists(), hasLength(1));
+    });
+
+    testWidgets('la pantalla recupera una lista', (t) async {
+      final lib = (await t.runAsync(lib0))!;
+      lib.deletePlaylist(lib.createPlaylist('Para correr', tracks: [a]));
+      await t.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: lib,
+          child: const MaterialApp(home: TrashPage()),
+        ),
+      );
+      expect(find.text('Para correr'), findsOneWidget);
+      expect(find.textContaining('se borra en 30 días'), findsOneWidget);
+      await t.tap(find.text('Recuperar'));
+      await t.pump();
+      expect(lib.playlists.single.name, 'Para correr');
+      expect(find.textContaining('No hay listas borradas'), findsOneWidget);
     });
   });
 }

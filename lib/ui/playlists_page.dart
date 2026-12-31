@@ -109,6 +109,20 @@ class PlaylistsPage extends StatelessWidget {
               'Creá una lista o importá tus playlists de Spotify con su enlace.',
             ),
           ),
+        if (lib.trashedPlaylists() case final trash when trash.isNotEmpty)
+          ListTile(
+            leading: const IconPlate(Icons.delete_outline),
+            title: const Text('Papelera de listas'),
+            subtitle: Text(
+              trash.length == 1
+                  ? '1 lista borrada, se puede recuperar'
+                  : '${trash.length} listas borradas, se pueden recuperar',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const TrashPage())),
+          ),
         for (final l in lib.sortedPlaylists)
           ListTile(
             leading: l.tracks.isEmpty
@@ -216,6 +230,7 @@ class PlaylistMenu extends StatelessWidget {
               ),
             );
           case 'delete':
+            final messenger = ScaffoldMessenger.maybeOf(context);
             final ok = await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
@@ -223,7 +238,9 @@ class PlaylistMenu extends StatelessWidget {
                   '¿Borrar «${list.name}» (${list.tracks.length} canciones)?',
                 ),
                 content: const Text(
-                  'Las canciones siguen en tu biblioteca. No se puede deshacer.',
+                  'Las canciones siguen en tu biblioteca. La lista queda '
+                  '${Library.trashDays} días en la papelera, por si la querés '
+                  'recuperar.',
                 ),
                 actions: [
                   TextButton(
@@ -240,6 +257,15 @@ class PlaylistMenu extends StatelessWidget {
             if (ok == true) {
               lib.deletePlaylist(list);
               onDeleted?.call();
+              messenger?.showSnackBar(
+                SnackBar(
+                  content: Text('«${list.name}» está en la papelera.'),
+                  action: SnackBarAction(
+                    label: 'Deshacer',
+                    onPressed: () => lib.restorePlaylist(list.id),
+                  ),
+                ),
+              );
             }
         }
       },
@@ -886,6 +912,107 @@ class _SpotifyAppTileState extends State<_SpotifyAppTile> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Papelera de listas (plan 2 · 06.44): las borradas de los últimos días.
+class TrashPage extends StatelessWidget {
+  const TrashPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final items = lib.trashedPlaylists();
+    final now = DateTime.now();
+    String left(DateTime at) {
+      final d =
+          Library.trashDays - now.difference(at).inDays.clamp(0, 9999).toInt();
+      return d <= 1 ? 'se borra mañana' : 'se borra en $d días';
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Papelera de listas'),
+        actions: [
+          if (items.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('¿Vaciar la papelera?'),
+                    content: Text(
+                      items.length == 1
+                          ? 'La lista se borra para siempre.'
+                          : 'Las ${items.length} listas se borran para siempre.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancelar'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Vaciar'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true) lib.emptyTrash();
+              },
+              child: const Text('Vaciar'),
+            ),
+        ],
+      ),
+      body: items.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No hay listas borradas. Las que borres quedan acá '
+                  '${Library.trashDays} días.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : ListView(
+              children: [
+                for (final (at, l) in items)
+                  ListTile(
+                    leading: l.tracks.isEmpty
+                        ? const IconPlate(Icons.queue_music)
+                        : Artwork(l.tracks.first),
+                    title: Text(l.name),
+                    subtitle: Text(
+                      '${l.tracks.length} canciones · ${left(at)}',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Borrar para siempre',
+                          icon: const Icon(Icons.delete_forever_outlined),
+                          onPressed: () => lib.emptyTrash(l.id),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () {
+                            lib.restorePlaylist(l.id);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '«${l.name}» volvió a tus listas.',
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('Recuperar'),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

@@ -777,7 +777,95 @@ class Library extends ChangeNotifier {
 
   void deletePlaylist(Playlist l) {
     playlists.remove(l);
+    _toTrash(l);
     _savePlaylists();
+  }
+
+  // --- Papelera de listas (plan 2 · 06.44) ---
+
+  /// Días que una lista borrada se puede recuperar.
+  static const trashDays = 30;
+  static const _trashKey = 'trash:playlists';
+
+  /// Listas borradas de este perfil, la última primero. Quedan solo en este
+  /// equipo: los demás equipos ven la lista borrada.
+  List<(DateTime, Playlist)> trashedPlaylists({DateTime? now}) {
+    final p = current;
+    if (p == null) return const [];
+    final limit = (now ?? DateTime.now()).subtract(
+      const Duration(days: trashDays),
+    );
+    final out = <(DateTime, Playlist)>[];
+    try {
+      final raw = _db.get(p.id, _trashKey);
+      for (final e in (raw == null ? const [] : jsonDecode(raw) as List)) {
+        final m = (e as Map).cast<String, dynamic>();
+        final at = DateTime.fromMillisecondsSinceEpoch(
+          (m['at'] as num).toInt(),
+        );
+        if (at.isBefore(limit)) continue;
+        out.add((at, Playlist.fromJson((m['list'] as Map).cast())));
+      }
+    } catch (_) {
+      // Papelera ilegible: se empieza de nuevo, no frena nada.
+    }
+    out.sort((a, b) => b.$1.compareTo(a.$1));
+    return out;
+  }
+
+  void _saveTrash(List<(DateTime, Playlist)> items) {
+    final p = current;
+    if (p == null) return;
+    _db.set(
+      p.id,
+      _trashKey,
+      items.isEmpty
+          ? null
+          : jsonEncode([
+              for (final (at, l) in items)
+                {'at': at.millisecondsSinceEpoch, 'list': l.toJson()},
+            ]),
+    );
+  }
+
+  void _toTrash(Playlist l, {DateTime? now}) {
+    final items = trashedPlaylists(now: now)
+      ..removeWhere((e) => e.$2.id == l.id)
+      ..insert(0, (now ?? DateTime.now(), l));
+    // Tope por si alguien borra cientos.
+    _saveTrash(items.take(100).toList());
+  }
+
+  /// Vuelve a poner una lista borrada. Devuelve la lista recuperada.
+  Playlist? restorePlaylist(String id) {
+    final items = trashedPlaylists();
+    final i = items.indexWhere((e) => e.$2.id == id);
+    if (i < 0) return null;
+    var l = items.removeAt(i).$2;
+    // Si mientras tanto llegó otra con el mismo id (de otro equipo), entra
+    // como una copia.
+    if (playlists.any((x) => x.id == l.id)) {
+      l = Playlist(_newId(), l.name, l.tracks, l.source)
+        ..description = l.description
+        ..pinned = l.pinned;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final t in l.tracks) {
+      l.added[t.id] ??= now;
+    }
+    playlists.add(l);
+    _saveTrash(items);
+    _savePlaylists();
+    return l;
+  }
+
+  /// Vacía la papelera ([id]: solo esa lista).
+  void emptyTrash([String? id]) {
+    final items = id == null
+        ? <(DateTime, Playlist)>[]
+        : (trashedPlaylists()..removeWhere((e) => e.$2.id == id));
+    _saveTrash(items);
+    notifyListeners();
   }
 
   void addToPlaylist(Playlist l, Track t) {

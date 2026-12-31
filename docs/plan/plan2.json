@@ -2804,7 +2804,8 @@
   "q": "Listas borradas 30 días recuperables.",
   "w": "Seguridad ante errores.",
   "h": "Columna deleted_at.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
