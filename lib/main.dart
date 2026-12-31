@@ -50,6 +50,7 @@ import 'core/platform.dart';
 import 'core/player_controller.dart';
 import 'core/updater.dart';
 import 'core/web_share.dart';
+import 'core/windows_media.dart';
 import 'core/ytdlp.dart';
 import 'ui/app_shell.dart';
 import 'ui/kit/components.dart';
@@ -199,6 +200,14 @@ Future<void> _start(Stopwatch launch, int gen) async {
     });
   }
   attachNotices(player);
+  if (WindowsMedia.supported) {
+    final commands = MediaCommands.current = MediaCommands(player);
+    final media = WindowsMedia(player, commands)..start();
+    _undo.add(() {
+      media.stop();
+      MediaCommands.current = null;
+    });
+  }
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);

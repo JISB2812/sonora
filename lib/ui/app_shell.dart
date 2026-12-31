@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/windows_media.dart';
 import '../core/device_form.dart';
 import '../core/connect_service.dart';
 import '../core/deep_link.dart';
@@ -276,14 +277,33 @@ class _AppShellState extends State<AppShell> {
                 : Breakpoints.railPhone);
 
     // Teclas multimedia (teclado de PC y control remoto de TV).
+    // En Windows pasan por MediaCommands: la misma tecla también llega por
+    // los controles del sistema y no tiene que actuar dos veces.
+    VoidCallback media(String name, VoidCallback direct) => () {
+      final c = MediaCommands.current;
+      c == null ? direct() : c.run(name);
+    };
     final shortcuts = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.mediaPlayPause):
-          player.togglePlay,
-      const SingleActivator(LogicalKeyboardKey.mediaPlay): player.play,
-      const SingleActivator(LogicalKeyboardKey.mediaPause): player.pause,
-      const SingleActivator(LogicalKeyboardKey.mediaTrackNext): player.next,
-      const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious):
-          player.previous,
+      const SingleActivator(LogicalKeyboardKey.mediaPlayPause): media(
+        'toggle',
+        player.togglePlay,
+      ),
+      const SingleActivator(LogicalKeyboardKey.mediaPlay): media(
+        'play',
+        player.play,
+      ),
+      const SingleActivator(LogicalKeyboardKey.mediaPause): media(
+        'pause',
+        player.pause,
+      ),
+      const SingleActivator(LogicalKeyboardKey.mediaTrackNext): media(
+        'next',
+        player.next,
+      ),
+      const SingleActivator(LogicalKeyboardKey.mediaTrackPrevious): media(
+        'previous',
+        player.previous,
+      ),
       const SingleActivator(LogicalKeyboardKey.mediaFastForward): () =>
           player.seekRelative(10),
       const SingleActivator(LogicalKeyboardKey.mediaRewind): () =>
