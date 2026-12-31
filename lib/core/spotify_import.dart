@@ -196,9 +196,17 @@ class SpotifyImport {
         .where((l) => l.isNotEmpty)
         .toList();
     if (lines.isEmpty) return [];
-    final header = _csv(lines.first).map((h) => h.toLowerCase()).toList();
+    final header = _csv(lines.first.replaceFirst('\uFEFF', ''))
+        .map((h) => h.toLowerCase())
+        .toList();
     final ti = header.indexWhere(
-      (h) => h.contains('track name') || h == 'title' || h == 'nombre',
+      (h) =>
+          h.contains('track name') ||
+          h == 'title' ||
+          h == 'nombre' ||
+          // El CSV que exporta Sonora (06.46).
+          h == 'canción' ||
+          h == 'cancion',
     );
     final ai = header.indexWhere((h) => h.contains('artist'));
     if (ti >= 0) {
@@ -206,8 +214,10 @@ class SpotifyImport {
         for (final l in lines.skip(1))
           if (_csv(l) case final c when c.length > ti)
             SongRef(
-              c[ti],
-              ai >= 0 && c.length > ai ? c[ai].replaceAll(';', ', ') : '',
+              _unguard(c[ti]),
+              ai >= 0 && c.length > ai
+                  ? _unguard(c[ai]).replaceAll(';', ', ')
+                  : '',
             ),
       ];
     }
@@ -222,6 +232,11 @@ class SpotifyImport {
           SongRef(l, ''),
     ];
   }
+
+  /// Quita el apóstrofo que se pone delante de lo que una planilla tomaría
+  /// como fórmula («'=…»).
+  static String _unguard(String v) =>
+      v.length > 1 && v[0] == "'" && '=+-@'.contains(v[1]) ? v.substring(1) : v;
 
   static List<String> _csv(String line) {
     final out = <String>[];

@@ -34,6 +34,9 @@ class DeviceInfo {
       : DeviceForm.phone;
   static List<String> abis = const [];
 
+  /// Marca del equipo (Android), para nombrarlo en la red.
+  static String brand = '';
+
   /// Elegido en Ajustes ('auto' = [detected]).
   static String choice = 'auto';
 
@@ -57,6 +60,9 @@ class DeviceInfo {
     } catch (_) {
       detected = DeviceForm.parse(kForm) ?? DeviceForm.phone;
     }
+    try {
+      brand = (await _ch.invokeMethod<String>('brand') ?? '').trim();
+    } catch (_) {}
     try {
       abis = [
         for (final a in await _ch.invokeMethod<List>('abis') ?? const []) '$a',
@@ -94,4 +100,21 @@ Map<String, dynamic>? pickApk(
     if (a != null) return a;
   }
   return null;
+}
+
+/// Nombre con que aparece un equipo Android en la red si nadie le puso uno:
+/// el tipo y la marca («TV TCL», «Celular Samsung»), o el tipo y un código
+/// corto si no se sabe la marca (plan 2 · 11.50).
+String friendlyDeviceName(DeviceForm form, String brand, String id) {
+  final b = brand.trim();
+  final known = b.isNotEmpty && b.toLowerCase() != 'unknown';
+  if (!known) {
+    final code = id.length >= 4 ? id.substring(0, 4).toUpperCase() : id;
+    return '${form.label} $code'.trim();
+  }
+  // «samsung» → «Samsung»; «TCL», «LG» quedan como vienen.
+  final pretty = b == b.toLowerCase()
+      ? '${b[0].toUpperCase()}${b.substring(1)}'
+      : b;
+  return '${form.label} $pretty';
 }

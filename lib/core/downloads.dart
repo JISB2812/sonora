@@ -45,10 +45,22 @@ class Downloads extends ChangeNotifier {
         'downloads',
       );
       db.tx(() {
-        for (final e in (raw == null ? const [] : jsonDecode(raw) as List)) {
-          final t = Track.fromJson(e as Map<String, dynamic>);
-          final f = _file(t.id);
-          if (f.existsSync()) db.putDownload(t, f.path, f.lengthSync(), null);
+        List<Object?> old;
+        try {
+          old = raw == null ? const [] : jsonDecode(raw) as List;
+        } catch (e) {
+          // La lista vieja ilegible no impide abrir la app.
+          Diag.log('descargas: lista vieja ilegible ($e)');
+          old = const [];
+        }
+        for (final e in old) {
+          try {
+            final t = Track.fromJson(e! as Map<String, dynamic>);
+            final f = _file(t.id);
+            if (f.existsSync()) {
+              db.putDownload(t, f.path, f.lengthSync(), null);
+            }
+          } catch (_) {}
         }
         db.set('', 'downloadsMigrated', '1');
       });

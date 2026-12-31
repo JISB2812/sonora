@@ -230,12 +230,19 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    // Un reloj o un pedido que termina después de cerrar no rompe nada.
+    if (_disposed) return;
     changes++;
     super.notifyListeners();
   }
 
+  bool _disposed = false;
+
   /// Solo avanzó la posición: avisa a la barra de progreso y a la letra.
-  void _tick() => super.notifyListeners();
+  void _tick() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   Duration duration = Duration.zero;
   double volume = 100;
   String? error;
@@ -1867,6 +1874,11 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    // Lo que estuviera cargando ya no cuenta, y los relojes se apagan.
+    _loadToken++;
+    _watchdog?.cancel();
+    _tailGuard?.cancel();
     _sleepTimer?.cancel();
     settings
       ..removeListener(_applyFilters)

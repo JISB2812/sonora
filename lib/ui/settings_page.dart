@@ -4,6 +4,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/party.dart';
+import '../core/csv_export.dart';
 import '../core/audio_cache.dart';
 import '../core/device_form.dart';
 import '../core/power.dart';
@@ -33,6 +35,8 @@ import 'player_skins.dart' show PlayerSkin;
 import 'kit/surface.dart';
 import 'sound_controls.dart';
 import 'widgets.dart' show Pressable, ProfileAvatar;
+import 'party_page.dart';
+import 'privacy_page.dart';
 import 'sync_section.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
@@ -454,6 +458,17 @@ class _CacheTile extends StatelessWidget {
   }
 }
 
+/// El modo fiesta, si esta pantalla lo tiene a mano (no en la web ni en
+/// vistas sueltas).
+PartyService? _party(BuildContext context) {
+  if (kIsWeb) return null;
+  try {
+    return context.watch<PartyService>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
 class _DeviceSection extends StatelessWidget {
   const _DeviceSection();
 
@@ -479,6 +494,18 @@ class _DeviceSection extends StatelessWidget {
         ),
         if (isAndroid) const _FormTile(),
         const _Header('Conexión entre dispositivos'),
+        if (_party(context) case final party?)
+          ListTile(
+            leading: const Icon(Icons.celebration_outlined),
+            title: const Text('Modo fiesta'),
+            subtitle: Text(
+              party.on
+                  ? 'Abierta: los invitados piden canciones con un QR'
+                  : 'Los invitados piden canciones desde su celular con un QR',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => PartyPage.open(context),
+          ),
         ListTile(
           leading: const Icon(Icons.lan_outlined),
           title: const Text('Dirección en la Wi-Fi'),
@@ -775,6 +802,13 @@ class _ProfilesSection extends StatelessWidget {
               if (ok == true) lib.clearProfileData();
             },
           ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: const Text('Privacidad'),
+          subtitle: const Text('Qué guarda Sonora y con qué sale a internet'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => PrivacyPage.open(context),
+        ),
         if (!kIsWeb) ...[
           ListTile(
             leading: const Icon(Icons.save_alt),
@@ -789,6 +823,14 @@ class _ProfilesSection extends StatelessWidget {
             title: const Text('Restaurar una copia'),
             subtitle: const Text('Reemplaza lo de este equipo por la copia'),
             onTap: () => _restoreBackup(context),
+          ),
+          ListTile(
+            leading: const Icon(Icons.table_view_outlined),
+            title: const Text('Exportar a planilla (CSV)'),
+            subtitle: const Text(
+              'Historial, favoritas y listas de este perfil, para Excel u otra app',
+            ),
+            onTap: () => _exportCsv(context),
           ),
         ],
       ],
@@ -834,6 +876,62 @@ Future<void> _exportBackup(BuildContext context) async {
   } catch (e) {
     m.showSnackBar(SnackBar(content: Text('No se pudo guardar la copia: $e')));
   }
+}
+
+/// Copia de la base para revisar fallas (plan 2 · 06.57).
+Future<void> _exportDb(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  final db = context.read<Library>().db;
+  try {
+    final bytes = await db.exportCopy();
+    if (bytes == null) return;
+    final d = DateTime.now().toIso8601String().substring(0, 10);
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Guardar la base de Sonora',
+      fileName: 'sonora-base-$d.db',
+      bytes: Uint8List.fromList(bytes),
+    );
+    if (uri == null) return;
+    m.showSnackBar(const SnackBar(content: Text('Base guardada')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+  }
+}
+
+/// Planilla con lo del perfil actual (plan 2 · 06.46).
+Future<void> _exportCsv(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  final lib = context.read<Library>();
+  final p = lib.current;
+  if (p == null) return;
+  try {
+    final text = CsvExport.build(
+      plays: lib.db.recentPlays(p.id, limit: 50000),
+      favorites: lib.favorites,
+      playlists: lib.playlists,
+    );
+    final d = DateTime.now().toIso8601String().substring(0, 10);
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Guardar planilla de Sonora',
+      fileName: 'sonora-${_fileSafe(p.name)}-$d.csv',
+      bytes: Uint8List.fromList(utf8.encode(text)),
+      mimeType: 'text/csv',
+    );
+    if (uri == null) return;
+    m.showSnackBar(const SnackBar(content: Text('Planilla guardada')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+  }
+}
+
+/// Nombre de perfil apto para un nombre de archivo.
+String _fileSafe(String s) {
+  final t = s.trim().toLowerCase().replaceAll(
+    RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+    '-',
+  );
+  final c = t.replaceAll(RegExp(r'^-+|-+$'), '');
+  return c.isEmpty ? 'perfil' : c;
 }
 
 Future<void> _restoreBackup(BuildContext context) async {
@@ -1038,6 +1136,15 @@ class _AboutSection extends StatelessWidget {
             ClipboardData(text: context.read<MusicSource>().lastSearchInfo),
           ),
         ),
+        if (!kIsWeb)
+          ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: const Text('Exportar la base de datos'),
+            subtitle: const Text(
+              'Copia de la biblioteca para revisar una falla (sin claves)',
+            ),
+            onTap: () => _exportDb(context),
+          ),
         ListTile(
           leading: const Icon(Icons.receipt_long),
           title: const Text('Registro técnico'),

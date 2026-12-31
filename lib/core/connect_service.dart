@@ -176,6 +176,10 @@ class ConnectService extends ChangeNotifier {
   void Function(RemoteDevice d)? onSeen;
   Future<bool> Function(HttpRequest req)? httpHandler;
 
+  /// Otros que atienden pedidos de la red local (por ejemplo, el modo
+  /// fiesta). Cada uno devuelve true si el pedido era suyo.
+  final List<Future<bool> Function(HttpRequest req)> extraHandlers = [];
+
   /// Otro equipo pidió que este busque e instale la última versión.
   void Function()? onUpdateRequest;
 
@@ -347,7 +351,7 @@ class ConnectService extends ChangeNotifier {
 
   String _defaultName() {
     if (Platform.isWindows) return 'PC ${Platform.localHostname}';
-    return 'Android ${deviceId.substring(0, 4).toUpperCase()}';
+    return friendlyDeviceName(DeviceInfo.form, DeviceInfo.brand, deviceId);
   }
 
   Future<void> rename(String name) async {
@@ -673,6 +677,11 @@ class ConnectService extends ChangeNotifier {
         isLocalAddress(ip0) &&
         await httpHandler!(req)) {
       return;
+    }
+    if (ip0 != null && isLocalAddress(ip0)) {
+      for (final h in extraHandlers) {
+        if (await h(req)) return;
+      }
     }
     if (req.uri.path != '/ws' || !WebSocketTransformer.isUpgradeRequest(req)) {
       req.response

@@ -39,6 +39,32 @@ class ImageDiskCache {
     } catch (_) {}
   }
 
+  /// Bytes de portadas en el disco (panel de privacidad).
+  static Future<int> bytes() async {
+    final d = _dir;
+    if (d == null || !d.existsSync()) return 0;
+    var total = 0;
+    await for (final e in d.list()) {
+      if (e is File) total += await e.length();
+    }
+    return total;
+  }
+
+  /// Borra las portadas guardadas (se vuelven a bajar cuando hacen falta).
+  static Future<void> clear() async {
+    final d = _dir;
+    if (d == null || !d.existsSync()) return;
+    await for (final e in d.list()) {
+      try {
+        await e.delete(recursive: true);
+      } catch (_) {}
+    }
+    release();
+  }
+
+  @visibleForTesting
+  static set dirForTest(Directory? d) => _dir = d;
+
   /// Borra las sin uso hace 90 días y, si la carpeta pasa de 150 MB,
   /// las menos usadas.
   static Future<void> _trim(Directory d) async {
@@ -120,8 +146,19 @@ class CachedNetImage extends ImageProvider<CachedNetImage> {
   const CachedNetImage(this.url);
   final String url;
 
-  static ImageProvider of(String url) =>
-      kIsWeb ? NetworkImage(url) : CachedNetImage(url);
+  /// Con [px], la imagen se decodifica a ese ancho como mucho (plan 2 ·
+  /// 04.56): una miniatura de 48 dp no ocupa en memoria lo de una de 720.
+  static ImageProvider of(String url, {int? px}) {
+    final ImageProvider p = kIsWeb ? NetworkImage(url) : CachedNetImage(url);
+    // Las miniaturas de video son 16:9 y después se recortan al cuadrado:
+    // se pide más ancho para que el cuadrado quede del tamaño buscado.
+    if (px != null && !kIsWeb && YtCover.applies(url)) {
+      px = (px * 16 / 9).ceil();
+    }
+    return px == null || px <= 0
+        ? p
+        : ResizeImage(p, width: px, allowUpscaling: false);
+  }
 
   @override
   Future<CachedNetImage> obtainKey(ImageConfiguration configuration) =>

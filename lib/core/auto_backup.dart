@@ -34,6 +34,30 @@ class AutoBackup {
     _join((await getApplicationSupportDirectory()).path, 'respaldos'),
   );
 
+  /// Respaldos automáticos guardados en el equipo.
+  static Future<List<File>> files() async {
+    final dir = await folder();
+    if (!dir.existsSync()) return const [];
+    return [
+      for (final f in dir.listSync().whereType<File>())
+        if (_base(f.path).startsWith('sonora-auto-') &&
+            _base(f.path).endsWith('.json'))
+          f,
+    ];
+  }
+
+  /// Borra los respaldos automáticos (panel de privacidad).
+  static Future<int> deleteAll() async {
+    var n = 0;
+    for (final f in await files()) {
+      try {
+        await f.delete();
+        n++;
+      } catch (_) {}
+    }
+    return n;
+  }
+
   static Future<void> run(SharedPreferences prefs, LibraryDb db) async {
     final now = DateTime.now();
     if (!due(prefs.getInt(_pref), now)) return;
@@ -41,12 +65,25 @@ class AutoBackup {
       final dir = await folder();
       await dir.create(recursive: true);
       final stamp = now.toIso8601String().substring(0, 10).replaceAll('-', '');
-      await File(_join(dir.path, 'sonora-auto-$stamp.json'))
-          .writeAsString(Backup.export(prefs, db: db, now: now));
-      final names = [
-        for (final f in dir.listSync().whereType<File>())
-          if (_base(f.path).startsWith('sonora-auto-')) _base(f.path),
-      ];
+      // Se escribe aparte y se renombra al terminar: un corte a la mitad no
+      // deja una copia rota entre las buenas.
+      final name = 'sonora-auto-$stamp.json';
+      final part = File(_join(dir.path, '$name.part'));
+      await part.writeAsString(
+        Backup.export(prefs, db: db, now: now),
+        flush: true,
+      );
+      await part.rename(_join(dir.path, name));
+      final names = <String>[];
+      for (final f in dir.listSync().whereType<File>()) {
+        final n = _base(f.path);
+        if (!n.startsWith('sonora-auto-')) continue;
+        if (n.endsWith('.json')) {
+          names.add(n);
+        } else if (n.endsWith('.part')) {
+          await f.delete();
+        }
+      }
       for (final n in toPrune(names)) {
         await File(_join(dir.path, n)).delete();
       }

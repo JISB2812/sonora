@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -41,23 +42,66 @@ class AudioCache extends ChangeNotifier {
         '${Platform.pathSeparator}songcache',
       );
       await d.create(recursive: true);
-      if (_index.existsSync()) {
-        final m = jsonDecode(await _index.readAsString()) as List;
-        for (final e in m) {
-          final c = CachedAudio.fromJson(e as Map<String, dynamic>);
-          if (File(_path(c.file)).existsSync()) _items[c.id] = c;
-        }
-      }
-      // Restos de una escritura cortada.
+      _readIndex();
+      // Archivos que el índice no nombra: si son canciones completas (el
+      // índice se perdió o quedó a medias) se recuperan; si no, son restos
+      // de una escritura cortada y se borran.
       final known = {for (final c in _items.values) c.file, 'index.json'};
+      final found = <(File, CachedAudio, DateTime)>[];
       await for (final f in d.list()) {
         final name = f.path.split(RegExp(r'[\\/]')).last;
-        if (f is File && !known.contains(name)) await f.delete();
+        if (f is! File || known.contains(name)) continue;
+        final c = recover(name, f.lengthSync());
+        if (c != null && !_items.containsKey(c.id)) {
+          found.add((f, c, f.lastModifiedSync()));
+        } else {
+          await f.delete();
+        }
+      }
+      if (found.isNotEmpty) {
+        found.sort((a, b) => a.$3.compareTo(b.$3));
+        // Van primero en la fila de borrado: no se sabe cuándo sonaron.
+        final rest = Map.of(_items);
+        _items
+          ..clear()
+          ..addAll({for (final (_, c, _) in found) c.id: c})
+          ..addAll(rest);
+        Diag.log('caché de canciones: ${found.length} recuperadas sin índice');
       }
       await _trim();
     } catch (e) {
       Diag.log('caché de canciones: $e');
     }
+  }
+
+  void _readIndex() {
+    if (!_index.existsSync()) return;
+    List<Object?> list;
+    try {
+      list = jsonDecode(_index.readAsStringSync()) as List;
+    } catch (e) {
+      Diag.log('caché de canciones: índice ilegible, se rearma ($e)');
+      return;
+    }
+    for (final e in list) {
+      try {
+        final c = CachedAudio.fromJson(e! as Map<String, dynamic>);
+        if (File(_path(c.file)).existsSync()) _items[c.id] = c;
+      } catch (_) {
+        // Una entrada rara no tira abajo las demás.
+      }
+    }
+  }
+
+  static final _name = RegExp(r'^(.+)\.(high|normal|low)\.(m4a|webm)$');
+
+  /// Datos de una canción guardada a partir del nombre de su archivo
+  /// («id.calidad.ext»), o null si no es uno de los nuestros.
+  @visibleForTesting
+  static CachedAudio? recover(String file, int size) {
+    final m = _name.firstMatch(file);
+    if (m == null || size <= 0) return null;
+    return CachedAudio(m[1]!, file, size, AudioQuality.values.byName(m[2]!));
   }
 
   String _path(String file) => '${dir!.path}${Platform.pathSeparator}$file';
@@ -77,7 +121,7 @@ class AudioCache extends ChangeNotifier {
     final c = _items.remove(id);
     if (c == null) return;
     _items[id] = c;
-    _save();
+    unawaited(_save());
   }
 
   bool _writing = false;
@@ -182,13 +226,23 @@ class AudioCache extends ChangeNotifier {
     }
   }
 
-  Future<void> _save() async {
-    if (dir == null) return;
-    try {
-      await _index.writeAsString(
-        jsonEncode([for (final c in _items.values) c.toJson()]),
-      );
-    } catch (_) {}
+  Future<void> _saves = Future.value();
+
+  /// Guarda el índice. Una escritura a la vez y por archivo aparte que
+  /// después se renombra: dos guardados juntos o un cierre a mitad ya no
+  /// dejan un índice roto.
+  Future<void> _save() {
+    if (dir == null) return Future.value();
+    return _saves = _saves.then((_) async {
+      try {
+        final tmp = File('${_index.path}.tmp');
+        await tmp.writeAsString(
+          jsonEncode([for (final c in _items.values) c.toJson()]),
+          flush: true,
+        );
+        await tmp.rename(_index.path);
+      } catch (_) {}
+    });
   }
 }
 

@@ -22,6 +22,7 @@
 | v1.50.0 | 2026-12-24 | Cortes a mitad de canción: la dirección se renueva sin parar la música; menos pedidos cuando YouTube frena; los equipos vuelven a verse tras un error de red | Publicada (b136) |
 | v1.51.0 | 2026-12-24 | La app no se redibuja con cada avance de la canción; avisos de la TV más grandes y en dos renglones | Publicada (b138) |
 | v1.52.0 | 2026-12-24 | La portada viaja de la tarjeta al álbum, al podcast y al reproductor | Publicada (b140) |
-| v1.53.0 | 2026-12-29 | Fase 1 completa (32 puntos): canciones guardadas, descargas con la app cerrada, sincronización de solo los cambios, canciones repetidas, estilos propios, TV con la última persona, y cada versión probada en un Android antes de publicarse | En PR |
+| v1.53.0 | 2026-12-29 | Fase 1 completa (32 puntos): canciones guardadas, descargas con la app cerrada, sincronización de solo los cambios, canciones repetidas, estilos propios, TV con la última persona, y cada versión probada en un Android antes de publicarse | Publicada (b145) |
+| v1.54.0 | 2026-12-31 | Estabilidad: reintento de arranque que suelta todo, registro de la PC que no se corta, caché de canciones que se recupera, actualización de Windows que no se traba, un solo Sonora con doble clic | En PR |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.

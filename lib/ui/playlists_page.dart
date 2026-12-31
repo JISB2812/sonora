@@ -8,7 +8,9 @@ import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
 import '../core/deep_link.dart';
+import '../core/deezer_import.dart';
 import '../core/spotify_import.dart';
+import '../core/weekly_discovery.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'profiles_page.dart' show askName;
 import 'artist_page.dart' show openArtist;
@@ -96,6 +98,17 @@ class PlaylistsPage extends StatelessWidget {
             enabled: tracks.isNotEmpty,
             onTap: () => _open(context, name, tracks),
           ),
+        ListTile(
+          leading: const IconPlate(Icons.auto_awesome),
+          title: const Text('Descubrimiento semanal'),
+          subtitle: const Text(
+            'Canciones que nunca escuchaste, nuevas cada lunes',
+          ),
+          enabled: lib.totalPlays > 0,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const WeeklyDiscoveryPage()),
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           'Tus listas (${lib.playlists.length})',
@@ -108,11 +121,23 @@ class PlaylistsPage extends StatelessWidget {
               'Creá una lista o importá tus playlists de Spotify con su enlace.',
             ),
           ),
+        if (lib.trashedPlaylists() case final trash when trash.isNotEmpty)
+          ListTile(
+            leading: const IconPlate(Icons.delete_outline),
+            title: const Text('Papelera de listas'),
+            subtitle: Text(
+              trash.length == 1
+                  ? '1 lista borrada, se puede recuperar'
+                  : '${trash.length} listas borradas, se pueden recuperar',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () =>
+                Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => const TrashPage())),
+          ),
         for (final l in lib.sortedPlaylists)
           ListTile(
-            leading: l.tracks.isEmpty
-                ? const IconPlate(Icons.queue_music)
-                : Artwork(l.tracks.first),
+            leading: PlaylistCover(l.tracks),
             title: Row(
               children: [
                 if (l.pinned)
@@ -215,6 +240,7 @@ class PlaylistMenu extends StatelessWidget {
               ),
             );
           case 'delete':
+            final messenger = ScaffoldMessenger.maybeOf(context);
             final ok = await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
@@ -222,7 +248,9 @@ class PlaylistMenu extends StatelessWidget {
                   '¿Borrar «${list.name}» (${list.tracks.length} canciones)?',
                 ),
                 content: const Text(
-                  'Las canciones siguen en tu biblioteca. No se puede deshacer.',
+                  'Las canciones siguen en tu biblioteca. La lista queda '
+                  '${Library.trashDays} días en la papelera, por si la querés '
+                  'recuperar.',
                 ),
                 actions: [
                   TextButton(
@@ -239,6 +267,15 @@ class PlaylistMenu extends StatelessWidget {
             if (ok == true) {
               lib.deletePlaylist(list);
               onDeleted?.call();
+              messenger?.showSnackBar(
+                SnackBar(
+                  content: Text('«${list.name}» está en la papelera.'),
+                  action: SnackBarAction(
+                    label: 'Deshacer',
+                    onPressed: () => lib.restorePlaylist(list.id),
+                  ),
+                ),
+              );
             }
         }
       },
@@ -697,7 +734,16 @@ class _ImportPageState extends State<ImportPage> {
       List<SongRef> songs;
       var missing = 0;
       var capped = false;
-      if (SpotifyImport.isSpotifyLink(input)) {
+      var from = 'Spotify';
+      if (DeezerImport.isDeezerLink(input)) {
+        from = 'Deezer';
+        final l = await DeezerImport.fetch(input);
+        name = l.name;
+        songs = l.songs;
+        if (l.capped) {
+          missing = l.total! - l.songs.length;
+        }
+      } else if (SpotifyImport.isSpotifyLink(input)) {
         final st = context.read<Settings>();
         final official = st.spotifyId.isNotEmpty && st.spotifySecret.isNotEmpty;
         final l = official
@@ -724,12 +770,13 @@ class _ImportPageState extends State<ImportPage> {
           if (mounted) setState(() => _progress = d / t);
         },
       );
-      lib.createPlaylist(name, tracks: tracks, source: 'Spotify');
+      lib.createPlaylist(name, tracks: tracks, source: from);
       if (!mounted) return;
       setState(
         () => _status =
             'Listo: "$name" con ${tracks.length} de ${songs.length} canciones.'
-            '${missing > 0 ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}'
+            '${missing > 0 && from == 'Deezer' ? ' Se leyeron las primeras ${DeezerImport.maxSongs}; quedaron $missing afuera.' : ''}'
+            '${missing > 0 && from == 'Spotify' ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}'
             '${capped ? ' Sin app de Spotify solo se leen las primeras 100: para la lista completa configura "Lista completa" abajo.' : ''}',
       );
     } catch (e) {
@@ -752,7 +799,7 @@ class _ImportPageState extends State<ImportPage> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Opción 1: en Spotify o YouTube Music abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
+          'Opción 1: en Spotify, Deezer o YouTube Music abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
           'La lista debe ser pública (Spotify no deja leer listas privadas sin iniciar sesión).\n\n'
           'Opción 2: pega una canción por línea ("Artista - Canción") o el contenido de un CSV '
           'exportado (por ejemplo con exportify.app).',
@@ -877,4 +924,161 @@ class _SpotifyAppTileState extends State<_SpotifyAppTile> {
       ),
     );
   }
+}
+
+/// Papelera de listas (plan 2 · 06.44): las borradas de los últimos días.
+class TrashPage extends StatelessWidget {
+  const TrashPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    final items = lib.trashedPlaylists();
+    final now = DateTime.now();
+    String left(DateTime at) {
+      final d =
+          Library.trashDays - now.difference(at).inDays.clamp(0, 9999).toInt();
+      return d <= 1 ? 'se borra mañana' : 'se borra en $d días';
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Papelera de listas'),
+        actions: [
+          if (items.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('¿Vaciar la papelera?'),
+                    content: Text(
+                      items.length == 1
+                          ? 'La lista se borra para siempre.'
+                          : 'Las ${items.length} listas se borran para siempre.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancelar'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Vaciar'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true) lib.emptyTrash();
+              },
+              child: const Text('Vaciar'),
+            ),
+        ],
+      ),
+      body: items.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'No hay listas borradas. Las que borres quedan acá '
+                  '${Library.trashDays} días.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : ListView(
+              children: [
+                for (final (at, l) in items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ListTile(
+                          leading: PlaylistCover(l.tracks),
+                          title: Text(l.name),
+                          subtitle: Text(
+                            '${l.tracks.length} canciones · ${left(at)}',
+                          ),
+                        ),
+                        // Debajo y no al costado: con letra grande no entran.
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              TextButton.icon(
+                                icon: const Icon(Icons.delete_forever_outlined),
+                                label: const Text('Borrar para siempre'),
+                                onPressed: () => lib.emptyTrash(l.id),
+                              ),
+                              FilledButton.tonal(
+                                onPressed: () {
+                                  lib.restorePlaylist(l.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '«${l.name}» volvió a tus listas.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Recuperar'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Descubrimiento semanal (plan 2 · 01.42).
+class WeeklyDiscoveryPage extends StatefulWidget {
+  const WeeklyDiscoveryPage({super.key});
+
+  @override
+  State<WeeklyDiscoveryPage> createState() => _WeeklyDiscoveryPageState();
+}
+
+class _WeeklyDiscoveryPageState extends State<WeeklyDiscoveryPage> {
+  late final Future<List<Track>> _list = WeeklyDiscovery.of(
+    context.read<Library>(),
+    context.read<MusicSource>(),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(),
+    body: FutureBuilder<List<Track>>(
+      future: _list,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 12),
+                Text('Armando tu descubrimiento de la semana…'),
+              ],
+            ),
+          );
+        }
+        return TrackListPage(
+          title: 'Descubrimiento semanal',
+          tracks: snap.data ?? const [],
+          empty:
+              'No pude armarla ahora. Revisá la conexión o escuchá un poco más '
+              'y volvé a probar.',
+        );
+      },
+    ),
+  );
 }

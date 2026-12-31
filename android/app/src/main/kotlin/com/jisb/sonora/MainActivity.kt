@@ -54,6 +54,8 @@ class MainActivity : AudioServiceActivity() {
                     "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
                     // Tipo de equipo: tv, tablet o phone.
                     "formFactor" -> result.success(formFactor())
+                    // Marca, para nombrar el equipo («TV TCL») en la red.
+                    "brand" -> result.success(Build.MANUFACTURER ?: "")
                     // Salida de audio actual, para el ecualizador automático.
                     "outputType" -> result.success(outputType())
                     // Widget de pantalla de inicio.

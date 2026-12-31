@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/music_source.dart';
+import '../core/versions.dart';
 import '../core/device_form.dart';
 import '../core/image_cache.dart';
 import 'kit/surface.dart';
@@ -73,8 +75,9 @@ class Artwork extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.75),
       ),
     );
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
     Widget img(String url, Widget onError) => Image(
-      image: CachedNetImage.of(url),
+      image: CachedNetImage.of(url, px: high ? null : px),
       fit: BoxFit.cover,
       gaplessPlayback: true,
       // Aparece con un fundido sobre el color de fondo.
@@ -100,16 +103,77 @@ class Artwork extends StatelessWidget {
         color: bg,
         child: high
             ? img(track.thumbHigh, img(track.thumb, fallback))
-            : img(
-                track.thumbFor(
-                  (size * MediaQuery.devicePixelRatioOf(context)).round(),
-                ),
-                img(track.thumb, fallback),
-              ),
+            : img(track.thumbFor(px), img(track.thumb, fallback)),
       ),
     );
     if (heroTag != null) art = Hero(tag: heroTag!, child: art);
     return art;
+  }
+}
+
+/// Canciones para el mosaico de una lista (plan 2 · 02.45): las primeras
+/// cuatro con portadas distintas. Con menos de cuatro, no hay mosaico.
+List<Track> mosaicPicks(List<Track> tracks) {
+  final seen = <String>{};
+  final out = <Track>[];
+  for (final t in tracks) {
+    if (seen.add(t.thumb)) out.add(t);
+    if (out.length == 4) return out;
+  }
+  return const [];
+}
+
+/// Portada de una lista: mosaico 2×2 si tiene al menos cuatro portadas
+/// distintas, si no la primera canción o el ícono.
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover(this.tracks, {super.key, this.size = 48});
+  final List<Track> tracks;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tracks.isEmpty) return const IconPlate(Icons.queue_music);
+    final four = mosaicPicks(tracks);
+    if (four.isEmpty) return Artwork(tracks.first, size: size);
+    final half = size / 2;
+    final sf = context.surface;
+    return ExcludeSemantics(
+      child: SurfaceClip(
+        radius: math.min(sf.tileRadius * 0.75, size * 0.16),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Wrap(
+            children: [for (final t in four) ClipRect(child: _Square(t, half))],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Square extends StatelessWidget {
+  const _Square(this.track, this.size);
+  final Track track;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return Container(
+      width: size,
+      height: size,
+      color: placeholderColor(
+        track.artist.isEmpty ? track.title : track.artist,
+        Theme.of(context).brightness,
+      ),
+      child: Image(
+        image: CachedNetImage.of(track.thumbFor(px), px: px),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    );
   }
 }
 
@@ -318,6 +382,8 @@ class TrackTile extends StatelessWidget {
                         pickStyle(context, [track]);
                       case 'hide':
                         hideTrackOrArtist(context, track);
+                      case 'versions':
+                        showVersions(context, track);
                     }
                   },
                   itemBuilder: (_) => [
@@ -349,6 +415,10 @@ class TrackTile extends StatelessWidget {
                       const PopupMenuItem(
                         value: 'style',
                         child: Text('Poner estilo'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'versions',
+                        child: Text('Otras versiones'),
                       ),
                     ],
                     const PopupMenuItem(
@@ -832,5 +902,110 @@ Future<void> hideTrackOrArtist(BuildContext context, Track t) async {
         ? 'No vas a ver «${t.title}» en radios ni sugerencias'
         : 'No vas a ver a ${t.artist} en radios ni sugerencias',
     () => lib.block(kind, value, on: false),
+  );
+}
+
+/// Otras versiones de una canción (en vivo, acústica, remix…), para
+/// escucharla de otra forma (plan 2 · 01.44).
+Future<void> showVersions(BuildContext context, Track track) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => VersionsSheet(track: track),
+    );
+
+class VersionsSheet extends StatefulWidget {
+  const VersionsSheet({super.key, required this.track});
+  final Track track;
+
+  @override
+  State<VersionsSheet> createState() => _VersionsSheetState();
+}
+
+class _VersionsSheetState extends State<VersionsSheet> {
+  late final Future<List<SongVersion>> _found = _search();
+
+  Future<List<SongVersion>> _search() async {
+    final src = context.read<MusicSource>();
+    final t = widget.track;
+    final q = '${Versions.base(t.title)} ${t.artist}'.trim();
+    final results = await Future.wait([
+      src.searchAside(q).catchError((Object _) => <Track>[]),
+      src.searchAside('$q en vivo').catchError((Object _) => <Track>[]),
+    ]);
+    return Versions.among(t, [...results[0], ...results[1]]);
+  }
+
+  void _play(Track v) {
+    final p = context.read<PlayerController>();
+    // Si es la que suena, se cambia en el lugar y la cola sigue igual.
+    if (sameSong(p.current, widget.track)) {
+      p.playNext(v);
+      unawaited(p.next());
+    } else {
+      unawaited(p.playTrack(v, from: 'Otras versiones'));
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      ),
+      child: FutureBuilder<List<SongVersion>>(
+        future: _found,
+        builder: (context, snap) {
+          final title = Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Otras versiones de «${widget.track.title}»',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          );
+          if (snap.connectionState != ConnectionState.done) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              ],
+            );
+          }
+          final list = snap.data ?? const [];
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              title,
+              if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No encontré otras versiones de esta canción.'),
+                ),
+              for (final v in list)
+                ListTile(
+                  leading: Artwork(v.track),
+                  title: Text(v.track.title),
+                  subtitle: Text(
+                    [
+                      v.kind,
+                      v.track.artist,
+                      if (v.track.durationSec > 0)
+                        fmtDuration(v.track.duration),
+                    ].join(' · '),
+                  ),
+                  trailing: const Icon(Icons.play_arrow),
+                  onTap: () => _play(v.track),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
   );
 }

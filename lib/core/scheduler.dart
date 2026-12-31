@@ -102,6 +102,13 @@ class Scheduler {
     tasks.clear();
   }
 
+  /// Vuelve a aceptar tareas después de [stop] (un arranque que falló y se
+  /// reintenta sin cerrar la app).
+  void restart() {
+    _stopped = false;
+    _arm();
+  }
+
   bool _can(ScheduledTask t) =>
       !(t.needsNet && !online()) && !(t.pauseWhenSaving && Power.saving.value);
 

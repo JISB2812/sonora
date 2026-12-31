@@ -61,7 +61,11 @@ function Probar($nombre) {
     $script:fallas++
     Write-Output "::error title=Windows $nombre::el proceso vive pero la ventana nunca aparece (${Espera} s)"
   } else {
-    Write-Output "::notice title=Windows $nombre::ventana visible en $visible s; memoria $([int]($p.WorkingSet64/1MB)) MB"
+    $mem = [int]($p.WorkingSet64/1MB)
+    Write-Output "::notice title=Windows $nombre::ventana visible en $visible s; memoria $mem MB"
+    # Presupuesto (plan 2 · 12.33): aviso, no frena la versión.
+    if ($visible -gt 10) { Write-Output "::warning title=Windows $nombre::tardó $visible s en mostrar la ventana (presupuesto 10 s)" }
+    if ($mem -gt 350) { Write-Output "::warning title=Windows $nombre::usa $mem MB (presupuesto 350 MB)" }
   }
   # Cerrar la ventana como una persona: tiene que apagarse en orden, soltar el
   # puerto y anotar que terminó bien.
@@ -106,6 +110,11 @@ Cerrar
 Remove-Item -Recurse -Force $datos -ErrorAction SilentlyContinue
 
 Probar '1-primera-vez'
+# Al cerrarla anota el tamaño y el lugar de la ventana para la próxima vez.
+if (-not (Get-ItemProperty 'HKCU:\Software\Sonora' -Name WindowPlacement -ErrorAction SilentlyContinue)) {
+  $fallas++
+  Write-Output '::error title=Windows ventana::no se guardó el tamaño de la ventana al cerrar'
+}
 Probar '2-segunda-vez'
 
 # Un apagón o un cierre forzado deja los ajustes llenos de ceros.
@@ -117,5 +126,22 @@ Get-ChildItem $datos -Filter 'sonora.db*' | Remove-Item -Force
 [IO.File]::WriteAllBytes("$datos\sonora.db", [Text.Encoding]::UTF8.GetBytes('esto no es una base' * 200))
 Get-ChildItem $datos -Filter '*.secure' | ForEach-Object { [IO.File]::WriteAllBytes($_.FullName, (New-Object byte[] 64)) }
 Probar '4-datos-danados'
+
+# Dos clics seguidos: la segunda espera a que la primera muestre su ventana,
+# la trae al frente y se cierra sola. Dos a la vez pelean por los archivos.
+$a = Start-Process $app -PassThru
+Start-Sleep -Milliseconds 300
+$b = Start-Process $app -PassThru
+[void]$a.Handle; [void]$b.Handle
+if (-not $b.WaitForExit(20000)) {
+  $fallas++
+  Write-Output '::error title=Windows 5-doble-clic::quedaron dos Sonora abiertas'
+} elseif ($a.HasExited) {
+  $fallas++
+  Write-Output "::error title=Windows 5-doble-clic::la primera se cerró con código $($a.ExitCode)"
+} else {
+  Write-Output '::notice title=Windows 5-doble-clic::una sola Sonora, la segunda se cerró sola'
+}
+Cerrar
 
 if ($fallas) { exit 1 }

@@ -850,12 +850,35 @@ class LibraryDb {
     return true;
   }
 
-  /// Borra lo vencido hace más de una semana.
-  int cachePrune() {
+  /// Copia completa y compacta de la base en [path] (plan 2 · 06.57), para
+  /// revisarla con otra herramienta si algo falla. No incluye las claves,
+  /// que no viven acá.
+  Future<List<int>?> exportCopy() => platform.exportBytes(db);
+
+  /// Páginas guardadas (panel de privacidad).
+  int cacheCount() =>
+      db.select('SELECT count(*) n FROM cache').first['n'] as int;
+
+  /// Borra todas las páginas guardadas.
+  void cacheClear() => db.execute('DELETE FROM cache');
+
+  /// Páginas guardadas como mucho (plan 2 · 06.39): las más viejas se van.
+  static const cacheMaxRows = 3000;
+
+  /// Borra lo vencido hace más de una semana y, si quedan demasiadas, las
+  /// pedidas hace más tiempo.
+  int cachePrune({int maxRows = cacheMaxRows}) {
     db.execute('DELETE FROM cache WHERE fetched + ttl < ?', [
       DateTime.now().subtract(const Duration(days: 7)).millisecondsSinceEpoch,
     ]);
-    return db.updatedRows;
+    var n = db.updatedRows;
+    db.execute(
+      'DELETE FROM cache WHERE key IN (SELECT key FROM cache '
+      'ORDER BY fetched DESC LIMIT -1 OFFSET ?)',
+      [maxRows],
+    );
+    n += db.updatedRows;
+    return n;
   }
 
   // --- Fuentes de audio (para ordenar la escalera por fiabilidad) ---

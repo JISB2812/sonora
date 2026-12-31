@@ -140,6 +140,9 @@ ThemeData _theme(
       titleTextStyle: text.titleLarge?.copyWith(color: s.text),
     ),
     listTileTheme: ListTileThemeData(
+      // Filas de al menos 56 dp en la TV (plan 2 · 04.54): se apuntan
+      // mejor con el control desde lejos.
+      minTileHeight: tv ? 56 : null,
       selectedColor: s.accent,
       iconColor: s.muted,
       shape: s.shape(s.tileRadius),
@@ -317,7 +320,9 @@ ThemeData _theme(
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        // Atrás predictivo de Android 14+ (plan 2 · 04.51); sin el gesto,
+        // la misma transición de siempre.
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
       },
     ),

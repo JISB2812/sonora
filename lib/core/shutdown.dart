@@ -17,6 +17,19 @@ class Shutdown {
   static void add(String name, FutureOr<void> Function() close) =>
       _steps.add((name, close));
 
+  /// Agrega un paso justo antes de [anchor] (o al final si no está).
+  static void addBefore(
+    String anchor,
+    String name,
+    FutureOr<void> Function() close,
+  ) {
+    final i = _steps.indexWhere((s) => s.$1 == anchor);
+    _steps.insert(i < 0 ? _steps.length : i, (name, close));
+  }
+
+  /// Nombres de los pasos, en el orden en que se cierran.
+  static List<String> get names => [for (final s in _steps) s.$1];
+
   static Future<void> run() => _running ??= _run();
 
   static Future<void> _run() async {

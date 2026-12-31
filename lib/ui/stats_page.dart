@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'kit/components.dart';
 
 import '../core/library.dart';
+import '../core/session_summary.dart';
 import '../core/story.dart';
 import 'artist_page.dart';
 
@@ -38,6 +39,18 @@ class StatsPage extends StatelessWidget {
             _Stat('No cargaron', '${lib.loadErrors}'),
           ],
         ),
+        if (lib.current case final p?)
+          if (ListenSession.last(lib.db.recentPlays(p.id, limit: 300))
+              case final s?)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.timelapse),
+                title: const Text('Tu última sesión'),
+                subtitle: Text(s.describe(DateTime.now())),
+              ),
+            ),
         const SizedBox(height: 16),
         _Story(lib),
         _Achievements(lib.totalPlays),

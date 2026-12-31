@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'kit/tokens.dart';
 
 import '../core/lyrics.dart';
+import '../core/lyrics_offset.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
@@ -29,6 +30,58 @@ class _LyricsViewState extends State<LyricsView> {
   List<String>? _tr;
   bool _translating = false;
   bool _canTranslate = false;
+
+  /// Corrección de sincronía de esta canción (06.53).
+  Duration _offset = Duration.zero;
+
+  Future<void> _loadOffset() async {
+    final id = widget.track.id;
+    final d = await LyricsOffset.of(id);
+    if (mounted && widget.track.id == id) setState(() => _offset = d);
+  }
+
+  void _nudge(Duration by) {
+    final d = by == Duration.zero ? Duration.zero : _offset + by;
+    final clamped = d > LyricsOffset.limit
+        ? LyricsOffset.limit
+        : (d < -LyricsOffset.limit ? -LyricsOffset.limit : d);
+    setState(() => _offset = clamped);
+    LyricsOffset.set(widget.track.id, clamped);
+  }
+
+  Widget _offsetBar() => Positioned(
+    left: 4,
+    top: 4,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Atrasar la letra medio segundo',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.remove_circle_outline, size: 20),
+            onPressed: () => _nudge(-LyricsOffset.step),
+          ),
+          if (_offset != Duration.zero)
+            TextButton(
+              onPressed: () => _nudge(Duration.zero),
+              child: Text(
+                'Letra ${LyricsOffset.label(_offset)}',
+                semanticsLabel:
+                    'Letra corrida ${LyricsOffset.label(_offset)}. Tocar para volver a como venía',
+              ),
+            ),
+          IconButton(
+            tooltip: 'Adelantar la letra medio segundo',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.add_circle_outline, size: 20),
+            onPressed: () => _nudge(LyricsOffset.step),
+          ),
+        ],
+      ),
+    ),
+  );
 
   Future<void> _translate(Lyrics l) async {
     if (_tr != null) return setState(() => _tr = null);
@@ -82,6 +135,7 @@ class _LyricsViewState extends State<LyricsView> {
   void initState() {
     super.initState();
     _future = context.read<LyricsService>().get(widget.track);
+    _loadOffset();
   }
 
   @override
@@ -91,6 +145,8 @@ class _LyricsViewState extends State<LyricsView> {
       _future = context.read<LyricsService>().get(widget.track);
       _lastIndex = -1;
       _tr = null;
+      _offset = Duration.zero;
+      _loadOffset();
     }
   }
 
@@ -174,9 +230,9 @@ class _LyricsViewState extends State<LyricsView> {
             ),
           );
         }
-        final pos = context.select<PlayerController, Duration>(
-          (p) => p.position,
-        );
+        final pos =
+            context.select<PlayerController, Duration>((p) => p.position) +
+            _offset;
         var current = -1;
         for (var i = 0; i < l.synced.length; i++) {
           if (l.synced[i].time <= pos) current = i;
@@ -186,44 +242,49 @@ class _LyricsViewState extends State<LyricsView> {
         }
         _follow(current);
         final tr = _tr;
-        return _withTranslate(
-          l,
-          LayoutBuilder(
-            builder: (context, box) => _fade(
-              // Todas las líneas armadas: al abrir a mitad de canción se puede
-              // ir directo a la que suena.
-              SingleChildScrollView(
-                controller: _scroll,
-                padding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: box.maxHeight * 0.4,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (i, line) in l.synced.indexed)
-                      InkWell(
-                        key: _keys[i],
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () =>
-                            context.read<PlayerController>().seek(line.time),
-                        child: _Line(
-                          line.text.isEmpty ? '♪' : line.text,
-                          translated:
-                              tr != null &&
-                                  i < tr.length &&
-                                  tr[i].isNotEmpty &&
-                                  tr[i] != line.text
-                              ? tr[i]
-                              : null,
-                          size: wide ? 32 : 26,
-                          state: (i - current).sign,
-                          progress: i == current && !context.reduceMotion
-                              ? _sung(l.synced, i, pos)
-                              : null,
+        return _withOffset(
+          _withTranslate(
+            l,
+            LayoutBuilder(
+              builder: (context, box) => _fade(
+                // Todas las líneas armadas: al abrir a mitad de canción se puede
+                // ir directo a la que suena.
+                SingleChildScrollView(
+                  controller: _scroll,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: box.maxHeight * 0.4,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, line) in l.synced.indexed)
+                        InkWell(
+                          key: _keys[i],
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => context.read<PlayerController>().seek(
+                            line.time - _offset < Duration.zero
+                                ? Duration.zero
+                                : line.time - _offset,
+                          ),
+                          child: _Line(
+                            line.text.isEmpty ? '♪' : line.text,
+                            translated:
+                                tr != null &&
+                                    i < tr.length &&
+                                    tr[i].isNotEmpty &&
+                                    tr[i] != line.text
+                                ? tr[i]
+                                : null,
+                            size: wide ? 32 : 26,
+                            state: (i - current).sign,
+                            progress: i == current && !context.reduceMotion
+                                ? _sung(l.synced, i, pos)
+                                : null,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -232,6 +293,14 @@ class _LyricsViewState extends State<LyricsView> {
       },
     );
   }
+
+  /// Con letra sincronizada, los botones para corregir su sincronía.
+  Widget _withOffset(Widget child) => Stack(
+    children: [
+      Positioned.fill(child: child),
+      _offsetBar(),
+    ],
+  );
 
   /// Cuánto de la línea ya se cantó (0 a 1).
   static double _sung(List<LyricLine> all, int i, Duration pos) {

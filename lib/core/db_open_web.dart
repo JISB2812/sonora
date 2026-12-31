@@ -27,3 +27,6 @@ CommonDatabase openMemory() {
   if (s == null) throw StateError('SQLite web no cargado');
   return s.openInMemory();
 }
+
+/// En la web no hay archivos sueltos para copiar.
+Future<List<int>?> exportBytes(CommonDatabase db) async => null;

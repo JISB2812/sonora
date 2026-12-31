@@ -113,7 +113,8 @@
   "q": "Cola colaborativa: invitados agregan canciones desde su celular con QR.",
   "w": "Caso real de reuniones; usa Connect ya existente.",
   "h": "QR con IP:47813/party; página web mínima servida por la app; cola con autor.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
@@ -277,7 +278,8 @@
   "q": "Lista automática de 30 canciones nuevas cada lunes por perfil.",
   "w": "Retención: motivo para volver.",
   "h": "Generador con radio de 5 artistas top no escuchados en 30 días.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
@@ -301,7 +303,8 @@
   "q": "En una canción, ver «otras versiones» (en vivo, acústica, remix) y cambiar.",
   "w": "YouTube tiene muchas versiones; hoy se elige a ciegas.",
   "h": "Búsqueda YTM por título normalizado; agrupación por duración/canal.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
@@ -450,7 +453,8 @@
   "q": "Al pausar >30 min, guardar «Sesión de hoy: 42 min, 12 canciones».",
   "w": "Refuerza el hábito y alimenta estadísticas.",
   "h": "Evento sessionEnd en Library.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
@@ -817,7 +821,8 @@
   "q": "Portada de lista = mosaico 2×2 de sus canciones si no tiene imagen.",
   "w": "Listas sin imagen se ven vacías.",
   "h": "Composición en caché al guardar la lista.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 1,
@@ -1485,7 +1490,8 @@
   "q": "Medir frames >16 ms en animaciones clave.",
   "w": "Animaciones lentas en TV de 32 bits.",
   "h": "FrameTiming en modo perfil; reporte en Diag.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 2,
@@ -1724,7 +1730,8 @@
   "q": "Play/pausa/siguiente del teclado funcionan con la app minimizada.",
   "w": "Uso de escritorio esperado.",
   "h": "SMTC vía plugin o hotkey_manager.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1761,7 +1768,8 @@
   "q": "Barra de título propia, recordar tamaño/posición, modo compacto.",
   "w": "Calidad de app de escritorio.",
   "h": "window_manager + bitsdojo-like title bar.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1870,7 +1878,8 @@
   "q": "Miniaturas en barra de tareas con botones.",
   "w": "Integración nativa.",
   "h": "ITaskbarList3 thumb buttons vía plugin.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1882,7 +1891,8 @@
   "q": "Animación de vuelta predictiva.",
   "w": "Experiencia nativa moderna.",
   "h": "android:enableOnBackInvokedCallback + PopScope.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1919,7 +1929,8 @@
   "q": "48 dp en táctil y 56 dp en TV.",
   "w": "Accesibilidad y precisión.",
   "h": "Lint de componente kit.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1943,7 +1954,8 @@
   "q": "cacheWidth/cacheHeight en todas las Image.",
   "w": "Memoria en TV 32 bits (1–1,5 GB).",
   "h": "Helper SonoraImage.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1979,7 +1991,8 @@
   "q": "Medir fps en listas de 1.000 canciones.",
   "w": "Regresiones silenciosas.",
   "h": "integration_test con traceAction.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -2409,7 +2422,8 @@
   "q": "Al arrancar, corregir settings inválidos.",
   "w": "Evita estados rotos tras actualizar.",
   "h": "SettingsMigrator con versión.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 4,
@@ -2741,7 +2755,8 @@
   "q": "Tope configurable (MB) para caché de páginas y audio.",
   "w": "Equipos con poco espacio.",
   "h": "Medición y poda LRU.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2801,7 +2816,8 @@
   "q": "Listas borradas 30 días recuperables.",
   "w": "Seguridad ante errores.",
   "h": "Columna deleted_at.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2825,7 +2841,8 @@
   "q": "Exportar historial y listas.",
   "w": "Propiedad de los datos.",
   "h": "Exportador por tabla.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2837,7 +2854,8 @@
   "q": "Verificar integridad de archivos de respaldo.",
   "w": "Restauraciones fallidas silenciosas.",
   "h": "SHA-256 dentro del respaldo.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2909,7 +2927,8 @@
   "q": "Guardar ajuste manual de sincronía.",
   "w": "Letras desfasadas.",
   "h": "Columna lyrics_offset_ms.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -2957,7 +2976,8 @@
   "q": "Exportar DB desde Ajustes › Avanzado.",
   "w": "Diagnóstico remoto.",
   "h": "Compartir archivo .db.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,
@@ -3081,7 +3101,8 @@
   "q": "Cierra 07.11: overlay de medios de Windows.",
   "w": "Controles nativos de teclado y bandeja.",
   "h": "smtc_windows plugin.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 6,
@@ -3118,7 +3139,8 @@
   "q": "Listas públicas de otros servicios.",
   "w": "Cierra 07.05.",
   "h": "Parsers de páginas públicas; buscar en YTM.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 6,
@@ -3806,7 +3828,8 @@
   "q": "Verificar manifest esperado por tipo.",
   "w": "Permisos de más por error.",
   "h": "aapt2 dump permissions en CI.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 7,
@@ -3975,7 +3998,8 @@
   "q": "Instalar en silencio y abrir.",
   "w": "Instalador roto.",
   "h": "Paso en CI windows.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.43"
  },
  {
   "c": 8,
@@ -4141,7 +4165,8 @@
   "q": "Resumen de qué datos se guardan y dónde, con botones de borrado.",
   "w": "Transparencia.",
   "h": "Pantalla en Ajustes › Privacidad.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 8,
@@ -5287,7 +5312,8 @@
   "q": "Explicar el control remoto (OK, atrás, menú).",
   "w": "Usuarios de TV no saben atajos.",
   "h": "Pantalla de 1 paso en TV.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 10,
@@ -5335,7 +5361,8 @@
   "q": "«TV del living» en vez de modelo.",
   "w": "Identificar equipos.",
   "h": "Renombrar en Dispositivos.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 10,
@@ -5619,7 +5646,8 @@
   "q": "Arranque <3 s TV, APK <32 MB, RAM <350 MB.",
   "w": "Evitar degradación.",
   "h": "Umbrales en CI.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 11,
