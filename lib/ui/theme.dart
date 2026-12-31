@@ -140,6 +140,9 @@ ThemeData _theme(
       titleTextStyle: text.titleLarge?.copyWith(color: s.text),
     ),
     listTileTheme: ListTileThemeData(
+      // Filas de al menos 56 dp en la TV (plan 2 · 04.54): se apuntan
+      // mejor con el control desde lejos.
+      minTileHeight: tv ? 56 : null,
       selectedColor: s.accent,
       iconColor: s.muted,
       shape: s.shape(s.tileRadius),

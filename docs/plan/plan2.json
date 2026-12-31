@@ -1928,7 +1928,8 @@
   "q": "48 dp en táctil y 56 dp en TV.",
   "w": "Accesibilidad y precisión.",
   "h": "Lint de componente kit.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 3,
