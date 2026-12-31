@@ -33,6 +33,7 @@ import 'core/audio_cache.dart';
 import 'core/audio_proxy.dart';
 import 'core/auto_downloads.dart';
 import 'core/net_pool.dart';
+import 'core/jank.dart';
 import 'core/shutdown.dart';
 import 'core/downloads.dart';
 import 'core/image_cache.dart';
@@ -153,6 +154,8 @@ Future<void> _start(Stopwatch launch, int gen) async {
   final library = Library();
   await library.load();
   if (!kIsWeb) {
+    JankMeter.instance.start();
+    Shutdown.add('fluidez', JankMeter.instance.stop);
     Shutdown.add('tareas', Scheduler.instance.stop);
     Shutdown.add('proxy de audio', AudioProxy.instance.close);
     Shutdown.add('base de datos', library.db.close);

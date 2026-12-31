@@ -1490,7 +1490,8 @@
   "q": "Medir frames >16 ms en animaciones clave.",
   "w": "Animaciones lentas en TV de 32 bits.",
   "h": "FrameTiming en modo perfil; reporte en Diag.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 2,
