@@ -51,7 +51,9 @@ class MediaCommands {
 
 /// Controles multimedia de Windows (plan 2 · 04.38 y 07.27): las teclas de
 /// reproducir, pausar, siguiente y anterior funcionan aunque Sonora esté
-/// minimizada, y el panel de volumen de Windows muestra qué suena.
+/// minimizada, el panel de volumen de Windows muestra qué suena y la
+/// miniatura de la barra de tareas trae anterior, reproducir y siguiente
+/// (04.50).
 class WindowsMedia {
   WindowsMedia(this.player, this.commands);
 

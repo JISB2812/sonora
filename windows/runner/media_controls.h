@@ -10,8 +10,9 @@
 
 // Controles multimedia de Windows (System Media Transport Controls): las
 // teclas de reproducir, pausar, siguiente y anterior funcionan aunque Sonora
-// esté minimizada o en segundo plano, y el panel de volumen de Windows
-// muestra la canción. Canal «sonora/windows».
+// esté minimizada o en segundo plano, el panel de volumen de Windows
+// muestra la canción y la miniatura de la barra de tareas tiene botones de
+// anterior, reproducir/pausa y siguiente. Canal «sonora/windows».
 //
 // Dart → nativo: «media» con {title, artist, playing, active}.
 // Nativo → Dart: «mediaButton» con "play", "pause", "toggle", "next",
