@@ -964,6 +964,7 @@ class Library extends ChangeNotifier {
 
   void addToPlaylist(Playlist l, Track t) {
     if (l.tracks.contains(t)) return;
+    Haptics.success();
     l.tracks.add(t);
     l.added[t.id] = DateTime.now().millisecondsSinceEpoch;
     _savePlaylists();

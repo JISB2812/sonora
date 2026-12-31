@@ -1468,7 +1468,8 @@
   "q": "Patrones distintos para éxito, error y selección.",
   "w": "Feedback no visual.",
   "h": "haptics.dart con 3 patrones.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 2,
