@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'kit/help.dart';
+
 import 'package:provider/provider.dart';
 
 import '../core/player_controller.dart';
@@ -66,9 +69,18 @@ class SoundControls extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Sonido',
-          style: text.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Sonido',
+                style: text.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            Helps.sound,
+          ],
         ),
         const SizedBox(height: 12),
         if (!kIsWeb) ...[

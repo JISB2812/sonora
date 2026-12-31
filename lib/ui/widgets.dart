@@ -111,6 +111,133 @@ class Artwork extends StatelessWidget {
   }
 }
 
+/// Nota personal sobre una canción (plan 2 · 06.41): solo la ve la
+/// persona que la escribe, y viaja con su perfil.
+Future<void> editNote(BuildContext context, Track track) async {
+  final lib = context.read<Library>();
+  final c = TextEditingController(text: lib.noteOf(track) ?? '');
+  final saved = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Nota sobre «${track.title}»'),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        maxLines: 5,
+        minLines: 2,
+        maxLength: Library.noteMax,
+        decoration: const InputDecoration(
+          hintText: 'Por ejemplo: la del cumpleaños de mi abuela',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(c.text),
+          child: const Text('Guardar'),
+        ),
+      ],
+    ),
+  );
+  c.dispose();
+  if (saved == null) return;
+  lib.setNote(track, saved);
+}
+
+/// Etiquetas propias de una canción (plan 2 · 06.42), como «para correr».
+Future<void> editTags(BuildContext context, Track track) =>
+    showDialog<void>(context: context, builder: (_) => _TagsDialog(track));
+
+class _TagsDialog extends StatefulWidget {
+  const _TagsDialog(this.track);
+  final Track track;
+
+  @override
+  State<_TagsDialog> createState() => _TagsDialogState();
+}
+
+class _TagsDialogState extends State<_TagsDialog> {
+  late final Library _lib = context.read<Library>();
+  late final Set<String> _all = _lib.tags.keys.toSet();
+  late final Set<String> _on = _lib.tagsOf(widget.track);
+  final _c = TextEditingController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _add() {
+    final v = _c.text.trim();
+    if (v.isEmpty) return;
+    setState(() {
+      _all.add(v);
+      _on.add(v);
+      _c.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Etiquetas de «${widget.track.title}»'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_all.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in _all.toList()..sort())
+                  FilterChip(
+                    label: Text(t),
+                    selected: _on.contains(t),
+                    onSelected: (v) =>
+                        setState(() => v ? _on.add(t) : _on.remove(t)),
+                  ),
+              ],
+            ),
+          TextField(
+            controller: _c,
+            maxLength: Library.tagMax,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _add(),
+            decoration: InputDecoration(
+              labelText: 'Etiqueta nueva',
+              hintText: 'Por ejemplo: para correr',
+              suffixIcon: IconButton(
+                tooltip: 'Agregar etiqueta',
+                icon: const Icon(Icons.add),
+                onPressed: _add,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final pending = _c.text.trim();
+          _lib.setTags(widget.track, {..._on, if (pending.isNotEmpty) pending});
+          Navigator.of(context).pop();
+        },
+        child: const Text('Guardar'),
+      ),
+    ],
+  );
+}
+
 /// Canciones para el mosaico de una lista (plan 2 · 02.45): las primeras
 /// cuatro con portadas distintas. Con menos de cuatro, no hay mosaico.
 List<Track> mosaicPicks(List<Track> tracks) {
@@ -384,6 +511,10 @@ class TrackTile extends StatelessWidget {
                         hideTrackOrArtist(context, track);
                       case 'versions':
                         showVersions(context, track);
+                      case 'note':
+                        editNote(context, track);
+                      case 'tags':
+                        editTags(context, track);
                     }
                   },
                   itemBuilder: (_) => [
@@ -421,6 +552,18 @@ class TrackTile extends StatelessWidget {
                         child: Text('Otras versiones'),
                       ),
                     ],
+                    const PopupMenuItem(
+                      value: 'tags',
+                      child: Text('Etiquetas'),
+                    ),
+                    PopupMenuItem(
+                      value: 'note',
+                      child: Text(
+                        lib.noteOf(track) == null
+                            ? 'Agregar nota'
+                            : 'Ver o cambiar nota',
+                      ),
+                    ),
                     const PopupMenuItem(
                       value: 'share',
                       child: Text('Compartir'),

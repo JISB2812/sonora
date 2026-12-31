@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+
+import 'kit/help.dart';
+
 import 'package:provider/provider.dart';
 
 import '../core/connect_service.dart';
@@ -22,7 +25,10 @@ class PartyPage extends StatelessWidget {
     final ready = ip.isNotEmpty && port > 0;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Modo fiesta')),
+      appBar: AppBar(
+        title: const Text('Modo fiesta'),
+        actions: const [Helps.party],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
