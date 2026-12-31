@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/csv_export.dart';
 import '../core/audio_cache.dart';
 import '../core/device_form.dart';
 import '../core/power.dart';
@@ -790,6 +791,14 @@ class _ProfilesSection extends StatelessWidget {
             subtitle: const Text('Reemplaza lo de este equipo por la copia'),
             onTap: () => _restoreBackup(context),
           ),
+          ListTile(
+            leading: const Icon(Icons.table_view_outlined),
+            title: const Text('Exportar a planilla (CSV)'),
+            subtitle: const Text(
+              'Historial, favoritas y listas de este perfil, para Excel u otra app',
+            ),
+            onTap: () => _exportCsv(context),
+          ),
         ],
       ],
     );
@@ -834,6 +843,42 @@ Future<void> _exportBackup(BuildContext context) async {
   } catch (e) {
     m.showSnackBar(SnackBar(content: Text('No se pudo guardar la copia: $e')));
   }
+}
+
+/// Planilla con lo del perfil actual (plan 2 · 06.46).
+Future<void> _exportCsv(BuildContext context) async {
+  final m = ScaffoldMessenger.of(context);
+  final lib = context.read<Library>();
+  final p = lib.current;
+  if (p == null) return;
+  try {
+    final text = CsvExport.build(
+      plays: lib.db.recentPlays(p.id, limit: 50000),
+      favorites: lib.favorites,
+      playlists: lib.playlists,
+    );
+    final d = DateTime.now().toIso8601String().substring(0, 10);
+    final uri = await FilePicker.saveFile(
+      dialogTitle: 'Guardar planilla de Sonora',
+      fileName: 'sonora-${_fileSafe(p.name)}-$d.csv',
+      bytes: Uint8List.fromList(utf8.encode(text)),
+      mimeType: 'text/csv',
+    );
+    if (uri == null) return;
+    m.showSnackBar(const SnackBar(content: Text('Planilla guardada')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
+  }
+}
+
+/// Nombre de perfil apto para un nombre de archivo.
+String _fileSafe(String s) {
+  final t = s.trim().toLowerCase().replaceAll(
+    RegExp(r'[^\p{L}\p{N}]+', unicode: true),
+    '-',
+  );
+  final c = t.replaceAll(RegExp(r'^-+|-+$'), '');
+  return c.isEmpty ? 'perfil' : c;
 }
 
 Future<void> _restoreBackup(BuildContext context) async {

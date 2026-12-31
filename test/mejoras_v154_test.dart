@@ -8,9 +8,12 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sonora/core/csv_export.dart';
 import 'package:sonora/core/deezer_import.dart';
 import 'package:sonora/core/device_form.dart';
 import 'package:sonora/core/library.dart';
+import 'package:sonora/core/models.dart';
+import 'package:sonora/core/spotify_import.dart';
 import 'package:sonora/core/settings.dart';
 import 'package:sonora/ui/welcome_page.dart';
 
@@ -287,6 +290,60 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(tvRemoteHints.first.$2), findsNothing);
+    });
+  });
+  group('exportar a CSV (06.46)', () {
+    const a = Track(
+      id: 'abc123def45',
+      title: 'Gracias a la vida',
+      artist: 'Violeta Parra',
+      durationSec: 260,
+    );
+    const b = Track(
+      id: 'zzz123def45',
+      title: 'Hola, "mundo"',
+      artist: '=Raro',
+      durationSec: 0,
+    );
+
+    test('arma una planilla legible y que se vuelve a importar', () {
+      final list = Playlist('p1', 'Viaje', [a, b])
+        ..added['abc123def45'] = DateTime(2026, 12, 1).millisecondsSinceEpoch;
+      final csv = CsvExport.build(
+        plays: [(DateTime(2026, 12, 30, 21, 5), a)],
+        favorites: [a],
+        playlists: [list],
+      );
+      expect(csv.startsWith('\uFEFF'), isTrue, reason: 'acentos en Excel');
+      final lines = csv.trim().split('\r\n');
+      expect(lines, hasLength(5));
+      expect(lines[1], startsWith('Favorita,,Gracias a la vida,Violeta Parra'));
+      expect(
+        lines[1],
+        endsWith('https://music.youtube.com/watch?v=abc123def45'),
+      );
+      expect(lines[2], contains('2026-12-01T00:00:00'));
+      // Comas y comillas entre comillas; lo que parece fórmula, apagado.
+      expect(lines[3], contains('"Hola, ""mundo"""'));
+      expect(lines[3], contains(",'=Raro,"));
+      expect(lines[4], startsWith('Escuchada,,'));
+      expect(lines[4], contains('2026-12-30T21:05:00'));
+
+      final back = SpotifyImport.parseText(csv);
+      expect(
+        [for (final s in back) s.query],
+        [
+          'Gracias a la vida Violeta Parra',
+          'Gracias a la vida Violeta Parra',
+          'Hola, "mundo" =Raro',
+          'Gracias a la vida Violeta Parra',
+        ],
+      );
+    });
+
+    test('vacío: solo los títulos', () {
+      final csv = CsvExport.build(plays: [], favorites: [], playlists: []);
+      expect(csv.trim().split('\r\n'), hasLength(1));
     });
   });
 }
