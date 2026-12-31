@@ -2795,7 +2795,8 @@
   "q": "Tags libres (ej. «para correr»).",
   "w": "Organización flexible.",
   "h": "tags + track_tags.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.55"
  },
  {
   "c": 5,

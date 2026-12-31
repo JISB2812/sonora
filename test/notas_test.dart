@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sonora/core/db.dart';
 import 'package:sonora/core/library.dart';
 import 'package:sonora/core/models.dart';
 
@@ -25,5 +24,23 @@ void main() {
     expect(lib.noteOf(t)!.length, Library.noteMax);
     lib.setNote(t, '   ');
     expect(lib.noteOf(t), isNull);
+  });
+
+  test('etiquetas propias (06.42)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final lib = Library();
+    await lib.load(db: LibraryDb.memory());
+    const a = Track(id: 'e1', title: 'Uno', artist: 'X');
+    const b = Track(id: 'e2', title: 'Dos', artist: 'Y');
+    lib.setTags(a, ['para correr', 'Mañanas']);
+    lib.setTags(b, ['Para correr ']);
+    expect(lib.tags, {'Mañanas': 1, 'para correr': 2});
+    expect(lib.tagsOf(a), {'para correr', 'Mañanas'});
+    expect(lib.tagged('para correr').map((t) => t.id), ['e1', 'e2']);
+    lib.setTags(a, ['Mañanas']);
+    expect(lib.tags['para correr'], 1);
+    lib.deleteTag('Mañanas');
+    expect(lib.tagsOf(a), isEmpty);
+    expect(lib.tags.keys, ['para correr']);
   });
 }

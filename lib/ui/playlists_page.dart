@@ -109,6 +109,24 @@ class PlaylistsPage extends StatelessWidget {
             MaterialPageRoute(builder: (_) => const WeeklyDiscoveryPage()),
           ),
         ),
+        if (lib.tags.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Tus etiquetas', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final e in lib.tags.entries)
+                ActionChip(
+                  avatar: const Icon(Icons.sell_outlined, size: 18),
+                  label: Text('${e.key} (${e.value})'),
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => TagPage(e.key))),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
         Text(
           'Tus listas (${lib.playlists.length})',
@@ -1081,4 +1099,52 @@ class _WeeklyDiscoveryPageState extends State<WeeklyDiscoveryPage> {
       },
     ),
   );
+}
+
+/// Canciones con una etiqueta propia (plan 2 · 06.42).
+class TagPage extends StatelessWidget {
+  const TagPage(this.tag, {super.key});
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final lib = context.watch<Library>();
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Borrar la etiqueta',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text('¿Borrar la etiqueta «$tag»?'),
+                  content: const Text('Las canciones no se borran.'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      child: const Text('Borrar'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok != true || !context.mounted) return;
+              lib.deleteTag(tag);
+              Navigator.of(context).pop();
+            },
+          ),
+        ],
+      ),
+      body: TrackListPage(
+        title: tag,
+        tracks: lib.tagged(tag),
+        empty: 'Ninguna canción tiene esta etiqueta todavía.',
+      ),
+    );
+  }
 }

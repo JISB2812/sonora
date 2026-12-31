@@ -675,6 +675,79 @@ class Library extends ChangeNotifier {
 
   bool isFavorite(Track t) => _favoriteOf(t) != null;
 
+  // --- Etiquetas propias (plan 2 · 06.42) ---
+
+  static const tagMax = 30;
+
+  Map<String, List<Track>> _tagMap() {
+    final p = current;
+    if (p == null) return {};
+    try {
+      final j = _db.getJson(p.id, 'tags') as Map? ?? const {};
+      return {
+        for (final e in j.entries)
+          '${e.key}': [
+            for (final t in e.value as List)
+              Track.fromJson((t as Map).cast<String, dynamic>()),
+          ],
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _saveTags(Map<String, List<Track>> m) {
+    final p = current;
+    if (p == null) return;
+    m.removeWhere((_, v) => v.isEmpty);
+    _db.setJson(p.id, 'tags', {
+      for (final e in m.entries) e.key: [for (final t in e.value) t.toJson()],
+    });
+    notifyListeners();
+  }
+
+  /// Etiquetas de la persona actual, ordenadas, con cuántas canciones tiene.
+  Map<String, int> get tags {
+    final m = _tagMap();
+    final keys = m.keys.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return {for (final k in keys) k: m[k]!.length};
+  }
+
+  Set<String> tagsOf(Track t) => {
+    for (final e in _tagMap().entries)
+      if (e.value.any((x) => x.id == t.id)) e.key,
+  };
+
+  List<Track> tagged(String tag) => _tagMap()[tag] ?? const [];
+
+  /// Deja a [t] con exactamente estas etiquetas.
+  void setTags(Track t, Iterable<String> wanted) {
+    final want = {
+      for (final w in wanted)
+        if (w.trim().isNotEmpty)
+          w.trim().length > tagMax ? w.trim().substring(0, tagMax) : w.trim(),
+    };
+    final m = _tagMap();
+    for (final e in m.entries) {
+      e.value.removeWhere((x) => x.id == t.id);
+    }
+    for (final w in want) {
+      // Misma etiqueta aunque cambien mayúsculas.
+      final key = m.keys.firstWhere(
+        (k) => k.toLowerCase() == w.toLowerCase(),
+        orElse: () => w,
+      );
+      (m[key] ??= []).add(t);
+    }
+    _saveTags(m);
+  }
+
+  void deleteTag(String tag) {
+    final m = _tagMap()..remove(tag);
+    _saveTags(m);
+  }
+
   // --- Notas por canción (plan 2 · 06.41) ---
 
   /// Largo máximo de una nota.
