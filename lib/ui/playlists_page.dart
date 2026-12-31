@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/music_source.dart';
 import '../core/player_controller.dart';
 import '../core/deep_link.dart';
+import '../core/deezer_import.dart';
 import '../core/spotify_import.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'profiles_page.dart' show askName;
@@ -697,7 +698,16 @@ class _ImportPageState extends State<ImportPage> {
       List<SongRef> songs;
       var missing = 0;
       var capped = false;
-      if (SpotifyImport.isSpotifyLink(input)) {
+      var from = 'Spotify';
+      if (DeezerImport.isDeezerLink(input)) {
+        from = 'Deezer';
+        final l = await DeezerImport.fetch(input);
+        name = l.name;
+        songs = l.songs;
+        if (l.capped) {
+          missing = l.total! - l.songs.length;
+        }
+      } else if (SpotifyImport.isSpotifyLink(input)) {
         final st = context.read<Settings>();
         final official = st.spotifyId.isNotEmpty && st.spotifySecret.isNotEmpty;
         final l = official
@@ -724,12 +734,13 @@ class _ImportPageState extends State<ImportPage> {
           if (mounted) setState(() => _progress = d / t);
         },
       );
-      lib.createPlaylist(name, tracks: tracks, source: 'Spotify');
+      lib.createPlaylist(name, tracks: tracks, source: from);
       if (!mounted) return;
       setState(
         () => _status =
             'Listo: "$name" con ${tracks.length} de ${songs.length} canciones.'
-            '${missing > 0 ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}'
+            '${missing > 0 && from == 'Deezer' ? ' Se leyeron las primeras ${DeezerImport.maxSongs}; quedaron $missing afuera.' : ''}'
+            '${missing > 0 && from == 'Spotify' ? ' Spotify no dejó leer $missing; para esas pega el CSV de exportify.app.' : ''}'
             '${capped ? ' Sin app de Spotify solo se leen las primeras 100: para la lista completa configura "Lista completa" abajo.' : ''}',
       );
     } catch (e) {
@@ -752,7 +763,7 @@ class _ImportPageState extends State<ImportPage> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'Opción 1: en Spotify o YouTube Music abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
+          'Opción 1: en Spotify, Deezer o YouTube Music abrí la playlist o álbum › Compartir › Copiar enlace, y pegalo acá. '
           'La lista debe ser pública (Spotify no deja leer listas privadas sin iniciar sesión).\n\n'
           'Opción 2: pega una canción por línea ("Artista - Canción") o el contenido de un CSV '
           'exportado (por ejemplo con exportify.app).',

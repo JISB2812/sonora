@@ -1,7 +1,11 @@
 // v1.54: nombres de equipo amigables y revisión del manifiesto de Android.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sonora/core/deezer_import.dart';
 import 'package:sonora/core/device_form.dart';
 
 void main() {
@@ -88,6 +92,151 @@ void main() {
       for (final t in tags) {
         expect(t, contains('android:exported='), reason: t);
       }
+    });
+  });
+
+  group('importar de Deezer (07.30)', () {
+    test('reconoce los enlaces', () {
+      for (final l in const [
+        'https://www.deezer.com/es/playlist/1479458365',
+        'https://deezer.com/album/302127',
+        'https://www.deezer.com/en-us/playlist/908622995?utm_source=x',
+        'https://link.deezer.com/s/30Ab1cD',
+        'mirá esta lista https://www.deezer.com/playlist/1 está buena',
+      ]) {
+        expect(DeezerImport.isDeezerLink(l), isTrue, reason: l);
+      }
+      expect(DeezerImport.isDeezerLink('https://open.spotify.com/x'), isFalse);
+      expect(DeezerImport.isDeezerLink('https://www.deezer.com/es/'), isFalse);
+    });
+
+    test('lee una lista de varias páginas', () async {
+      final asked = <String>[];
+      final c = MockClient((r) async {
+        asked.add(r.url.toString());
+        final u = r.url.toString();
+        Object body;
+        if (u == 'https://api.deezer.com/playlist/77') {
+          body = {'title': 'Para el auto', 'nb_tracks': 3};
+        } else if (u.endsWith('/playlist/77/tracks?limit=100&index=0')) {
+          body = {
+            'data': [
+              {
+                'title': 'Té para tres',
+                'artist': {'name': 'Soda Stereo'},
+              },
+              {
+                'title': 'Lamento boliviano',
+                'artist': {'name': 'Enanitos Verdes'},
+              },
+            ],
+            'next':
+                'https://api.deezer.com/playlist/77/tracks?limit=100&index=2',
+          };
+        } else if (u.endsWith('index=2')) {
+          body = {
+            'data': [
+              {
+                'title': 'Mariposa tecknicolor',
+                'artist': {'name': 'Fito Páez'},
+              },
+              'basura',
+            ],
+            // Un «next» que lleva a otro lado no se sigue.
+            'next': 'https://otro.sitio/robar',
+          };
+        } else {
+          return http.Response('no', 404);
+        }
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      });
+      final l = await DeezerImport.fetch(
+        'https://www.deezer.com/es/playlist/77',
+        client: c,
+      );
+      expect(l.name, 'Para el auto');
+      expect(
+        [for (final s in l.songs) s.query],
+        [
+          'Té para tres Soda Stereo',
+          'Lamento boliviano Enanitos Verdes',
+          'Mariposa tecknicolor Fito Páez',
+        ],
+      );
+      expect(l.partial, isFalse);
+      expect(asked.where((u) => u.contains('otro.sitio')), isEmpty);
+    });
+
+    test(
+      'un álbum usa el artista del disco si falta el de la canción',
+      () async {
+        final c = MockClient((r) async {
+          final u = r.url.toString();
+          final body = u.endsWith('/album/5')
+              ? {
+                  'title': 'Clics modernos',
+                  'artist': {'name': 'Charly García'},
+                }
+              : {
+                  'data': [
+                    {'title': 'Nos siguen pegando abajo'},
+                  ],
+                };
+          return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+        });
+        final l = await DeezerImport.fetch('deezer.com/album/5', client: c);
+        expect(l.songs.single.artist, 'Charly García');
+      },
+    );
+
+    test('lista privada o que no existe: aviso claro', () async {
+      final c = MockClient(
+        (r) async => http.Response(
+          jsonEncode({
+            'error': {
+              'type': 'DataException',
+              'message': 'no data',
+              'code': 800,
+            },
+          }),
+          200,
+        ),
+      );
+      expect(
+        () =>
+            DeezerImport.fetch('https://www.deezer.com/playlist/9', client: c),
+        throwsA(predicate((e) => '$e'.contains('¿Es pública?'))),
+      );
+    });
+
+    test('enlace corto de la app: sigue la redirección', () async {
+      final c = MockClient((r) async {
+        final u = r.url.toString();
+        if (u.startsWith('https://link.deezer.com/')) {
+          return http.Response(
+            '',
+            302,
+            headers: {'location': 'https://www.deezer.com/es/playlist/12?h=1'},
+          );
+        }
+        final body = u.endsWith('/playlist/12')
+            ? {'title': 'Corta'}
+            : {
+                'data': [
+                  {
+                    'title': 'Persiana americana',
+                    'artist': {'name': 'Soda Stereo'},
+                  },
+                ],
+              };
+        return http.Response.bytes(utf8.encode(jsonEncode(body)), 200);
+      });
+      final l = await DeezerImport.fetch(
+        'https://link.deezer.com/s/30Ab1cD',
+        client: c,
+      );
+      expect(l.name, 'Corta');
+      expect(l.songs, hasLength(1));
     });
   });
 }
