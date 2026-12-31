@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import '../core/platform.dart';
 import '../core/device_form.dart';
 import '../core/downloads.dart';
+import '../core/library.dart';
 import '../core/models.dart';
 import '../core/player_controller.dart';
 import '../core/settings.dart';
@@ -425,6 +426,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         ),
                       ),
                     ),
+                    _NoteLine(t),
                   ],
                 ),
               ),
@@ -1043,6 +1045,46 @@ class _BackdropState extends State<Backdrop>
         ),
         Container(color: Colors.black.withValues(alpha: 0.6)),
       ],
+    );
+  }
+}
+
+/// Tu nota sobre la canción que suena (plan 2 · 06.41), en un renglón;
+/// tocarla la abre para leerla entera o cambiarla.
+class _NoteLine extends StatelessWidget {
+  const _NoteLine(this.track);
+  final Track track;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = context.select<Library, String?>((l) => l.noteOf(track));
+    if (note == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => editNote(context, track),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.sticky_note_2_outlined, size: 16, color: scheme.primary),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                semanticsLabel: 'Tu nota: $note',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontStyle: FontStyle.italic,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
