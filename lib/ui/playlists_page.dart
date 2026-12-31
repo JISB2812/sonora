@@ -137,9 +137,7 @@ class PlaylistsPage extends StatelessWidget {
           ),
         for (final l in lib.sortedPlaylists)
           ListTile(
-            leading: l.tracks.isEmpty
-                ? const IconPlate(Icons.queue_music)
-                : Artwork(l.tracks.first),
+            leading: PlaylistCover(l.tracks),
             title: Row(
               children: [
                 if (l.pinned)
@@ -997,9 +995,7 @@ class TrashPage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         ListTile(
-                          leading: l.tracks.isEmpty
-                              ? const IconPlate(Icons.queue_music)
-                              : Artwork(l.tracks.first),
+                          leading: PlaylistCover(l.tracks),
                           title: Text(l.name),
                           subtitle: Text(
                             '${l.tracks.length} canciones · ${left(at)}',

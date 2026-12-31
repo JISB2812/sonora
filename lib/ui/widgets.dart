@@ -115,6 +115,71 @@ class Artwork extends StatelessWidget {
   }
 }
 
+/// Canciones para el mosaico de una lista (plan 2 · 02.45): las primeras
+/// cuatro con portadas distintas. Con menos de cuatro, no hay mosaico.
+List<Track> mosaicPicks(List<Track> tracks) {
+  final seen = <String>{};
+  final out = <Track>[];
+  for (final t in tracks) {
+    if (seen.add(t.thumb)) out.add(t);
+    if (out.length == 4) return out;
+  }
+  return const [];
+}
+
+/// Portada de una lista: mosaico 2×2 si tiene al menos cuatro portadas
+/// distintas, si no la primera canción o el ícono.
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover(this.tracks, {super.key, this.size = 48});
+  final List<Track> tracks;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tracks.isEmpty) return const IconPlate(Icons.queue_music);
+    final four = mosaicPicks(tracks);
+    if (four.isEmpty) return Artwork(tracks.first, size: size);
+    final half = size / 2;
+    final sf = context.surface;
+    return ExcludeSemantics(
+      child: SurfaceClip(
+        radius: math.min(sf.tileRadius * 0.75, size * 0.16),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Wrap(
+            children: [for (final t in four) ClipRect(child: _Square(t, half))],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Square extends StatelessWidget {
+  const _Square(this.track, this.size);
+  final Track track;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    color: placeholderColor(
+      track.artist.isEmpty ? track.title : track.artist,
+      Theme.of(context).brightness,
+    ),
+    child: Image(
+      image: CachedNetImage.of(
+        track.thumbFor((size * MediaQuery.devicePixelRatioOf(context)).round()),
+      ),
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    ),
+  );
+}
+
 /// Portada que viaja entre pantallas. Sin [tag] se muestra quieta.
 class CoverHero extends StatelessWidget {
   const CoverHero({super.key, required this.tag, required this.child});

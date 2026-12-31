@@ -821,7 +821,8 @@
   "q": "Portada de lista = mosaico 2×2 de sus canciones si no tiene imagen.",
   "w": "Listas sin imagen se ven vacías.",
   "h": "Composición en caché al guardar la lista.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 1,

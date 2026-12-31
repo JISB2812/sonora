@@ -33,6 +33,7 @@
 - **Planilla:** Ajustes › Perfiles › «Exportar a planilla (CSV)» guarda historial, favoritas y listas para Excel o para pasarlas a otra app.
 - **Descubrimiento semanal:** Listas › Descubrimiento semanal: canciones que nunca escuchaste, a partir de tus artistas de los últimos meses. Cambia cada lunes.
 - **Papelera de listas:** una lista borrada queda 30 días en Listas › Papelera de listas, por si la querés recuperar.
+- **Portadas de listas:** una lista sin imagen propia muestra un mosaico con cuatro de sus portadas.
 - **Importar listas:** Listas › Importar: pegá el enlace de una lista pública de Spotify, Deezer o YouTube Music, o el texto de una planilla.
 - **Permiso de Connect:** la primera vez que otro equipo quiere controlar este, Sonora pregunta. Si querés más seguridad, activá Ajustes › Dispositivo y conexión › «Pedir un código a los equipos nuevos»: cada equipo escribe una vez el código que aparece en pantalla.
 
