@@ -71,10 +71,15 @@ class SyncService extends ChangeNotifier {
   Future<void> start() async {
     _prefs = await SharedPreferences.getInstance();
     _key = _prefs.getString('syncKey');
-    for (final e
-        in (jsonDecode(_prefs.getString('syncPeers') ?? '[]') as List)) {
-      final p = SyncPeer.fromJson((e as Map).cast<String, dynamic>());
-      peers[p.id] = p;
+    try {
+      for (final e
+          in (jsonDecode(_prefs.getString('syncPeers') ?? '[]') as List)) {
+        final p = SyncPeer.fromJson((e as Map).cast<String, dynamic>());
+        peers[p.id] = p;
+      }
+    } catch (e) {
+      // Una lista dañada no deja a este equipo sin red local.
+      Diag.log('sincronización: lista de equipos ilegible ($e)');
     }
     rev = _prefs.getInt('syncRev') ?? DateTime.now().millisecondsSinceEpoch;
     library.db

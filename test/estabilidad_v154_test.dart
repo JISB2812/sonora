@@ -10,13 +10,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sonora/core/audio_cache.dart';
 import 'package:sonora/core/audio_proxy.dart';
 import 'package:sonora/core/diag.dart';
+import 'package:sonora/core/connect_service.dart';
 import 'package:sonora/core/downloads.dart';
 import 'package:sonora/core/library.dart';
+import 'package:sonora/core/player_controller.dart';
 import 'package:sonora/core/scheduler.dart';
 import 'package:sonora/core/settings.dart';
 import 'package:sonora/core/shutdown.dart';
+import 'package:sonora/core/sync_service.dart';
 
-import 'player_controller_test.dart' show FakeSource;
+import 'player_controller_test.dart' show FakeEngine, FakeSource;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -247,6 +250,32 @@ void main() {
       final again = await p.wrap(Uri.parse('https://y.googlevideo.com/v'), {});
       expect(again.port, p.port);
       await p.close();
+    });
+  });
+
+  group('sincronización', () {
+    test('una lista de equipos dañada no frena el arranque', () async {
+      SharedPreferences.setMockInitialValues({
+        'syncPeers': '[{"id": "tv", "name"',
+        'syncKey': 'k',
+      });
+      final lib = Library();
+      await lib.load(db: LibraryDb.memory());
+      final s = Settings();
+      await s.load();
+      final src = FakeSource();
+      final p = PlayerController(
+        src,
+        lib,
+        s,
+        Downloads(src, s, lib.db),
+        engine: FakeEngine(),
+      );
+      final sync = SyncService(ConnectService(p), lib);
+      await sync.start();
+      expect(sync.peers, isEmpty);
+      expect(sync.paired, isFalse);
+      p.dispose();
     });
   });
 }

@@ -223,9 +223,19 @@ Future<void> _start(Stopwatch launch, int gen) async {
           }),
         );
       }
-      await sync.start();
+      // Cada parte por su cuenta: si la sincronización falla, igual se ven
+      // los otros equipos.
+      try {
+        await sync.start();
+      } catch (e) {
+        Diag.log('sincronización: no arrancó ($e)');
+      }
       if (gen != _bootGen) return;
-      await connect.start();
+      try {
+        await connect.start();
+      } catch (e) {
+        Diag.log('Connect: no arrancó ($e)');
+      }
     });
   }
   if (!kIsWeb) {
