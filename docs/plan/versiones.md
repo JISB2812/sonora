@@ -26,6 +26,7 @@
 | v1.54.0 | 2026-12-31 | Estabilidad y Windows integrado (teclas multimedia, barra de tareas, ventana que recuerda su lugar); modo fiesta con QR, papelera de listas, descubrimiento semanal, otras versiones, sincronía de letras y panel de privacidad | Publicada (b169) |
 | v1.55.0 | 2026-12-31 | Ayuda corta con «?», pantalla Acerca de, notas y etiquetas propias por canción, artista precargado al enfocarlo en TV y PC | Publicada (b172) |
 | v1.56.0 | 2026-12-31 | Textos revisados con la guía, notas de versión claras, vibración distinta para cada cosa y descubrimiento semanal listo antes de abrirlo | Publicada (b174) |
-| v1.57.0 | 2026-12-31 | Tu nota bajo la canción que suena y estilos que no se rompen con datos raros de otro equipo | En PR |
+| v1.57.0 | 2026-12-31 | Tu nota bajo la canción que suena y estilos que no se rompen con datos raros de otro equipo | Publicada (b177) |
+| v1.58.0 | 2026-12-31 | El buscador y la planilla CSV usan también tus etiquetas y notas | En PR |
 
 Regla: cada versión se publica solo con la puerta de calidad y las compilaciones en verde.
