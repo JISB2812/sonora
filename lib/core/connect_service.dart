@@ -347,7 +347,7 @@ class ConnectService extends ChangeNotifier {
 
   String _defaultName() {
     if (Platform.isWindows) return 'PC ${Platform.localHostname}';
-    return 'Android ${deviceId.substring(0, 4).toUpperCase()}';
+    return friendlyDeviceName(DeviceInfo.form, DeviceInfo.brand, deviceId);
   }
 
   Future<void> rename(String name) async {
