@@ -1086,13 +1086,17 @@ class PlayerSkin {
 
 /// Opciones elegidas para un estilo.
 class SkinOpts {
+  // Las opciones llegan también de otros equipos y de copias: un valor del
+  // tipo equivocado se ignora en vez de romper la pantalla (plan 2 · 09.40).
   SkinOpts(this.skin, Map<String, dynamic>? m)
-    : color = Color((m?['color'] as int?) ?? skin.colors.first.toARGB32()),
-      motion = (m?['motion'] as int?) ?? skin.fx.motion,
-      amount = ((m?['amount'] as num?) ?? 1).toDouble().clamp(0, 2).toDouble(),
-      ownCore = SkinCore.values.asNameMap()[m?['core']],
-      viz = (m?['viz'] as bool?) ?? true,
-      variant = ((m?['variant'] as int?) ?? 0).clamp(
+    : color = Color(_as<int>(m?['color']) ?? skin.colors.first.toARGB32()),
+      motion = (_as<int>(m?['motion']) ?? skin.fx.motion).clamp(0, 3),
+      amount = ((_as<num>(m?['amount']) ?? 1).toDouble())
+          .clamp(0, 2)
+          .toDouble(),
+      ownCore = SkinCore.values.asNameMap()[_as<String>(m?['core'])],
+      viz = _as<bool>(m?['viz']) ?? true,
+      variant = (_as<int>(m?['variant']) ?? 0).clamp(
         0,
         math.max(0, skin.variants.length - 1),
       );
@@ -1153,3 +1157,5 @@ class SkinOpts {
   /// Fondo claro (texto oscuro): minimal y la variante Sakura del anime.
   bool get light => skin.light || (skin.id == 'anime' && variant == 0);
 }
+
+T? _as<T>(Object? v) => v is T ? v : null;
