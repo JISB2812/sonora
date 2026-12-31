@@ -635,13 +635,29 @@ class Library extends ChangeNotifier {
     if (words.isEmpty) return const [];
     final seen = <String>{};
     final out = <Track>[];
+    // También por tus etiquetas y notas (plan 2 · 06.41 y 06.42): «correr»
+    // encuentra lo que etiquetaste «para correr».
+    final p = current;
+    final notes = p == null
+        ? const <String, String>{}
+        : _db.getPrefixed(p.id, 'note:');
+    final tagMap = _tagMap();
+    final tagsById = <String, String>{};
+    for (final e in tagMap.entries) {
+      for (final t in e.value) {
+        tagsById[t.id] = '${tagsById[t.id] ?? ''} ${e.key}';
+      }
+    }
     for (final t in [
       ...favorites,
       for (final p in playlists) ...p.tracks,
+      for (final l in tagMap.values) ...l,
       ...history,
     ]) {
       if (out.length >= limit) break;
-      final hay = fold('${t.title} ${t.artist}');
+      final hay = fold(
+        '${t.title} ${t.artist} ${tagsById[t.id] ?? ''} ${notes[t.id] ?? ''}',
+      );
       if (words.every(hay.contains) && seen.add(t.id)) out.add(t);
     }
     return out;
@@ -712,6 +728,23 @@ class Library extends ChangeNotifier {
     final keys = m.keys.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return {for (final k in keys) k: m[k]!.length};
+  }
+
+  /// Etiquetas de cada canción (id → etiquetas), leídas una vez.
+  Map<String, Set<String>> get tagsById {
+    final out = <String, Set<String>>{};
+    for (final e in _tagMap().entries) {
+      for (final t in e.value) {
+        (out[t.id] ??= {}).add(e.key);
+      }
+    }
+    return out;
+  }
+
+  /// Notas de la persona actual (id → nota), leídas una vez.
+  Map<String, String> get notesById {
+    final p = current;
+    return p == null ? const {} : _db.getPrefixed(p.id, 'note:');
   }
 
   Set<String> tagsOf(Track t) => {

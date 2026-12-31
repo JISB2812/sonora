@@ -906,10 +906,13 @@ Future<void> _exportCsv(BuildContext context) async {
   final p = lib.current;
   if (p == null) return;
   try {
+    final tags = lib.tagsById, notes = lib.notesById;
     final text = CsvExport.build(
       plays: lib.db.recentPlays(p.id, limit: 50000),
       favorites: lib.favorites,
       playlists: lib.playlists,
+      tagsOf: (t) => tags[t.id] ?? const {},
+      noteOf: (t) => notes[t.id],
     );
     final d = DateTime.now().toIso8601String().substring(0, 10);
     final uri = await FilePicker.saveFile(
