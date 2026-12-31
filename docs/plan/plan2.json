@@ -391,7 +391,8 @@
   "q": "Icono «?» en pantallas complejas (EQ, sincronización) con 3 líneas.",
   "w": "Funciones potentes son poco descubiertas.",
   "h": "Componente HelpTip con texto de ayuda en ARB.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.55"
  },
  {
   "c": 0,
