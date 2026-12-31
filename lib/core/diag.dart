@@ -194,6 +194,40 @@ class Diag {
     }
   }
 
+  /// Bytes del registro en disco (panel de privacidad).
+  static Future<int> bytes() async {
+    final f = _file;
+    if (f == null) return 0;
+    await flush();
+    var n = 0;
+    for (final x in [f, _old(f)]) {
+      if (x.existsSync()) n += await x.length();
+    }
+    return n;
+  }
+
+  /// Borra el registro (lo de la memoria y lo del disco).
+  static Future<void> clear() async {
+    entries.clear();
+    changes.value++;
+    final f = _file;
+    if (f == null) return;
+    final s = _sink;
+    _sink = null;
+    try {
+      await s?.close();
+    } catch (_) {}
+    try {
+      final old = _old(f);
+      if (old.existsSync()) old.deleteSync();
+    } catch (_) {}
+    try {
+      _sink = f.openWrite(mode: FileMode.write);
+      _written = 0;
+    } catch (_) {}
+    log('registro borrado a pedido', module: 'app');
+  }
+
   /// Versión y equipo: va primero al copiar el registro.
   static String about = '';
 

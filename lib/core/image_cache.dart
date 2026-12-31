@@ -39,6 +39,32 @@ class ImageDiskCache {
     } catch (_) {}
   }
 
+  /// Bytes de portadas en el disco (panel de privacidad).
+  static Future<int> bytes() async {
+    final d = _dir;
+    if (d == null || !d.existsSync()) return 0;
+    var total = 0;
+    await for (final e in d.list()) {
+      if (e is File) total += await e.length();
+    }
+    return total;
+  }
+
+  /// Borra las portadas guardadas (se vuelven a bajar cuando hacen falta).
+  static Future<void> clear() async {
+    final d = _dir;
+    if (d == null || !d.existsSync()) return;
+    await for (final e in d.list()) {
+      try {
+        await e.delete(recursive: true);
+      } catch (_) {}
+    }
+    release();
+  }
+
+  @visibleForTesting
+  static set dirForTest(Directory? d) => _dir = d;
+
   /// Borra las sin uso hace 90 días y, si la carpeta pasa de 150 MB,
   /// las menos usadas.
   static Future<void> _trim(Directory d) async {

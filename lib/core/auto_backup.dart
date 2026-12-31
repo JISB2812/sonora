@@ -34,6 +34,30 @@ class AutoBackup {
     _join((await getApplicationSupportDirectory()).path, 'respaldos'),
   );
 
+  /// Respaldos automáticos guardados en el equipo.
+  static Future<List<File>> files() async {
+    final dir = await folder();
+    if (!dir.existsSync()) return const [];
+    return [
+      for (final f in dir.listSync().whereType<File>())
+        if (_base(f.path).startsWith('sonora-auto-') &&
+            _base(f.path).endsWith('.json'))
+          f,
+    ];
+  }
+
+  /// Borra los respaldos automáticos (panel de privacidad).
+  static Future<int> deleteAll() async {
+    var n = 0;
+    for (final f in await files()) {
+      try {
+        await f.delete();
+        n++;
+      } catch (_) {}
+    }
+    return n;
+  }
+
   static Future<void> run(SharedPreferences prefs, LibraryDb db) async {
     final now = DateTime.now();
     if (!due(prefs.getInt(_pref), now)) return;

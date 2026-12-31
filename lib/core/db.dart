@@ -850,6 +850,13 @@ class LibraryDb {
     return true;
   }
 
+  /// Páginas guardadas (panel de privacidad).
+  int cacheCount() =>
+      db.select('SELECT count(*) n FROM cache').first['n'] as int;
+
+  /// Borra todas las páginas guardadas.
+  void cacheClear() => db.execute('DELETE FROM cache');
+
   /// Borra lo vencido hace más de una semana.
   int cachePrune() {
     db.execute('DELETE FROM cache WHERE fetched + ttl < ?', [

@@ -36,6 +36,7 @@ import 'kit/surface.dart';
 import 'sound_controls.dart';
 import 'widgets.dart' show Pressable, ProfileAvatar;
 import 'party_page.dart';
+import 'privacy_page.dart';
 import 'sync_section.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
@@ -801,6 +802,13 @@ class _ProfilesSection extends StatelessWidget {
               if (ok == true) lib.clearProfileData();
             },
           ),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: const Text('Privacidad'),
+          subtitle: const Text('Qué guarda Sonora y con qué sale a internet'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => PrivacyPage.open(context),
+        ),
         if (!kIsWeb) ...[
           ListTile(
             leading: const Icon(Icons.save_alt),

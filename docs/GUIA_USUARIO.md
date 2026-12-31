@@ -27,6 +27,7 @@
 - **Artistas:** toca un artista (o ⋮ › Ir al artista) para ver sus populares, su radio y seguirlo.
 - **Volumen uniforme y fundido:** en el panel de sonido.
 - **PIN por perfil:** ¿Quién escucha? › Administrar perfiles › Poner PIN.
+- **Privacidad:** Ajustes › Perfiles › Privacidad muestra qué guarda Sonora en el equipo y con qué sale a internet, con un botón para borrar cada cosa.
 - **Copia de seguridad:** Ajustes › Perfiles › Guardar copia / Restaurar una copia. Si la copia está dañada, Sonora lo avisa y no cambia nada.
 - **Planilla:** Ajustes › Perfiles › «Exportar a planilla (CSV)» guarda historial, favoritas y listas para Excel o para pasarlas a otra app.
 - **Papelera de listas:** una lista borrada queda 30 días en Listas › Papelera de listas, por si la querés recuperar.

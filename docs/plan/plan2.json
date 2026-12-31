@@ -4152,7 +4152,8 @@
   "q": "Resumen de qué datos se guardan y dónde, con botones de borrado.",
   "w": "Transparencia.",
   "h": "Pantalla en Ajustes › Privacidad.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 8,
