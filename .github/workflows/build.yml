@@ -222,6 +222,16 @@ jobs:
           if [ "${{ matrix.form }}" = phone ]; then cp out/sonora-phone-arm64-v8a.apk out/sonora-arm64-v8a.apk; fi
           if [ "${{ matrix.form }}" = tv ]; then cp out/sonora-tv-armeabi-v7a.apk out/sonora-armeabi-v7a.apk; fi
           ls -la out
+      # Presupuesto de tamaño (plan 2 · 12.33): aviso pasado 34 MB, falla
+      # pasado 45 MB (algo se coló, como un recurso enorme).
+      - name: Tamaño del APK
+        run: |
+          for f in out/sonora-${{ matrix.form }}-*.apk; do
+            mb=$(( $(stat -c %s "$f") / 1048576 ))
+            echo "$(basename "$f"): $mb MB" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$mb" -gt 45 ]; then echo "::error::$(basename "$f") pesa $mb MB (tope 45)"; exit 1; fi
+            if [ "$mb" -gt 34 ]; then echo "::warning::$(basename "$f") pesa $mb MB (presupuesto 34)"; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           retention-days: 3

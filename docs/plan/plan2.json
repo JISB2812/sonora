@@ -5634,7 +5634,8 @@
   "q": "Arranque <3 s TV, APK <32 MB, RAM <350 MB.",
   "w": "Evitar degradación.",
   "h": "Umbrales en CI.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.54"
  },
  {
   "c": 11,

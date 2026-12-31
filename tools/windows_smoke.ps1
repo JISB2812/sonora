@@ -61,7 +61,11 @@ function Probar($nombre) {
     $script:fallas++
     Write-Output "::error title=Windows $nombre::el proceso vive pero la ventana nunca aparece (${Espera} s)"
   } else {
-    Write-Output "::notice title=Windows $nombre::ventana visible en $visible s; memoria $([int]($p.WorkingSet64/1MB)) MB"
+    $mem = [int]($p.WorkingSet64/1MB)
+    Write-Output "::notice title=Windows $nombre::ventana visible en $visible s; memoria $mem MB"
+    # Presupuesto (plan 2 · 12.33): aviso, no frena la versión.
+    if ($visible -gt 10) { Write-Output "::warning title=Windows $nombre::tardó $visible s en mostrar la ventana (presupuesto 10 s)" }
+    if ($mem -gt 350) { Write-Output "::warning title=Windows $nombre::usa $mem MB (presupuesto 350 MB)" }
   }
   # Cerrar la ventana como una persona: tiene que apagarse en orden, soltar el
   # puerto y anotar que terminó bien.
