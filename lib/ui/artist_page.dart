@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +19,51 @@ void openArtist(BuildContext context, String artist, {String? browseId}) {
       builder: (_) => ArtistPage(artist: artist, browseId: browseId),
     ),
   );
+}
+
+/// Precarga de la página de un artista (plan 2 · 04.36): al enfocarlo con
+/// el control o pasar el mouse encima un momento, se pide en segundo plano
+/// para que al abrirlo ya esté. Solo con foco o mouse, nunca al desplazar.
+class ArtistPrefetch {
+  ArtistPrefetch._();
+
+  static const wait = Duration(milliseconds: 450);
+  static const maxPerSession = 40;
+  static final _done = <String>{};
+  static Timer? _timer;
+
+  @visibleForTesting
+  static int get count => _done.length;
+
+  @visibleForTesting
+  static void reset() {
+    _timer?.cancel();
+    _done.clear();
+  }
+
+  /// Para usar en `onFocusChange` / `onHover` de la tarjeta.
+  static void onFocus(
+    BuildContext context,
+    bool focused,
+    String name, {
+    String? browseId,
+  }) {
+    _timer?.cancel();
+    if (!focused) return;
+    final key = browseId ?? name.toLowerCase();
+    if (_done.contains(key) || _done.length >= maxPerSession) return;
+    final src = context.read<MusicSource>();
+    _timer = Timer(wait, () {
+      _done.add(key);
+      unawaited(
+        loadArtistData(
+          src,
+          name,
+          browseId: browseId,
+        ).then((_) {}, onError: (_) => _done.remove(key)),
+      );
+    });
+  }
 }
 
 /// Busca la página de YouTube Music del artista (por id o por nombre).
@@ -351,6 +398,10 @@ class ArtistRow extends StatelessWidget {
           final a = artists[i];
           return InkWell(
             borderRadius: BorderRadius.circular(60),
+            onFocusChange: (f) =>
+                ArtistPrefetch.onFocus(context, f, a.name, browseId: a.id),
+            onHover: (f) =>
+                ArtistPrefetch.onFocus(context, f, a.name, browseId: a.id),
             onTap: () => openArtist(context, a.name, browseId: a.id),
             child: SizedBox(
               width: 110,
@@ -447,6 +498,18 @@ class ArtistCard extends StatelessWidget {
       color: scheme.surfaceContainerHigh,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        onFocusChange: (f) => ArtistPrefetch.onFocus(
+          context,
+          f,
+          artist.name,
+          browseId: artist.id,
+        ),
+        onHover: (f) => ArtistPrefetch.onFocus(
+          context,
+          f,
+          artist.name,
+          browseId: artist.id,
+        ),
         onTap: () => openArtist(context, artist.name, browseId: artist.id),
         child: Padding(
           padding: const EdgeInsets.all(12),

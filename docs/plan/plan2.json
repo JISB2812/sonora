@@ -1708,7 +1708,8 @@
   "q": "Al enfocar un artista, precargar su página.",
   "w": "Navegación instantánea en TV.",
   "h": "Prefetch en onFocusChange con debounce 300 ms.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 3,

@@ -425,6 +425,8 @@ class _HomePageState extends State<HomePage> {
                   );
                   return InkWell(
                     borderRadius: BorderRadius.circular(d),
+                    onFocusChange: (f) => ArtistPrefetch.onFocus(context, f, a),
+                    onHover: (f) => ArtistPrefetch.onFocus(context, f, a),
                     onTap: () => openArtist(context, a),
                     child: SizedBox(
                       width: d,
