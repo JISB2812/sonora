@@ -1709,7 +1709,7 @@
   "w": "Navegación instantánea en TV.",
   "h": "Prefetch en onFocusChange con debounce 300 ms.",
   "estado": "Hecho",
-  "since": "1.56"
+  "since": "1.55"
  },
  {
   "c": 3,
