@@ -29,6 +29,9 @@ Future<Database> openFile(String name) async {
     }
     db = sqlite3.open(path);
   }
+  // Si otro arranque (un reintento) todavía la tiene abierta, espera un
+  // poco en vez de fallar enseguida con «database is locked».
+  db.execute('PRAGMA busy_timeout = 3000');
   db.execute('PRAGMA journal_mode = WAL');
   db.execute('PRAGMA synchronous = NORMAL');
   return db;

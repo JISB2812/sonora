@@ -82,15 +82,25 @@ Future<void> _main() async {
   await _boot(launch);
 }
 
+/// Arranque en curso. Lo que dejó pendiente un intento que falló (avisos
+/// después del primer cuadro) mira este número y no hace nada.
+int _bootGen = 0;
+
+/// Deshace lo que un intento de arranque dejó enganchado fuera de lo que
+/// cierra [Shutdown] (teclado, toques, escuchas del ciclo de vida).
+final List<void Function()> _undo = [];
+
 /// Arranca la app. Si algo falla muestra el motivo con opciones, en vez de
 /// quedar abierta sin ventana (pasaba en la PC con ajustes dañados).
 Future<void> _boot(Stopwatch launch) async {
+  final gen = ++_bootGen;
   try {
-    await _start(launch);
+    await _start(launch, gen);
   } catch (e, st) {
     Diag.log(
       'no se pudo arrancar: $e\n${'$st'.split('\n').take(6).join('\n')}',
     );
+    await _abandon();
     runApp(
       StartupErrorApp(
         key: UniqueKey(),
@@ -108,8 +118,28 @@ Future<void> _boot(Stopwatch launch) async {
   }
 }
 
-Future<void> _start(Stopwatch launch) async {
+/// Cierra lo que alcanzó a abrir un arranque que falló: la base, los puertos
+/// y el proxy. Sin esto, «Reintentar» chocaba con el puerto ya ocupado y
+/// «Empezar de cero» no podía apartar la base en Windows (estaba abierta).
+Future<void> _abandon() async {
+  _bootGen++;
+  if (!kIsWeb) await Shutdown.run();
+  for (final u in _undo.reversed) {
+    try {
+      u();
+    } catch (_) {}
+  }
+  _undo.clear();
+}
+
+Future<void> _start(Stopwatch launch, int gen) async {
   MediaKit.ensureInitialized();
+  if (!kIsWeb) {
+    // Cada recurso se anota para cerrarse apenas se abre, así un arranque
+    // que falla a la mitad también lo suelta.
+    Shutdown.reset();
+    Scheduler.instance.restart();
+  }
   await StartupGuard.repairPrefs();
   await QualityMetrics.load();
   await ImageDiskCache.init();
@@ -120,6 +150,11 @@ Future<void> _start(Stopwatch launch) async {
 
   final library = Library();
   await library.load();
+  if (!kIsWeb) {
+    Shutdown.add('tareas', Scheduler.instance.stop);
+    Shutdown.add('proxy de audio', AudioProxy.instance.close);
+    Shutdown.add('base de datos', library.db.close);
+  }
   final settings = Settings();
   await settings.load();
   bindProfileSettings(library, settings);
@@ -150,11 +185,18 @@ Future<void> _start(Stopwatch launch) async {
     NetPool.instance.limit = 6;
     // Nadie toca nada en 3 horas: se pausa (05.56).
     player.idleLimit = const Duration(hours: 3);
-    HardwareKeyboard.instance.addHandler((_) {
+    bool onKey(KeyEvent _) {
       player.touch();
       return false;
+    }
+
+    void onPointer(PointerEvent _) => player.touch();
+    HardwareKeyboard.instance.addHandler(onKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(onPointer);
+    _undo.add(() {
+      HardwareKeyboard.instance.removeHandler(onKey);
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(onPointer);
     });
-    GestureBinding.instance.pointerRouter.addGlobalRoute((_) => player.touch());
   }
   attachNotices(player);
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
@@ -172,6 +214,8 @@ Future<void> _start(Stopwatch launch) async {
     // Arranque diferido (plan 2 · 04.27): la red local (Connect y
     // sincronización) empieza después del primer cuadro, no lo demora.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Este arranque falló y otro tomó su lugar: no se abre nada.
+      if (gen != _bootGen) return;
       if (isWindows) {
         unawaited(
           YtDlp.ready().catchError((Object e) {
@@ -180,18 +224,17 @@ Future<void> _start(Stopwatch launch) async {
         );
       }
       await sync.start();
+      if (gen != _bootGen) return;
       await connect.start();
     });
   }
   if (!kIsWeb) {
-    Shutdown.reset();
-    Shutdown.add('tareas', Scheduler.instance.stop);
-    Shutdown.add('reproductor', player.pause);
-    Shutdown.add('descargas', downloads.handOver);
-    Shutdown.add('Connect', connect.close);
-    Shutdown.add('proxy de audio', AudioProxy.instance.close);
-    Shutdown.add('base de datos', library.db.close);
-    AppLifecycleListener(
+    // Antes que la base y el proxy (anotados arriba): se cierran en orden.
+    const before = 'proxy de audio';
+    Shutdown.addBefore(before, 'reproductor', player.pause);
+    Shutdown.addBefore(before, 'descargas', downloads.handOver);
+    Shutdown.addBefore(before, 'Connect', connect.close);
+    final exitListener = AppLifecycleListener(
       // Windows: la ventana espera a que se cierre todo.
       onExitRequested: () async {
         await Shutdown.run();
@@ -200,6 +243,7 @@ Future<void> _start(Stopwatch launch) async {
       // Android: la música puede seguir sin pantalla, no se cierra nada.
       onDetach: Diag.flush,
     );
+    _undo.add(exitListener.dispose);
   }
   if (!kIsWeb) {
     // Todo lo periódico pasa por el planificador (05.31).
@@ -244,7 +288,7 @@ Future<void> _start(Stopwatch launch) async {
         first: const Duration(seconds: 20),
         priority: TaskPriority.low,
       );
-    AppLifecycleListener(
+    final powerListener = AppLifecycleListener(
       onResume: Power.check,
       onPause: () {
         if (tv) {
@@ -253,6 +297,7 @@ Future<void> _start(Stopwatch launch) async {
         }
       },
     );
+    _undo.add(powerListener.dispose);
   }
   final updater = Updater()
     ..beta = settings.betaChannel

@@ -272,13 +272,17 @@ class Updater extends ChangeNotifier {
       '${Directory.systemTemp.path}${Platform.pathSeparator}sonora-setup-b$latestBuild.exe',
     );
     final client = http.Client();
+    IOSink? sink;
     try {
-      final res = await client.send(http.Request('GET', Uri.parse(url)));
+      final res = await client
+          .send(http.Request('GET', Uri.parse(url)))
+          .timeout(stallLimit);
       if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
       final total = res.contentLength ?? 0;
       var got = 0;
-      final sink = f.openWrite();
-      await for (final chunk in res.stream) {
+      sink = f.openWrite();
+      // Si deja de llegar, se corta: antes quedaba «descargando» para siempre.
+      await for (final chunk in res.stream.timeout(stallLimit)) {
         sink.add(chunk);
         got += chunk.length;
         if (total > 0) {
@@ -289,8 +293,20 @@ class Updater extends ChangeNotifier {
           }
         }
       }
-      await sink.close();
+      if (total > 0 && got != total) {
+        throw Exception('la descarga quedó a medias ($got de $total bytes)');
+      }
+    } catch (_) {
+      // El archivo a medias se suelta y se borra: Windows no deja volver a
+      // escribirlo mientras siga abierto.
+      await _closeQuietly(sink);
+      sink = null;
+      try {
+        if (f.existsSync()) await f.delete();
+      } catch (_) {}
+      rethrow;
     } finally {
+      await _closeQuietly(sink);
       client.close();
     }
     final digest = (await sha256.bind(f.openRead()).first).toString();
@@ -304,6 +320,15 @@ class Updater extends ChangeNotifier {
     status = UpdateStatus.ready;
     Diag.log('actualización b$latestBuild lista para instalar');
     notifyListeners();
+  }
+
+  /// Tiempo sin recibir nada antes de dar la descarga por cortada.
+  static const stallLimit = Duration(seconds: 45);
+
+  static Future<void> _closeQuietly(IOSink? s) async {
+    try {
+      await s?.close();
+    } catch (_) {}
   }
 
   /// Ejecuta el instalador en modo silencioso y cierra Sonora; el

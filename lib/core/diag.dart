@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -61,7 +62,7 @@ class Diag {
       final f = File('${dir.path}${sep}sonora.jsonl');
       _file = f;
       _written = await f.exists() ? await f.length() : 0;
-      if (_written > _maxFile) _rotate();
+      if (_written > _maxFile) await _rotate();
       _sink ??= f.openWrite(mode: FileMode.append);
       log('--- inicio de sesión ---', module: 'app');
     } catch (_) {}
@@ -85,19 +86,46 @@ class Diag {
     await s?.close();
   }
 
-  static void _rotate() {
+  /// Renglones que llegan mientras se cambia de archivo.
+  static List<String>? _held;
+
+  /// Se pasa a sonora.1.jsonl y se empieza otro. Espera a soltar el archivo
+  /// antes de moverlo: Windows no deja renombrar un archivo abierto, y antes
+  /// el registro dejaba de guardarse en disco a mitad de la sesión.
+  static Future<void> _rotate() async {
     final f = _file;
-    if (f == null) return;
+    if (f == null || _held != null) return;
+    final held = _held = <String>[];
+    final s = _sink;
+    _sink = null;
     try {
-      _sink?.close();
-      _sink = null;
-      final old = _old(f);
+      await s?.close();
+    } catch (_) {}
+    final old = _old(f);
+    try {
       if (old.existsSync()) old.deleteSync();
       f.renameSync(old.path);
+    } catch (_) {
+      // No se pudo mover: se copia y se empieza el actual de cero.
+      try {
+        f.copySync(old.path);
+      } catch (_) {}
+    }
+    try {
+      // ignore: close_sinks
+      final sink = File(f.path).openWrite(mode: FileMode.write);
       _written = 0;
-      _sink = File(f.path).openWrite(mode: FileMode.append);
+      for (final l in held) {
+        sink.write(l);
+        _written += l.length;
+      }
+      _sink = sink;
     } catch (_) {}
+    _held = null;
   }
+
+  @visibleForTesting
+  static Future<void> rotateForTest() => _rotate();
 
   /// Quita URLs completas: solo deja host y parámetros útiles.
   static String sanitize(String msg) => msg
@@ -154,12 +182,15 @@ class Diag {
     if (entries.length > 400) entries.removeRange(0, entries.length - 400);
     changes.value++;
     debugPrint('[Sonora] $clean');
+    final line = '${e.toJson()}\n';
+    final held = _held;
     final s = _sink;
-    if (s != null) {
-      final line = '${e.toJson()}\n';
+    if (held != null) {
+      held.add(line);
+    } else if (s != null) {
       s.write(line);
       _written += line.length;
-      if (_written > _maxFile) _rotate();
+      if (_written > _maxFile) unawaited(_rotate());
     }
   }
 

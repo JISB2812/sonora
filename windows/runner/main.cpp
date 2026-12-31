@@ -17,13 +17,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // la vez pelean por los mismos archivos y el mismo puerto.
   ::CreateMutexW(nullptr, FALSE, L"Local\\SonoraApp");
   if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-    HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Sonora");
-    if (open && ::IsWindowVisible(open)) {
-      if (::IsIconic(open)) {
-        ::ShowWindow(open, SW_RESTORE);
+    // La otra puede estar todavía arrancando (la ventana aparece con el
+    // primer cuadro, hasta 6 s): se espera a que se vea antes de abrir una
+    // segunda. Si en 8 s no aparece, quedó colgada y se abre esta.
+    for (int waited = 0; waited <= 8000; waited += 250) {
+      HWND open = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Sonora");
+      if (open && ::IsWindowVisible(open)) {
+        if (::IsIconic(open)) {
+          ::ShowWindow(open, SW_RESTORE);
+        }
+        ::SetForegroundWindow(open);
+        return EXIT_SUCCESS;
       }
-      ::SetForegroundWindow(open);
-      return EXIT_SUCCESS;
+      ::Sleep(250);
     }
   }
 

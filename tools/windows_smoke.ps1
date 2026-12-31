@@ -118,4 +118,21 @@ Get-ChildItem $datos -Filter 'sonora.db*' | Remove-Item -Force
 Get-ChildItem $datos -Filter '*.secure' | ForEach-Object { [IO.File]::WriteAllBytes($_.FullName, (New-Object byte[] 64)) }
 Probar '4-datos-danados'
 
+# Dos clics seguidos: la segunda espera a que la primera muestre su ventana,
+# la trae al frente y se cierra sola. Dos a la vez pelean por los archivos.
+$a = Start-Process $app -PassThru
+Start-Sleep -Milliseconds 300
+$b = Start-Process $app -PassThru
+[void]$a.Handle; [void]$b.Handle
+if (-not $b.WaitForExit(20000)) {
+  $fallas++
+  Write-Output '::error title=Windows 5-doble-clic::quedaron dos Sonora abiertas'
+} elseif ($a.HasExited) {
+  $fallas++
+  Write-Output "::error title=Windows 5-doble-clic::la primera se cerró con código $($a.ExitCode)"
+} else {
+  Write-Output '::notice title=Windows 5-doble-clic::una sola Sonora, la segunda se cerró sola'
+}
+Cerrar
+
 if ($fallas) { exit 1 }
