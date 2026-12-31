@@ -2416,7 +2416,8 @@
   "q": "Al arrancar, corregir settings inválidos.",
   "w": "Evita estados rotos tras actualizar.",
   "h": "SettingsMigrator con versión.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 4,

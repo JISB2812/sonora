@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_form.dart';
+import 'diag.dart';
 
 import 'haptics.dart';
 import 'net_status.dart';
@@ -260,79 +261,131 @@ class Settings extends ChangeNotifier {
   int firstRun = 0;
   int survey = -1;
 
+  // --- Lectura tolerante (plan 2 · 05.53) ---
+  // Una copia restaurada, una sincronización o una versión vieja pueden
+  // dejar un valor del tipo equivocado o fuera de rango; antes eso cerraba
+  // la app al arrancar. Ahora se usa el valor por omisión y queda anotado.
+
+  /// Claves que se corrigieron en la última carga.
+  final fixed = <String>[];
+
+  T? _read<T>(String k) {
+    final v = _p.get(k);
+    if (v == null || v is T) return v as T?;
+    fixed.add(k);
+    return null;
+  }
+
+  int? _int(String k) => _read<int>(k);
+  bool? _bool(String k) => _read<bool>(k);
+  String? _str(String k) => _read<String>(k);
+  double? _dbl(String k) {
+    final v = _p.get(k);
+    if (v is int) return v.toDouble();
+    return _read<double>(k);
+  }
+
+  List<String>? _list(String k) {
+    final v = _p.get(k);
+    if (v == null) return null;
+    if (v is List) return [for (final e in v) '$e'];
+    fixed.add(k);
+    return null;
+  }
+
+  T _pick<T>(List<T> values, int? i, int def) {
+    if (i == null) return values[def];
+    if (i < 0 || i >= values.length) {
+      fixed.add('$T');
+      return values[def];
+    }
+    return values[i];
+  }
+
+  double _range(double? v, double def, double lo, double hi) {
+    if (v == null) return def;
+    if (v.isNaN || v < lo || v > hi) {
+      fixed.add('rango');
+      return v.isNaN ? def : v.clamp(lo, hi).toDouble();
+    }
+    return v;
+  }
+
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
-    quality = AudioQuality.values[_p.getInt('quality') ?? 0];
-    mobileQuality = AudioQuality.values[_p.getInt('mobileQuality') ?? 1];
-    audioCacheMb = _p.getInt('audioCacheMb') ?? -1;
-    smartFade = _p.getBool('smartFade') ?? true;
-    skipSilence = _p.getBool('skipSilence') ?? true;
-    albumGain = _p.getBool('albumGain') ?? true;
-    idleStop = _p.getBool('idleStop') ?? true;
-    batterySaver = _p.getBool('batterySaver') ?? true;
+    fixed.clear();
+    quality = _pick(AudioQuality.values, _int('quality'), 0);
+    mobileQuality = _pick(AudioQuality.values, _int('mobileQuality'), 1);
+    audioCacheMb = _int('audioCacheMb') ?? -1;
+    smartFade = _bool('smartFade') ?? true;
+    skipSilence = _bool('skipSilence') ?? true;
+    albumGain = _bool('albumGain') ?? true;
+    idleStop = _bool('idleStop') ?? true;
+    batterySaver = _bool('batterySaver') ?? true;
     Power.enabled = batterySaver;
-    downloadQuality = AudioQuality.values[_p.getInt('dlQuality') ?? 0];
-    autoDownload = _p.getBool('autoDl') ?? true;
-    autoDownloadWifi = _p.getBool('autoDlWifi') ?? true;
-    _autoDownloadMb = _p.getInt('autoDlMb') ?? 0;
-    themeMode = ThemeMode.values[_p.getInt('theme') ?? ThemeMode.dark.index];
-    eqPreset = _p.getString('eq') ?? 'Automático';
+    downloadQuality = _pick(AudioQuality.values, _int('dlQuality'), 0);
+    autoDownload = _bool('autoDl') ?? true;
+    autoDownloadWifi = _bool('autoDlWifi') ?? true;
+    _autoDownloadMb = _int('autoDlMb') ?? 0;
+    themeMode = _pick(ThemeMode.values, _int('theme'), ThemeMode.dark.index);
+    eqPreset = _str('eq') ?? 'Automático';
     if (!eqPresets.containsKey(eqPreset)) eqPreset = 'Plano';
-    normalize = _p.getBool('normalize') ?? true;
-    showLyrics = _p.getBool('lyrics') ?? true;
-    playerLayout =
-        _p.getString('playerLayout') ?? (showLyrics ? 'letra' : 'clasico');
-    onboarded = _p.getBool('onboarded') ?? false;
-    accent = _p.getInt('accent') ?? accent;
-    pureBlack = _p.getBool('pureBlack') ?? false;
-    dynamicColor = _p.getBool('dynamicColor') ?? true;
-    boostDb = (_p.getDouble('boostDb') ?? 0).clamp(0, 6).toDouble();
-    nightMode = _p.getBool('nightMode') ?? false;
-    genres = _p.getStringList('genres') ?? [];
+    normalize = _bool('normalize') ?? true;
+    showLyrics = _bool('lyrics') ?? true;
+    playerLayout = _str('playerLayout') ?? (showLyrics ? 'letra' : 'clasico');
+    onboarded = _bool('onboarded') ?? false;
+    accent = _int('accent') ?? accent;
+    pureBlack = _bool('pureBlack') ?? false;
+    dynamicColor = _bool('dynamicColor') ?? true;
+    boostDb = (_dbl('boostDb') ?? 0).clamp(0, 6).toDouble();
+    nightMode = _bool('nightMode') ?? false;
+    genres = _list('genres') ?? [];
     geminiKey = await Secrets.load(_p, 'geminiKey');
     spotifyId = await Secrets.load(_p, 'spotifyId');
     spotifySecret = await Secrets.load(_p, 'spotifySecret');
-    enhance = _p.getBool('enhance') ?? false;
-    autoEqAi = _p.getBool('autoEqAi') ?? true;
-    output = _p.getString('output') ?? 'auto';
-    final ce = _p.getStringList('customEq');
-    if (ce != null && ce.length == 10) customEq = ce.map(double.parse).toList();
-    speed = _p.getDouble('speed') ?? 1.0;
-    pitch = _p.getDouble('pitch') ?? 0;
-    width = _p.getDouble('width') ?? 0;
-    crossfeed = _p.getBool('crossfeed') ?? false;
-    pureMode = _p.getBool('pureMode') ?? false;
-    final ho = _p.getStringList('homeOrder') ?? const [];
+    enhance = _bool('enhance') ?? false;
+    autoEqAi = _bool('autoEqAi') ?? true;
+    output = _str('output') ?? 'auto';
+    final ce = _list('customEq');
+    final eq = ce?.map(double.tryParse).toList();
+    if (eq != null && eq.length == 10 && !eq.contains(null)) {
+      customEq = [for (final v in eq) v!.clamp(-12, 12).toDouble()];
+    }
+    speed = _range(_dbl('speed'), 1.0, 0.5, 2);
+    pitch = _range(_dbl('pitch'), 0, -6, 6);
+    width = _range(_dbl('width'), 0, 0, 1);
+    crossfeed = _bool('crossfeed') ?? false;
+    pureMode = _bool('pureMode') ?? false;
+    final ho = _list('homeOrder') ?? const [];
     homeOrder = [
       // «Para ahora» (v1.24) va arriba aunque el orden sea anterior.
       if (!ho.contains('now')) 'now',
       ...ho.where(homeSectionIds.contains),
       ...homeSectionIds.where((e) => e != 'now' && !ho.contains(e)),
     ];
-    homeHidden = (_p.getStringList('homeHidden') ?? const []).toSet();
-    homeDensity = (_p.getInt('homeDensity') ?? 1).clamp(0, 2);
-    haptics = _p.getBool('haptics') ?? true;
-    crossfadeSec = (_p.getDouble('crossfade') ?? 0).clamp(0, 12).toDouble();
-    gapless = _p.getBool('gapless') ?? true;
-    audioEngine = _p.getString('audioEngine') ?? 'mpv';
+    homeHidden = (_list('homeHidden') ?? const []).toSet();
+    homeDensity = (_int('homeDensity') ?? 1).clamp(0, 2);
+    haptics = _bool('haptics') ?? true;
+    crossfadeSec = (_dbl('crossfade') ?? 0).clamp(0, 12).toDouble();
+    gapless = _bool('gapless') ?? true;
+    audioEngine = _str('audioEngine') ?? 'mpv';
     // Con cada versión se vuelve a probar el motor elegido.
-    final learned = _p.getString('engineLearned')?.split(':');
+    final learned = _str('engineLearned')?.split(':');
     engineLearned = learned?.length == 2 && learned![0] == '$kBuild'
         ? learned[1]
         : null;
-    betaChannel = _p.getBool('betaChannel') ?? false;
-    playerSkin = _p.getString('playerSkin') ?? 'original';
-    ownSkin = _p.getString('ownSkin') ?? '';
-    deviceForm = _p.getString('deviceForm') ?? 'auto';
-    appSkin = _p.getBool('appSkin') ?? true;
-    skinDim = _p.getDouble('skinDim') ?? 0.5;
-    textScale = _p.getDouble('textScale') ?? 1.0;
+    betaChannel = _bool('betaChannel') ?? false;
+    playerSkin = _str('playerSkin') ?? 'original';
+    ownSkin = _str('ownSkin') ?? '';
+    deviceForm = _str('deviceForm') ?? 'auto';
+    appSkin = _bool('appSkin') ?? true;
+    skinDim = _range(_dbl('skinDim'), 0.5, 0.2, 0.85);
+    textScale = _range(_dbl('textScale'), 1.0, 0.85, 1.4);
     DeviceInfo.choice = deviceForm;
-    immersive = _p.getBool('immersive') ?? false;
+    immersive = _bool('immersive') ?? false;
     try {
       skinOpts = {
-        for (final e
-            in (jsonDecode(_p.getString('skinOpts') ?? '{}') as Map).entries)
+        for (final e in (jsonDecode(_str('skinOpts') ?? '{}') as Map).entries)
           '${e.key}': (e.value as Map).cast<String, dynamic>(),
       };
     } catch (_) {
@@ -340,15 +393,22 @@ class Settings extends ChangeNotifier {
     }
     Haptics.enabled = haptics;
     listenBrainzToken = await Secrets.load(_p, 'lbToken');
-    survey = _p.getInt('survey') ?? -1;
-    lastSeenBuild = _p.getInt('lastSeenBuild') ?? 0;
-    firstRun = _p.getInt('firstRun') ?? 0;
+    survey = _int('survey') ?? -1;
+    lastSeenBuild = _int('lastSeenBuild') ?? 0;
+    firstRun = _int('firstRun') ?? 0;
     if (firstRun == 0) {
       firstRun = DateTime.now().millisecondsSinceEpoch;
       _p.setInt('firstRun', firstRun);
     }
     style = AppStyle
-        .values[(_p.getInt('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
+        .values[(_int('style') ?? 0).clamp(0, AppStyle.values.length - 1)];
+    if (fixed.isNotEmpty) {
+      Diag.log(
+        'ajustes corregidos: ${fixed.join(', ')}',
+        level: DiagLevel.aviso,
+        module: 'ajustes',
+      );
+    }
   }
 
   /// Ajustes que pertenecen a cada persona (plan 2 · 06.21): estilo,
