@@ -278,7 +278,8 @@
   "q": "Lista automática de 30 canciones nuevas cada lunes por perfil.",
   "w": "Retención: motivo para volver.",
   "h": "Generador con radio de 5 artistas top no escuchados en 30 días.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,

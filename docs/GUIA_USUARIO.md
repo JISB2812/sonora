@@ -30,6 +30,7 @@
 - **Privacidad:** Ajustes › Perfiles › Privacidad muestra qué guarda Sonora en el equipo y con qué sale a internet, con un botón para borrar cada cosa.
 - **Copia de seguridad:** Ajustes › Perfiles › Guardar copia / Restaurar una copia. Si la copia está dañada, Sonora lo avisa y no cambia nada.
 - **Planilla:** Ajustes › Perfiles › «Exportar a planilla (CSV)» guarda historial, favoritas y listas para Excel o para pasarlas a otra app.
+- **Descubrimiento semanal:** Listas › Descubrimiento semanal: canciones que nunca escuchaste, a partir de tus artistas de los últimos meses. Cambia cada lunes.
 - **Papelera de listas:** una lista borrada queda 30 días en Listas › Papelera de listas, por si la querés recuperar.
 - **Importar listas:** Listas › Importar: pegá el enlace de una lista pública de Spotify, Deezer o YouTube Music, o el texto de una planilla.
 - **Permiso de Connect:** la primera vez que otro equipo quiere controlar este, Sonora pregunta. Si querés más seguridad, activá Ajustes › Dispositivo y conexión › «Pedir un código a los equipos nuevos»: cada equipo escribe una vez el código que aparece en pantalla.

@@ -10,6 +10,7 @@ import '../core/player_controller.dart';
 import '../core/deep_link.dart';
 import '../core/deezer_import.dart';
 import '../core/spotify_import.dart';
+import '../core/weekly_discovery.dart';
 import 'library_pages.dart' show TrackListPage;
 import 'profiles_page.dart' show askName;
 import 'artist_page.dart' show openArtist;
@@ -97,6 +98,17 @@ class PlaylistsPage extends StatelessWidget {
             enabled: tracks.isNotEmpty,
             onTap: () => _open(context, name, tracks),
           ),
+        ListTile(
+          leading: const IconPlate(Icons.auto_awesome),
+          title: const Text('Descubrimiento semanal'),
+          subtitle: const Text(
+            'Canciones que nunca escuchaste, nuevas cada lunes',
+          ),
+          enabled: lib.totalPlays > 0,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const WeeklyDiscoveryPage()),
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           'Tus listas (${lib.playlists.length})',
@@ -1015,4 +1027,48 @@ class TrashPage extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Descubrimiento semanal (plan 2 · 01.42).
+class WeeklyDiscoveryPage extends StatefulWidget {
+  const WeeklyDiscoveryPage({super.key});
+
+  @override
+  State<WeeklyDiscoveryPage> createState() => _WeeklyDiscoveryPageState();
+}
+
+class _WeeklyDiscoveryPageState extends State<WeeklyDiscoveryPage> {
+  late final Future<List<Track>> _list = WeeklyDiscovery.of(
+    context.read<Library>(),
+    context.read<MusicSource>(),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(),
+    body: FutureBuilder<List<Track>>(
+      future: _list,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 12),
+                Text('Armando tu descubrimiento de la semana…'),
+              ],
+            ),
+          );
+        }
+        return TrackListPage(
+          title: 'Descubrimiento semanal',
+          tracks: snap.data ?? const [],
+          empty:
+              'No pude armarla ahora. Revisá la conexión o escuchá un poco más '
+              'y volvé a probar.',
+        );
+      },
+    ),
+  );
 }
