@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/music_source.dart';
+import '../core/versions.dart';
 import '../core/device_form.dart';
 import '../core/image_cache.dart';
 import 'kit/surface.dart';
@@ -318,6 +320,8 @@ class TrackTile extends StatelessWidget {
                         pickStyle(context, [track]);
                       case 'hide':
                         hideTrackOrArtist(context, track);
+                      case 'versions':
+                        showVersions(context, track);
                     }
                   },
                   itemBuilder: (_) => [
@@ -349,6 +353,10 @@ class TrackTile extends StatelessWidget {
                       const PopupMenuItem(
                         value: 'style',
                         child: Text('Poner estilo'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'versions',
+                        child: Text('Otras versiones'),
                       ),
                     ],
                     const PopupMenuItem(
@@ -832,5 +840,110 @@ Future<void> hideTrackOrArtist(BuildContext context, Track t) async {
         ? 'No vas a ver «${t.title}» en radios ni sugerencias'
         : 'No vas a ver a ${t.artist} en radios ni sugerencias',
     () => lib.block(kind, value, on: false),
+  );
+}
+
+/// Otras versiones de una canción (en vivo, acústica, remix…), para
+/// escucharla de otra forma (plan 2 · 01.44).
+Future<void> showVersions(BuildContext context, Track track) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => VersionsSheet(track: track),
+    );
+
+class VersionsSheet extends StatefulWidget {
+  const VersionsSheet({super.key, required this.track});
+  final Track track;
+
+  @override
+  State<VersionsSheet> createState() => _VersionsSheetState();
+}
+
+class _VersionsSheetState extends State<VersionsSheet> {
+  late final Future<List<SongVersion>> _found = _search();
+
+  Future<List<SongVersion>> _search() async {
+    final src = context.read<MusicSource>();
+    final t = widget.track;
+    final q = '${Versions.base(t.title)} ${t.artist}'.trim();
+    final results = await Future.wait([
+      src.searchAside(q).catchError((Object _) => <Track>[]),
+      src.searchAside('$q en vivo').catchError((Object _) => <Track>[]),
+    ]);
+    return Versions.among(t, [...results[0], ...results[1]]);
+  }
+
+  void _play(Track v) {
+    final p = context.read<PlayerController>();
+    // Si es la que suena, se cambia en el lugar y la cola sigue igual.
+    if (sameSong(p.current, widget.track)) {
+      p.playNext(v);
+      unawaited(p.next());
+    } else {
+      unawaited(p.playTrack(v, from: 'Otras versiones'));
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+      ),
+      child: FutureBuilder<List<SongVersion>>(
+        future: _found,
+        builder: (context, snap) {
+          final title = Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Otras versiones de «${widget.track.title}»',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          );
+          if (snap.connectionState != ConnectionState.done) {
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              ],
+            );
+          }
+          final list = snap.data ?? const [];
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              title,
+              if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('No encontré otras versiones de esta canción.'),
+                ),
+              for (final v in list)
+                ListTile(
+                  leading: Artwork(v.track),
+                  title: Text(v.track.title),
+                  subtitle: Text(
+                    [
+                      v.kind,
+                      v.track.artist,
+                      if (v.track.durationSec > 0)
+                        fmtDuration(v.track.duration),
+                    ].join(' · '),
+                  ),
+                  trailing: const Icon(Icons.play_arrow),
+                  onTap: () => _play(v.track),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
   );
 }

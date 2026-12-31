@@ -303,7 +303,8 @@
   "q": "En una canción, ver «otras versiones» (en vivo, acústica, remix) y cambiar.",
   "w": "YouTube tiene muchas versiones; hoy se elige a ciegas.",
   "h": "Búsqueda YTM por título normalizado; agrupación por duración/canal.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
