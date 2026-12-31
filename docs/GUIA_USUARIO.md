@@ -26,7 +26,7 @@
 - **Gestos:** desliza la portada para cambiar de canción; desliza hacia abajo para cerrar el reproductor.
 - **Otras versiones:** ⋮ › Otras versiones muestra la misma canción en vivo, acústica o en remix; al elegir una, cambia la que suena sin tocar la cola.
 - **Notas:** ⋮ › Agregar nota guarda un recuerdo o un dato sobre la canción. Solo lo ves vos, en tu perfil, y aparece bajo la canción mientras suena.
-- **Etiquetas:** ⋮ › Etiquetas le pone a la canción tus propias etiquetas, como «para correr». En Listas › Tus etiquetas ves todas las canciones de cada una.
+- **Etiquetas:** ⋮ › Etiquetas le pone a la canción tus propias etiquetas, como «para correr». En Listas › Tus etiquetas ves todas las canciones de cada una, y el buscador también las encuentra por etiqueta o por nota.
 - **Artistas:** toca un artista (o ⋮ › Ir al artista) para ver sus populares, su radio y seguirlo.
 - **Volumen uniforme y fundido:** en el panel de sonido.
 - **PIN por perfil:** ¿Quién escucha? › Administrar perfiles › Poner PIN.

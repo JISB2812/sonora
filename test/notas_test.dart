@@ -43,4 +43,18 @@ void main() {
     expect(lib.tagsOf(a), isEmpty);
     expect(lib.tags.keys, ['para correr']);
   });
+
+  test('buscar encuentra por etiqueta y por nota', () async {
+    SharedPreferences.setMockInitialValues({});
+    final lib = Library();
+    await lib.load(db: LibraryDb.memory());
+    const a = Track(id: 'b1', title: 'Uno', artist: 'X');
+    const b = Track(id: 'b2', title: 'Dos', artist: 'Y');
+    lib.addToHistory(b);
+    lib.setTags(a, ['para correr']);
+    lib.setNote(b, 'la del cumpleaños de la abuela');
+    expect(lib.searchLocal('correr').map((t) => t.id), ['b1']);
+    expect(lib.searchLocal('cumpleanos').map((t) => t.id), ['b2']);
+    expect(lib.searchLocal('dos').map((t) => t.id), ['b2']);
+  });
 }

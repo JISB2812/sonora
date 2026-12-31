@@ -597,6 +597,15 @@ class LibraryDb {
           [pid, key, value],
         );
 
+  /// Todas las claves de [pid] que empiezan con [prefix] (sin el prefijo).
+  Map<String, String> getPrefixed(String pid, String prefix) => {
+    for (final r in db.select(
+      'SELECT key, value FROM kv WHERE profile_id = ? AND substr(key, 1, ?) = ?',
+      [pid, prefix.length, prefix],
+    ))
+      (r['key'] as String).substring(prefix.length): r['value'] as String,
+  };
+
   Object? getJson(String pid, String key) {
     final v = get(pid, key);
     return v == null ? null : jsonDecode(v);
