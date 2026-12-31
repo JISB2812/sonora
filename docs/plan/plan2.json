@@ -4263,7 +4263,8 @@
   "q": "Skins por QR solo datos, sin código.",
   "w": "Evitar inyección.",
   "h": "JSON con schema estricto.",
-  "estado": "Pendiente"
+  "estado": "Parcial",
+  "since": "1.57"
  },
  {
   "c": 8,
