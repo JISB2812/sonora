@@ -32,6 +32,13 @@ class FlutterWindow : public Win32Window {
 
   // Teclas multimedia y panel de Windows (SMTC).
   std::unique_ptr<MediaControls> media_;
+
+  // Tamaño y lugar de la ventana de la última vez.
+  void RestorePlacement();
+  void SavePlacement(HWND hwnd);
+  void ShowOnce();
+  bool maximized_ = false;
+  bool shown_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

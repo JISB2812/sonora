@@ -41,6 +41,10 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 [Files]
 Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[Registry]
+; Tamaño y lugar de la ventana: se borran al desinstalar.
+Root: HKCU; Subkey: "Software\Sonora"; Flags: uninsdeletekey
+
 [Icons]
 Name: "{group}\Sonora"; Filename: "{app}\sonora.exe"
 Name: "{group}\Desinstalar Sonora"; Filename: "{uninstallexe}"

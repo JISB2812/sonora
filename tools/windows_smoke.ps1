@@ -106,6 +106,11 @@ Cerrar
 Remove-Item -Recurse -Force $datos -ErrorAction SilentlyContinue
 
 Probar '1-primera-vez'
+# Al cerrarla anota el tamaño y el lugar de la ventana para la próxima vez.
+if (-not (Get-ItemProperty 'HKCU:\Software\Sonora' -Name WindowPlacement -ErrorAction SilentlyContinue)) {
+  $fallas++
+  Write-Output '::error title=Windows ventana::no se guardó el tamaño de la ventana al cerrar'
+}
 Probar '2-segunda-vez'
 
 # Un apagón o un cierre forzado deja los ajustes llenos de ceros.
