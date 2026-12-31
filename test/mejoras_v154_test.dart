@@ -2,11 +2,17 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sonora/core/deezer_import.dart';
 import 'package:sonora/core/device_form.dart';
+import 'package:sonora/core/library.dart';
+import 'package:sonora/core/settings.dart';
+import 'package:sonora/ui/welcome_page.dart';
 
 void main() {
   group('nombre del equipo en la red (11.50)', () {
@@ -237,6 +243,50 @@ void main() {
       );
       expect(l.name, 'Corta');
       expect(l.songs, hasLength(1));
+    });
+  });
+
+  group('bienvenida en la TV (11.46)', () {
+    Future<void> open(WidgetTester t, String form) async {
+      SharedPreferences.setMockInitialValues({});
+      final lib = Library();
+      await t.runAsync(() => lib.load(db: LibraryDb.memory()));
+      final s = Settings();
+      await t.runAsync(s.load);
+      // Después de leer los ajustes, que traen la elección guardada.
+      DeviceInfo.choice = form;
+      await t.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: lib),
+            ChangeNotifierProvider.value(value: s),
+          ],
+          child: const MaterialApp(home: WelcomePage()),
+        ),
+      );
+      await t.pump();
+    }
+
+    tearDown(() => DeviceInfo.choice = 'auto');
+
+    testWidgets('explica el control remoto', (t) async {
+      await open(t, 'tv');
+      for (final (_, line) in tvRemoteHints) {
+        expect(find.text(line), findsOneWidget);
+      }
+      expect(
+        find.text('Pasá la música a la TV o la PC con un toque.'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('en el celular cuenta qué hace la app', (t) async {
+      await open(t, 'phone');
+      expect(
+        find.text('Pasá la música a la TV o la PC con un toque.'),
+        findsOneWidget,
+      );
+      expect(find.text(tvRemoteHints.first.$2), findsNothing);
     });
   });
 }

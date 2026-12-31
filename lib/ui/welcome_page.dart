@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/device_form.dart';
 import '../core/library.dart';
 import '../core/settings.dart';
 
@@ -210,14 +211,24 @@ class _WelcomePageState extends State<WelcomePage>
           ),
           const SizedBox(height: 24),
           // Bienvenida en 3 frases (plan 2 · 11.28): qué hace, para quién, dónde.
-          for (final (icon, line) in const [
-            (Icons.search, 'Buscá cualquier canción y suena al instante.'),
-            (
-              Icons.people_outline,
-              'Un perfil por persona, cada uno con su música.',
-            ),
-            (Icons.cast, 'Pasá la música a la TV o la PC con un toque.'),
-          ])
+          // En la TV, en cambio, cómo se usa el control (11.46).
+          for (final (icon, line)
+              in DeviceInfo.form == DeviceForm.tv
+                  ? tvRemoteHints
+                  : const [
+                      (
+                        Icons.search,
+                        'Buscá cualquier canción y suena al instante.',
+                      ),
+                      (
+                        Icons.people_outline,
+                        'Un perfil por persona, cada uno con su música.',
+                      ),
+                      (
+                        Icons.cast,
+                        'Pasá la música a la TV o la PC con un toque.',
+                      ),
+                    ])
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 24),
               child: Row(
@@ -301,3 +312,11 @@ class _WelcomePageState extends State<WelcomePage>
     ),
   );
 }
+
+/// Cómo se usa el control remoto, para la bienvenida en la TV (11.46).
+const tvRemoteHints = [
+  (Icons.open_with, 'Moverte: las flechas del control.'),
+  (Icons.radio_button_checked, 'Elegir: OK, el botón del centro.'),
+  (Icons.arrow_back, 'Volver: el botón Atrás.'),
+  (Icons.music_note, 'Ver lo que suena: Menú o Info.'),
+];
