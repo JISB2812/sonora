@@ -1890,7 +1890,8 @@
   "q": "Animación de vuelta predictiva.",
   "w": "Experiencia nativa moderna.",
   "h": "android:enableOnBackInvokedCallback + PopScope.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,
@@ -1988,7 +1989,8 @@
   "q": "Medir fps en listas de 1.000 canciones.",
   "w": "Regresiones silenciosas.",
   "h": "integration_test con traceAction.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 3,

@@ -18,6 +18,9 @@ void main() {
   });
 
   test('sin tamaño queda la imagen completa', () {
-    expect(CachedNetImage.of('https://ejemplo.cl/a.jpg'), isA<CachedNetImage>());
+    expect(
+      CachedNetImage.of('https://ejemplo.cl/a.jpg'),
+      isA<CachedNetImage>(),
+    );
   });
 }

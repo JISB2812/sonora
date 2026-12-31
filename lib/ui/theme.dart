@@ -317,7 +317,9 @@ ThemeData _theme(
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
-        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        // Atrás predictivo de Android 14+ (plan 2 · 04.51); sin el gesto,
+        // la misma transición de siempre.
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
         TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
       },
     ),
