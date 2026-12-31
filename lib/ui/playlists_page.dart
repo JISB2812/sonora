@@ -991,34 +991,48 @@ class TrashPage extends StatelessWidget {
           : ListView(
               children: [
                 for (final (at, l) in items)
-                  ListTile(
-                    leading: l.tracks.isEmpty
-                        ? const IconPlate(Icons.queue_music)
-                        : Artwork(l.tracks.first),
-                    title: Text(l.name),
-                    subtitle: Text(
-                      '${l.tracks.length} canciones · ${left(at)}',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        IconButton(
-                          tooltip: 'Borrar para siempre',
-                          icon: const Icon(Icons.delete_forever_outlined),
-                          onPressed: () => lib.emptyTrash(l.id),
+                        ListTile(
+                          leading: l.tracks.isEmpty
+                              ? const IconPlate(Icons.queue_music)
+                              : Artwork(l.tracks.first),
+                          title: Text(l.name),
+                          subtitle: Text(
+                            '${l.tracks.length} canciones · ${left(at)}',
+                          ),
                         ),
-                        FilledButton.tonal(
-                          onPressed: () {
-                            lib.restorePlaylist(l.id);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '«${l.name}» volvió a tus listas.',
-                                ),
+                        // Debajo y no al costado: con letra grande no entran.
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              TextButton.icon(
+                                icon: const Icon(Icons.delete_forever_outlined),
+                                label: const Text('Borrar para siempre'),
+                                onPressed: () => lib.emptyTrash(l.id),
                               ),
-                            );
-                          },
-                          child: const Text('Recuperar'),
+                              FilledButton.tonal(
+                                onPressed: () {
+                                  lib.restorePlaylist(l.id);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '«${l.name}» volvió a tus listas.',
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: const Text('Recuperar'),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
