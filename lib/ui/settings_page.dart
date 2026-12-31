@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/party.dart';
+import 'about_page.dart';
 import '../core/csv_export.dart';
 import '../core/audio_cache.dart';
 import '../core/device_form.dart';
@@ -1047,6 +1048,15 @@ class _AboutSection extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: LinearProgressIndicator(value: u.progress / 100),
           ),
+        ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: const Text('Acerca de Sonora'),
+          subtitle: const Text('Versión, plataforma y licencias'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () =>
+              Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const AboutPage())),
+        ),
         if (u.supported) ...[
           SwitchListTile(
             secondary: const Icon(Icons.science_outlined),

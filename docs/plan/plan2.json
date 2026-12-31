@@ -1006,7 +1006,8 @@
   "q": "Logo grande, versión, créditos y enlaces.",
   "w": "Cierre de calidad percibida.",
   "h": "Rediseño de sección Acerca de.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.55"
  },
  {
   "c": 2,
