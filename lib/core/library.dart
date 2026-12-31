@@ -675,6 +675,27 @@ class Library extends ChangeNotifier {
 
   bool isFavorite(Track t) => _favoriteOf(t) != null;
 
+  // --- Notas por canción (plan 2 · 06.41) ---
+
+  /// Largo máximo de una nota.
+  static const noteMax = 500;
+
+  /// Nota personal de la persona actual sobre [t], si tiene.
+  String? noteOf(Track t) {
+    final p = current;
+    return p == null ? null : _db.get(p.id, 'note:${t.id}');
+  }
+
+  /// Guarda (o borra, si queda vacía) la nota de [t] para la persona actual.
+  void setNote(Track t, String? text) {
+    final p = current;
+    if (p == null) return;
+    var v = text?.trim() ?? '';
+    if (v.length > noteMax) v = v.substring(0, noteMax);
+    _db.set(p.id, 'note:${t.id}', v.isEmpty ? null : v);
+    notifyListeners();
+  }
+
   /// Favoritas que están dos veces con distinto id.
   List<Track> get repeatedFavorites {
     final keep = {for (final t in withoutRepeated(favorites)) t.id};

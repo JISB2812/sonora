@@ -2782,7 +2782,8 @@
   "q": "Texto libre por canción y perfil.",
   "w": "Recordar por qué gusta o datos de la versión.",
   "h": "Tabla notes.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.55"
  },
  {
   "c": 5,

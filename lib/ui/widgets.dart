@@ -111,6 +111,42 @@ class Artwork extends StatelessWidget {
   }
 }
 
+/// Nota personal sobre una canción (plan 2 · 06.41): solo la ve la
+/// persona que la escribe, y viaja con su perfil.
+Future<void> editNote(BuildContext context, Track track) async {
+  final lib = context.read<Library>();
+  final c = TextEditingController(text: lib.noteOf(track) ?? '');
+  final saved = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Nota sobre «${track.title}»'),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        maxLines: 5,
+        minLines: 2,
+        maxLength: Library.noteMax,
+        decoration: const InputDecoration(
+          hintText: 'Por ejemplo: la del cumpleaños de mi abuela',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(ctx).pop(c.text),
+          child: const Text('Guardar'),
+        ),
+      ],
+    ),
+  );
+  c.dispose();
+  if (saved == null) return;
+  lib.setNote(track, saved);
+}
+
 /// Canciones para el mosaico de una lista (plan 2 · 02.45): las primeras
 /// cuatro con portadas distintas. Con menos de cuatro, no hay mosaico.
 List<Track> mosaicPicks(List<Track> tracks) {
@@ -384,6 +420,8 @@ class TrackTile extends StatelessWidget {
                         hideTrackOrArtist(context, track);
                       case 'versions':
                         showVersions(context, track);
+                      case 'note':
+                        editNote(context, track);
                     }
                   },
                   itemBuilder: (_) => [
@@ -421,6 +459,14 @@ class TrackTile extends StatelessWidget {
                         child: Text('Otras versiones'),
                       ),
                     ],
+                    PopupMenuItem(
+                      value: 'note',
+                      child: Text(
+                        lib.noteOf(track) == null
+                            ? 'Agregar nota'
+                            : 'Ver o cambiar nota',
+                      ),
+                    ),
                     const PopupMenuItem(
                       value: 'share',
                       child: Text('Compartir'),
