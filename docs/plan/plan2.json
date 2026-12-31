@@ -2919,7 +2919,8 @@
   "q": "Guardar ajuste manual de sincronía.",
   "w": "Letras desfasadas.",
   "h": "Columna lyrics_offset_ms.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 5,

@@ -15,7 +15,7 @@
 
 ## Funciones útiles
 - **Descargar:** ⋮ › Descargar. Verás "Offline".
-- **Letras:** abre el reproductor; con clave Gemini puedes traducirlas.
+- **Letras:** abre el reproductor; con clave Gemini puedes traducirlas. Si la letra va adelantada o atrasada, corregila con − y + (de a medio segundo): queda guardado para esa canción.
 - **Sonido:** botón de sonido en el reproductor (ecualizador, realce, modo noche).
 - **Radio y podcasts:** pestaña Radio.
 - **Controlar otro equipo:** Ajustes › Dispositivo y conexión (misma Wi-Fi).
