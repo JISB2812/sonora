@@ -19,6 +19,7 @@
 - **Sonido:** botón de sonido en el reproductor (ecualizador, realce, modo noche).
 - **Radio y podcasts:** pestaña Radio.
 - **Controlar otro equipo:** Ajustes › Dispositivo y conexión (misma Wi-Fi).
+- **Modo fiesta:** Ajustes › Dispositivo y conexión › Modo fiesta. Los invitados escanean el código con la cámara del celular (misma Wi-Fi) y suman canciones a la cola desde el navegador, sin instalar nada. Cada vez que la abrís, el código cambia.
 - **Chromecast y Google TV:** botón de dispositivos del reproductor › elegí la TV (misma Wi-Fi, sin instalar nada allí). Este equipo tiene que seguir encendido.
 - **Teclado (PC):** pulsa F1 para ver los atajos. Las teclas multimedia del teclado (reproducir, siguiente, anterior) funcionan aunque Sonora esté minimizada, y la miniatura de la barra de tareas tiene esos mismos botones.
 - **Ventana (PC):** Sonora abre con el tamaño y el lugar que tenía al cerrarla.

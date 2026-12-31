@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/party.dart';
 import '../core/csv_export.dart';
 import '../core/audio_cache.dart';
 import '../core/device_form.dart';
@@ -34,6 +35,7 @@ import 'player_skins.dart' show PlayerSkin;
 import 'kit/surface.dart';
 import 'sound_controls.dart';
 import 'widgets.dart' show Pressable, ProfileAvatar;
+import 'party_page.dart';
 import 'sync_section.dart';
 
 /// Ajustes agrupados por categorías; cada una abre su propia página.
@@ -455,6 +457,17 @@ class _CacheTile extends StatelessWidget {
   }
 }
 
+/// El modo fiesta, si esta pantalla lo tiene a mano (no en la web ni en
+/// vistas sueltas).
+PartyService? _party(BuildContext context) {
+  if (kIsWeb) return null;
+  try {
+    return context.watch<PartyService>();
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
 class _DeviceSection extends StatelessWidget {
   const _DeviceSection();
 
@@ -480,6 +493,18 @@ class _DeviceSection extends StatelessWidget {
         ),
         if (isAndroid) const _FormTile(),
         const _Header('Conexión entre dispositivos'),
+        if (_party(context) case final party?)
+          ListTile(
+            leading: const Icon(Icons.celebration_outlined),
+            title: const Text('Modo fiesta'),
+            subtitle: Text(
+              party.on
+                  ? 'Abierta: los invitados piden canciones con un QR'
+                  : 'Los invitados piden canciones desde su celular con un QR',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => PartyPage.open(context),
+          ),
         ListTile(
           leading: const Icon(Icons.lan_outlined),
           title: const Text('Dirección en la Wi-Fi'),

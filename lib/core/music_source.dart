@@ -133,6 +133,22 @@ class MusicSource {
     ];
   }
 
+  /// Búsqueda que no toca la que sigue con «más resultados» en Buscar (la
+  /// usan los invitados del modo fiesta).
+  Future<List<Track>> searchAside(String query) async {
+    final q = _query, b = _backend, n = _ytdlpNext;
+    final wq = _webQuery, wp = _webPage;
+    try {
+      return await search(query);
+    } finally {
+      _query = q;
+      _backend = b;
+      _ytdlpNext = n;
+      _webQuery = wq;
+      _webPage = wp;
+    }
+  }
+
   /// Búsqueda por capas: canciones de YouTube Music (nativo en Android,
   /// innertube en el resto), luego yt-dlp (Windows) y youtube_explode.
   Future<List<Track>> search(String query) async {

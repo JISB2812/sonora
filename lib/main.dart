@@ -40,6 +40,7 @@ import 'core/net_status.dart';
 import 'core/listenbrainz.dart';
 import 'core/lyrics.dart';
 import 'core/outbox.dart';
+import 'core/party.dart';
 import 'core/settings.dart';
 import 'core/startup_guard.dart';
 import 'core/sync_service.dart';
@@ -211,6 +212,9 @@ Future<void> _start(Stopwatch launch, int gen) async {
   if (const bool.fromEnvironment('SONORA_TEST')) installTestHook(player);
 
   final connect = ConnectService(player);
+  // Modo fiesta: los invitados piden canciones desde su celular (01.29).
+  final party = PartyService(player, source);
+  connect.extraHandlers.add(party.handle);
   final cast = CastService(player);
   source.helper = connect.resolveViaController;
   source.preferHelper = tv;
@@ -355,6 +359,7 @@ Future<void> _start(Stopwatch launch, int gen) async {
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: connect),
+        ChangeNotifierProvider.value(value: party),
         ChangeNotifierProvider.value(value: cast),
         ChangeNotifierProvider.value(value: sync),
         ChangeNotifierProvider.value(value: updater),

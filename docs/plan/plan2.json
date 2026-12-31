@@ -113,7 +113,8 @@
   "q": "Cola colaborativa: invitados agregan canciones desde su celular con QR.",
   "w": "Caso real de reuniones; usa Connect ya existente.",
   "h": "QR con IP:47813/party; página web mínima servida por la app; cola con autor.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.54"
  },
  {
   "c": 0,
