@@ -3713,7 +3713,8 @@
   "q": "Medir arranque en frío por build.",
   "w": "Evitar regresiones en TV.",
   "h": "Macrobenchmark o medición en emulador.",
-  "estado": "Pendiente"
+  "estado": "Hecho",
+  "since": "1.56"
  },
  {
   "c": 7,
